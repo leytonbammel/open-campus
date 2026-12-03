@@ -13,6 +13,10 @@ interface ParsedTime {
   totalMinutes: number;
 }
 
+export function isValidTime(value: unknown): value is string {
+  return typeof value === 'string' && TIME_RE.test(value);
+}
+
 function parseTime(value: string): ParsedTime | null {
   const match = TIME_RE.exec(value);
   if (!match) return null;
