@@ -1,4 +1,6 @@
-import { beforeAll, describe, expect, test } from 'vitest';
+import { beforeAll, describe, expect, test, vi } from 'vitest';
+import { browser } from 'wxt/browser';
+import { mountDevCaptureButton } from '../../../src/content/dev-capture';
 import {
   captureFilename,
   sanitizeDocument,
@@ -248,6 +250,130 @@ describe('sanitizeDocument', () => {
     expect(html).toContain('https://cdn.example/missing.css');
   });
 
+  test('preserves same-document fragment hrefs for SVG sprites while dropping fragments elsewhere', () => {
+    document.documentElement.innerHTML = `<head></head><body>
+      <svg>
+        <use href="#icon-x"></use>
+        <use xlink:href="#icon_y:1.2-z"></use>
+        <use href="#123-invalid"></use>
+      </svg>
+      <a href="/courses/12#secret-section">Link</a>
+      <a href="#main-content">Skip</a>
+    </body>`;
+
+    const html = sanitizeDocument(document, new Map());
+    expect(html).toContain('href="#icon-x"');
+    expect(html).toContain('xlink:href="#icon_y:1.2-z"');
+    expect(html).toContain('href="#main-content"');
+    expect(html).toContain('href="#"');
+    expect(html).toContain('href="/courses/12"');
+    expect(html).not.toContain('secret-section');
+    expect(html).not.toContain('123-invalid');
+  });
+
+  test('preserves extended SVG, HTML, and ARIA rendering attributes', () => {
+    document.documentElement.innerHTML = `<head></head><body>
+      <svg focusable="false" version="1.1">
+        <defs>
+          <linearGradient gradientUnits="userSpaceOnUse" gradientTransform="rotate(90)" spreadMethod="pad">
+            <stop offset="50%" stop-color="#fff" stop-opacity="0.5"></stop>
+          </linearGradient>
+          <clipPath clipPathUnits="objectBoundingBox" id="c"></clipPath>
+        </defs>
+        <path clip-path="url(#c)" mask="url(#m)" filter="url(#f)"
+              stroke-linecap="round" stroke-linejoin="bevel" stroke-dasharray="4 2"
+              stroke-dashoffset="1" stroke-miterlimit="4" fill-opacity="0.8" stroke-opacity="0.9"></path>
+        <text font-size="14" font-weight="600" text-anchor="middle" dominant-baseline="central">Hi</text>
+      </svg>
+      <table aria-rowcount="10" aria-colcount="4">
+        <colgroup><col span="2"></colgroup>
+        <tr><th scope="col" headers="h1" align="left" valign="top" nowrap aria-sort="ascending" aria-colindex="1" aria-rowindex="1">Col</th></tr>
+      </table>
+      <ol start="3" reversed><li aria-posinset="3" aria-setsize="5">Item</li></ol>
+      <textarea rows="4" cols="20" aria-invalid="true" aria-required="true" aria-readonly="false"></textarea>
+      <select size="3" aria-multiselectable="true" aria-busy="false"></select>
+      <a href="/x" target="_blank">Open</a>
+    </body>`;
+
+    const html = sanitizeDocument(document, new Map());
+    for (const expected of [
+      'focusable="false"',
+      'version="1.1"',
+      'gradientUnits="userSpaceOnUse"',
+      'gradientTransform="rotate(90)"',
+      'spreadMethod="pad"',
+      'offset="50%"',
+      'stop-color="#fff"',
+      'stop-opacity="0.5"',
+      'clipPathUnits="objectBoundingBox"',
+      'clip-path="url(#c)"',
+      'mask="url(#m)"',
+      'filter="url(#f)"',
+      'stroke-linecap="round"',
+      'stroke-linejoin="bevel"',
+      'stroke-dasharray="4 2"',
+      'stroke-dashoffset="1"',
+      'stroke-miterlimit="4"',
+      'fill-opacity="0.8"',
+      'stroke-opacity="0.9"',
+      'font-size="14"',
+      'font-weight="600"',
+      'text-anchor="middle"',
+      'dominant-baseline="central"',
+      'span="2"',
+      'scope="col"',
+      'headers="h1"',
+      'align="left"',
+      'valign="top"',
+      'nowrap',
+      'start="3"',
+      'reversed',
+      'rows="4"',
+      'cols="20"',
+      'size="3"',
+      'target="_blank"',
+      'aria-invalid="true"',
+      'aria-sort="ascending"',
+      'aria-busy="false"',
+      'aria-required="true"',
+      'aria-readonly="false"',
+      'aria-multiselectable="true"',
+      'aria-posinset="3"',
+      'aria-setsize="5"',
+      'aria-colcount="4"',
+      'aria-rowcount="10"',
+      'aria-colindex="1"',
+      'aria-rowindex="1"',
+    ]) {
+      expect(html).toContain(expected);
+    }
+  });
+
+  test('replaces SVG image and feImage href/xlink:href with 1x1 gray data URI', () => {
+    document.documentElement.innerHTML = `<head></head><body>
+      <svg>
+        <image href="https://x/avatars/Jane.png"></image>
+        <image xlink:href="https://x/avatars/Doe.png"></image>
+        <filter><feImage href="https://x/avatars/Secret.png"></feImage></filter>
+      </svg>
+    </body>`;
+
+    const html = sanitizeDocument(document, new Map());
+    expect(html).not.toContain('Jane.png');
+    expect(html).not.toContain('Doe.png');
+    expect(html).not.toContain('Secret.png');
+    expect(html).toContain('data:image/svg+xml');
+  });
+
+  test('keeps full absolute href including query string on un-inlined stylesheet links', () => {
+    document.documentElement.innerHTML = `<head>
+      <link rel="stylesheet" href="/assets/brand.css?v=12345&theme=dark">
+    </head><body></body>`;
+
+    const html = sanitizeDocument(document, new Map());
+    expect(html).toContain('href="http://localhost:3000/assets/brand.css?v=12345&amp;theme=dark"');
+  });
+
   test('adds base href with document origin and removes dev capture button', () => {
     document.documentElement.innerHTML = `<head></head><body>
       <button data-oc-dev-capture="true">Save page for testing</button>
@@ -265,5 +391,36 @@ describe('captureFilename', () => {
   test('formats filename with and without tray suffix', () => {
     expect(captureFilename('dashboard', true)).toBe('canvas-dashboard-tray.html');
     expect(captureFilename('grades', false)).toBe('canvas-grades.html');
+  });
+});
+
+describe('mountDevCaptureButton', () => {
+  test('logs error and shows failure label for 3 seconds when capture fails', async () => {
+    vi.useFakeTimers();
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const sendSpy = vi
+      .spyOn(browser.runtime, 'sendMessage')
+      .mockRejectedValueOnce(new Error('network down'));
+
+    try {
+      document.documentElement.innerHTML =
+        '<head><link rel="stylesheet" href="https://cdn.example/a.css"></head><body></body>';
+      const button = mountDevCaptureButton(document);
+      expect(button).not.toBeNull();
+
+      button!.click();
+      await vi.waitFor(() => {
+        expect(button!.textContent).toBe('Capture failed — see console');
+      });
+      expect(errorSpy).toHaveBeenCalled();
+
+      vi.advanceTimersByTime(3000);
+      expect(button!.textContent).toBe('Save page for testing');
+      expect(button!.disabled).toBe(false);
+    } finally {
+      sendSpy.mockRestore();
+      errorSpy.mockRestore();
+      vi.useRealTimers();
+    }
   });
 });

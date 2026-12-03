@@ -6,6 +6,7 @@ import type { OcMessage } from '../lib/messages';
 const DEV_STRINGS = {
   buttonLabel: 'Save page for testing',
   savingLabel: 'Saving…',
+  failedLabel: 'Capture failed — see console',
 } as const;
 
 interface FetchCssResponse {
@@ -96,11 +97,22 @@ export function mountDevCaptureButton(doc: Document = document): HTMLButtonEleme
   button.addEventListener('click', async () => {
     button.disabled = true;
     button.textContent = DEV_STRINGS.savingLabel;
+    let failed = false;
     try {
       await captureAndDownload(doc);
+    } catch (err) {
+      failed = true;
+      console.error('[open-canvas] Page capture failed:', err);
+      button.textContent = DEV_STRINGS.failedLabel;
+      setTimeout(() => {
+        button.disabled = false;
+        button.textContent = DEV_STRINGS.buttonLabel;
+      }, 3000);
     } finally {
-      button.disabled = false;
-      button.textContent = DEV_STRINGS.buttonLabel;
+      if (!failed) {
+        button.disabled = false;
+        button.textContent = DEV_STRINGS.buttonLabel;
+      }
     }
   });
 

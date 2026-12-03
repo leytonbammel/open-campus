@@ -32,6 +32,18 @@ const ALLOWLISTED_ATTRS = new Set([
   'for',
   'media',
   'data-testid',
+  'span',
+  'start',
+  'reversed',
+  'rows',
+  'cols',
+  'size',
+  'target',
+  'scope',
+  'headers',
+  'align',
+  'valign',
+  'nowrap',
   // Boolean / state ARIA attributes
   'aria-hidden',
   'aria-expanded',
@@ -48,12 +60,47 @@ const ALLOWLISTED_ATTRS = new Set([
   'aria-modal',
   'aria-level',
   'aria-orientation',
+  'aria-invalid',
+  'aria-sort',
+  'aria-busy',
+  'aria-required',
+  'aria-readonly',
+  'aria-multiselectable',
+  'aria-posinset',
+  'aria-setsize',
+  'aria-colcount',
+  'aria-rowcount',
+  'aria-colindex',
+  'aria-rowindex',
   // SVG geometry / presentation attributes
   'd',
   'viewbox',
   'fill',
   'stroke',
   'stroke-width',
+  'stroke-linecap',
+  'stroke-linejoin',
+  'stroke-dasharray',
+  'stroke-dashoffset',
+  'stroke-miterlimit',
+  'fill-opacity',
+  'stroke-opacity',
+  'stop-color',
+  'stop-opacity',
+  'offset',
+  'gradientunits',
+  'gradienttransform',
+  'spreadmethod',
+  'clip-path',
+  'clippathunits',
+  'mask',
+  'filter',
+  'font-size',
+  'font-weight',
+  'text-anchor',
+  'dominant-baseline',
+  'focusable',
+  'version',
   'transform',
   'x',
   'y',
@@ -195,9 +242,14 @@ function sanitizeInlineStyle(style: string): string {
   return stripImageSet(style).replace(INLINE_STYLE_URL_RE, 'none');
 }
 
+const SAME_DOC_FRAGMENT_RE = /^#[A-Za-z][\w:.-]*$/;
+
 function sanitizeHref(raw: string): string {
   const trimmed = raw.trim();
   if (!trimmed) return '';
+  if (SAME_DOC_FRAGMENT_RE.test(trimmed)) {
+    return trimmed;
+  }
   if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)) {
     if (!/^https?:/i.test(trimmed)) {
       return '#';
@@ -239,9 +291,16 @@ function isAllowedMeta(el: Element): boolean {
   );
 }
 
-function sanitizeElementAttributes(el: Element): void {
+function isStylesheetLink(el: Element): boolean {
+  if (el.tagName.toUpperCase() !== 'LINK') return false;
+  const relTokens = (el.getAttribute('rel') ?? '').toLowerCase().split(/\s+/);
+  return relTokens.includes('stylesheet');
+}
+
+function sanitizeElementAttributes(el: Element, baseUrl: string): void {
   const tag = el.tagName.toUpperCase();
   const isViewportOrCharsetMeta = tag === 'META' && isAllowedMeta(el);
+  const isKeptStylesheet = isStylesheetLink(el);
 
   for (const attr of Array.from(el.attributes)) {
     const name = attr.name;
@@ -269,6 +328,11 @@ function sanitizeElementAttributes(el: Element): void {
       continue;
     }
 
+    if ((tag === 'IMAGE' || tag === 'FEIMAGE') && (lower === 'href' || lower === 'xlink:href')) {
+      el.setAttribute(name, GRAY_PIXEL_DATA_URI);
+      continue;
+    }
+
     if (tag === 'SOURCE' && lower === 'srcset') {
       el.setAttribute(name, GRAY_PIXEL_DATA_URI);
       continue;
@@ -276,6 +340,12 @@ function sanitizeElementAttributes(el: Element): void {
 
     if (MEDIA_EMBED_TAGS.has(tag) && (lower === 'src' || lower === 'poster' || lower === 'data')) {
       el.setAttribute(name, 'about:blank');
+      continue;
+    }
+
+    if (isKeptStylesheet && lower === 'href') {
+      const absolute = resolveUrl(attr.value, baseUrl);
+      el.setAttribute(name, absolute ?? attr.value);
       continue;
     }
 
@@ -343,9 +413,9 @@ export function sanitizeDocument(
     link.replaceWith(styleEl);
   }
 
-  sanitizeElementAttributes(clone);
+  sanitizeElementAttributes(clone, baseUrl);
   for (const el of Array.from(clone.querySelectorAll('*'))) {
-    sanitizeElementAttributes(el);
+    sanitizeElementAttributes(el, baseUrl);
   }
 
   let head = clone.querySelector('head');
