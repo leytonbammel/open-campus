@@ -1,0 +1,7 @@
+node_modules
+.output
+.wxt
+.superpowers/
+tests/visual/pages/
+tests/visual/output/
+test-results

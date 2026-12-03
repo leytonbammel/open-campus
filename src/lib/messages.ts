@@ -1,0 +1,5 @@
+export type OcMessage =
+  | { type: 'oc/preview'; varsCss: string; fontHref: string | null; dark: boolean }
+  | { type: 'oc/preview-end' }
+  | { type: 'oc/fetch-css'; urls: string[] } // dev only; reply: { texts: (string | null)[] }
+  | { type: 'oc/sites-changed' };
