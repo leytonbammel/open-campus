@@ -1,3 +1,5 @@
+import '../../content/styles/index.css';
+import { startThemeRuntime } from '../../content/theme-runtime';
 import { isLockdownBrowser, isQuizTakingUrl } from '../../lib/canvas/detect';
 
 export default defineContentScript({
@@ -11,6 +13,8 @@ export default defineContentScript({
     ) {
       return;
     }
+
+    void startThemeRuntime(document, window);
 
     if (import.meta.env.MODE === 'development') {
       const mount = () => {

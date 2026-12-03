@@ -1,0 +1,5 @@
+html.oc-themed body {
+  background: var(--oc-bg-0);
+  color: var(--oc-text-0);
+  font-family: var(--oc-font);
+}
