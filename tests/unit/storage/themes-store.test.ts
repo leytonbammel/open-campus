@@ -67,6 +67,56 @@ describe('themes store', () => {
     expect((savedThemes as Record<string, unknown>)[USER_B]).toEqual(corrupt);
   });
 
+  test('returned themes are copies: mutating them does not affect later reads', async () => {
+    const paper = await getTheme('preset:paper');
+    paper!.name = 'Hacked';
+    paper!.colors.bg0 = '#000000';
+    paper!.cardPalette.push('#000000');
+    const listed = await listThemes();
+    listed[0]!.colors.text0 = '#000000';
+
+    expect(await getTheme('preset:paper')).toEqual(PRESETS[0]);
+    expect(PRESETS[0]!.name).toBe('Paper');
+    expect((await listThemes())[0]).toEqual(PRESETS[0]);
+
+    await saveTheme(userTheme(USER_A, 'Mine'));
+    const mine = await getTheme(USER_A);
+    mine!.colors.bg0 = '#000000';
+    expect((await getTheme(USER_A))!.colors.bg0).toBe(PRESETS[0]!.colors.bg0);
+  });
+
+  test('concurrent save and delete both take effect', async () => {
+    await saveTheme(userTheme(USER_B, 'B'));
+    await Promise.all([saveTheme(userTheme(USER_A, 'A')), deleteTheme(USER_B)]);
+    expect(await getTheme(USER_A)).not.toBeNull();
+    expect(await getTheme(USER_B)).toBeNull();
+  });
+
+  test('concurrent delete (with settings reset) and save both take effect', async () => {
+    await saveTheme(userTheme(USER_B, 'B'));
+    await updateSettings({ darkThemeId: USER_B });
+    await Promise.all([deleteTheme(USER_B), saveTheme(userTheme(USER_A, 'A'))]);
+    expect(await getTheme(USER_A)).not.toBeNull();
+    expect(await getTheme(USER_B)).toBeNull();
+    expect((await getSettings()).darkThemeId).toBe(DEFAULT_DARK_ID);
+  });
+
+  test('concurrent duplicates get distinct names', async () => {
+    const [a, b] = await Promise.all([duplicateTheme('preset:paper'), duplicateTheme('preset:paper')]);
+    expect([a.name, b.name].sort()).toEqual(['Paper copy', 'Paper copy 2']);
+    expect(await listThemes()).toHaveLength(PRESETS.length + 2);
+  });
+
+  test('concurrent applyTheme and updateSettings both land', async () => {
+    await updateSettings({ darkMode: 'never' });
+    await Promise.all([applyTheme('preset:dune', new Date(), false), updateSettings({ darkThemeId: 'preset:pine' })]);
+    expect(await getSettings()).toMatchObject({
+      lightThemeId: 'preset:dune',
+      darkThemeId: 'preset:pine',
+      themingEnabled: true,
+    });
+  });
+
   test('a saved entry whose id does not match its key is skipped', async () => {
     await fakeBrowser.storage.local.set({ savedThemes: { [USER_A]: userTheme(USER_B, 'Mismatch') } });
     expect(await getTheme(USER_A)).toBeNull();

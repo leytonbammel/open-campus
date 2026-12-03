@@ -2,6 +2,7 @@ import { browser } from 'wxt/browser';
 import { isValidTime, type DarkMode, type Schedule } from '../themes/dark-mode';
 import { DEFAULT_DARK_ID, DEFAULT_LIGHT_ID } from '../themes/presets';
 import { isHexColor, isSafeImageUrl } from '../themes/schema';
+import { withStorageLock } from './lock';
 
 export type { DarkMode, Schedule };
 
@@ -141,7 +142,12 @@ export async function getSettings(): Promise<Settings> {
   return mergeValid(DEFAULT_SETTINGS, await readSync(SETTINGS_KEY), SETTINGS_VALIDATORS);
 }
 
-export async function updateSettings(patch: Partial<Settings>): Promise<Settings> {
+export function updateSettings(patch: Partial<Settings>): Promise<Settings> {
+  return withStorageLock(() => updateSettingsUnlocked(patch));
+}
+
+/** For callers already holding the storage lock (see `withStorageLock`). */
+export async function updateSettingsUnlocked(patch: Partial<Settings>): Promise<Settings> {
   const next = mergeValid(await getSettings(), patch, SETTINGS_VALIDATORS);
   await writeSync(SETTINGS_KEY, next);
   return next;
@@ -151,19 +157,25 @@ export async function getCardSettings(): Promise<CardSettings> {
   return mergeValid(DEFAULT_CARD_SETTINGS, await readSync(CARD_SETTINGS_KEY), CARD_SETTINGS_VALIDATORS);
 }
 
-export async function updateCardSettings(patch: Partial<CardSettings>): Promise<CardSettings> {
-  const next = mergeValid(await getCardSettings(), patch, CARD_SETTINGS_VALIDATORS);
-  await writeSync(CARD_SETTINGS_KEY, next);
-  return next;
+export function updateCardSettings(patch: Partial<CardSettings>): Promise<CardSettings> {
+  return withStorageLock(async () => {
+    const next = mergeValid(await getCardSettings(), patch, CARD_SETTINGS_VALIDATORS);
+    await writeSync(CARD_SETTINGS_KEY, next);
+    return next;
+  });
 }
 
 export function watchSettings(cb: (s: Settings, c: CardSettings) => void): () => void {
   let active = true;
   const listener = (changes: Record<string, unknown>, area: string) => {
     if (area !== 'sync' || !(SETTINGS_KEY in changes || CARD_SETTINGS_KEY in changes)) return;
-    void Promise.all([getSettings(), getCardSettings()]).then(([s, c]) => {
-      if (active) cb(s, c);
-    });
+    Promise.all([getSettings(), getCardSettings()])
+      .then(([s, c]) => {
+        if (active) cb(s, c);
+      })
+      .catch((err: unknown) => {
+        console.error('open-canvas: settings watcher failed', err);
+      });
   };
   browser.storage.onChanged.addListener(listener);
   return () => {

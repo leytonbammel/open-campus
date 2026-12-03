@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import {
   DEFAULT_CARD_SETTINGS,
@@ -13,6 +13,10 @@ import {
 
 beforeEach(() => {
   fakeBrowser.reset();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 describe('settings', () => {
@@ -99,6 +103,38 @@ describe('card settings', () => {
     expect(next.perCardImages).toEqual({ '1': 'https://example.com/a.png' });
   });
 
+  test('concurrent updates to different keys all land', async () => {
+    await Promise.all([
+      updateCardSettings({ gradient: true }),
+      updateCardSettings({ condensed: true }),
+      updateCardSettings({ hideOverlay: true }),
+      updateCardSettings({ showGrades: true }),
+      updateCardSettings({ assignmentCount: 7 }),
+    ]);
+    expect(await getCardSettings()).toEqual({
+      ...DEFAULT_CARD_SETTINGS,
+      gradient: true,
+      condensed: true,
+      hideOverlay: true,
+      showGrades: true,
+      assignmentCount: 7,
+    });
+  });
+
+  test('concurrent settings updates all land', async () => {
+    await Promise.all([
+      updateSettings({ themingEnabled: true }),
+      updateSettings({ darkMode: 'always' }),
+      updateSettings({ lightThemeId: 'preset:dune' }),
+    ]);
+    expect(await getSettings()).toEqual({
+      ...DEFAULT_SETTINGS,
+      themingEnabled: true,
+      darkMode: 'always',
+      lightThemeId: 'preset:dune',
+    });
+  });
+
   test('drops corrupt stored card values', async () => {
     await fakeBrowser.storage.sync.set({
       cardSettings: { gradient: true, condensed: 'true', perCardColors: ['#aabbcc'], assignmentCount: '5' },
@@ -129,5 +165,19 @@ describe('watchSettings', () => {
     await updateSettings({ themingEnabled: false });
     await new Promise((r) => setTimeout(r, 10));
     expect(cb).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('watchSettings read failures', () => {
+  test('logs and skips the callback instead of leaving an unhandled rejection', async () => {
+    const cb = vi.fn();
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    watchSettings(cb);
+    vi.spyOn(fakeBrowser.storage.sync, 'get').mockRejectedValue(new Error('read failed'));
+
+    await fakeBrowser.storage.sync.set({ settings: { themingEnabled: true } });
+    await vi.waitFor(() => expect(error).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 10));
+    expect(cb).not.toHaveBeenCalled();
   });
 });

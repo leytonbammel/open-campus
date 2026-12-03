@@ -59,6 +59,7 @@ describe('background', () => {
     await updateCardSettings({ gradient: true });
     await vi.waitFor(async () => expect(await storedCache()).toBeDefined());
 
+    await fakeBrowser.storage.local.remove('themeCache');
     await updateSettings({ lightThemeId: USER_A });
     await vi.waitFor(async () => expect((await storedCache())?.light.id).toBe(DEFAULT_LIGHT_ID));
     await saveTheme({ ...PRESETS[1]!, id: USER_A, name: 'Mine' });
