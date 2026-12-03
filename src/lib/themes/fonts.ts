@@ -34,6 +34,7 @@ export function fontHref(name: string): string {
 }
 
 export function fontFamilyCss(name: string): string {
-  const fallback = FONTS.find((f) => f.name === name)?.fallback ?? 'sans-serif';
-  return `"${name}", ${fallback}`;
+  const font = FONTS.find((f) => f.name === name);
+  if (!font) return 'inherit';
+  return `"${font.name}", ${font.fallback}`;
 }

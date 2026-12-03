@@ -198,4 +198,8 @@ describe('fonts', () => {
     const mono = FONTS.find((f) => f.fallback === 'monospace')!;
     expect(fontFamilyCss(mono.name)).toBe(`"${mono.name}", monospace`);
   });
+  test('fontFamilyCss returns inherit for unknown or unsafe font names', () => {
+    expect(fontFamilyCss('x"; } *{')).toBe('inherit');
+    expect(fontFamilyCss('Unknown Font')).toBe('inherit');
+  });
 });
