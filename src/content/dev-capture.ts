@@ -16,6 +16,8 @@ function collectStylesheetUrls(doc: Document): string[] {
   const urls = new Set<string>();
   const base = doc.baseURI || doc.location?.href || '';
   for (const link of Array.from(doc.querySelectorAll('link[rel~="stylesheet"][href]'))) {
+    const relTokens = (link.getAttribute('rel') ?? '').toLowerCase().split(/\s+/);
+    if (relTokens.includes('alternate') || link.hasAttribute('disabled')) continue;
     const href = link.getAttribute('href');
     if (!href) continue;
     try {
