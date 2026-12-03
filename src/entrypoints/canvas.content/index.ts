@@ -1,0 +1,29 @@
+import { isLockdownBrowser, isQuizTakingUrl } from '../../lib/canvas/detect';
+
+export default defineContentScript({
+  matches: ['https://*.instructure.com/*'],
+  excludeGlobs: ['*://*quiz-lti*', '*://*canvadocs*'],
+  runAt: 'document_start',
+  main() {
+    if (
+      isQuizTakingUrl(new URL(window.location.href)) ||
+      isLockdownBrowser(navigator.userAgent)
+    ) {
+      return;
+    }
+
+    if (import.meta.env.MODE === 'development') {
+      const mount = () => {
+        void import('../../content/dev-capture').then(({ mountDevCaptureButton }) => {
+          mountDevCaptureButton(document);
+        });
+      };
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', mount, { once: true });
+      } else {
+        mount();
+      }
+    }
+  },
+});
