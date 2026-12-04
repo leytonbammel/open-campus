@@ -362,341 +362,341 @@ export default function ThemeEditor({ initialTheme, isNew = false, onClose }: Th
       )}
 
       <fieldset disabled={isSaving} className="space-y-4">
-      {/* Name */}
-      <div className="space-y-1">
-        <label htmlFor={nameId} className="block text-xs font-medium text-slate-700 dark:text-slate-300">
-          {t.editor.nameLabel}
-        </label>
-        <input
-          id={nameId}
-          type="text"
-          maxLength={NAME_MAX}
-          value={draft.name}
-          placeholder={t.editor.namePlaceholder}
-          onChange={(e) => updateDraft((prev) => ({ ...prev, name: e.target.value }))}
-          aria-invalid={fieldErrors.name ? 'true' : undefined}
-          aria-describedby={fieldErrors.name ? nameErrorId : undefined}
-          className={`w-full rounded-md border bg-white px-2 py-1 text-xs text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 dark:bg-slate-900 dark:text-slate-100 ${
-            fieldErrors.name ? 'border-red-500 dark:border-red-400' : 'border-slate-300 dark:border-slate-600'
-          }`}
-        />
-        {fieldErrors.name && (
-          <p id={nameErrorId} role="alert" className="text-[11px] text-red-700 dark:text-red-300">
-            {fieldErrors.name}
-          </p>
-        )}
-      </div>
-
-      {/* Light / Dark */}
-      <fieldset className="space-y-1.5">
-        <legend className="text-xs font-medium text-slate-700 dark:text-slate-300">
-          {t.editor.appearanceLabel}
-        </legend>
-        <div className="flex gap-3">
-          <label className="flex cursor-pointer items-center gap-1.5 text-xs text-slate-800 dark:text-slate-200">
-            <input
-              type="radio"
-              name={`${baseId}-appearance`}
-              checked={!draft.dark}
-              onChange={() => updateDraft((prev) => ({ ...prev, dark: false }))}
-            />
-            {t.editor.light}
+        {/* Name */}
+        <div className="space-y-1">
+          <label htmlFor={nameId} className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+            {t.editor.nameLabel}
           </label>
-          <label className="flex cursor-pointer items-center gap-1.5 text-xs text-slate-800 dark:text-slate-200">
-            <input
-              type="radio"
-              name={`${baseId}-appearance`}
-              checked={draft.dark}
-              onChange={() => updateDraft((prev) => ({ ...prev, dark: true }))}
-            />
-            {t.editor.dark}
-          </label>
-        </div>
-      </fieldset>
-
-      {/* 10 Colors */}
-      <fieldset className="space-y-2 rounded-lg border border-slate-200 bg-slate-50/50 p-2.5 dark:border-slate-700 dark:bg-slate-800/50">
-        <legend className="px-1 text-xs font-semibold text-slate-900 dark:text-slate-100">
-          {t.editor.colorsHeading}
-        </legend>
-        {COLOR_KEYS.map((key) => (
-          <ColorField
-            key={key}
-            id={`${baseId}-color-${key}`}
-            label={t.editor.colorLabels[key]}
-            value={draft.colors[key]}
-            error={fieldErrors[`colors.${key}`]}
-            onChange={(val) => handleColorChange(key, val)}
+          <input
+            id={nameId}
+            type="text"
+            maxLength={NAME_MAX}
+            value={draft.name}
+            placeholder={t.editor.namePlaceholder}
+            onChange={(e) => updateDraft((prev) => ({ ...prev, name: e.target.value }))}
+            aria-invalid={fieldErrors.name ? 'true' : undefined}
+            aria-describedby={fieldErrors.name ? nameErrorId : undefined}
+            className={`w-full rounded-md border bg-white px-2 py-1 text-xs text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 dark:bg-slate-900 dark:text-slate-100 ${
+              fieldErrors.name ? 'border-red-500 dark:border-red-400' : 'border-slate-300 dark:border-slate-600'
+            }`}
           />
-        ))}
-      </fieldset>
+          {fieldErrors.name && (
+            <p id={nameErrorId} role="alert" className="text-[11px] text-red-700 dark:text-red-300">
+              {fieldErrors.name}
+            </p>
+          )}
+        </div>
 
-      {/* Sidebar style */}
-      <fieldset className="space-y-2 rounded-lg border border-slate-200 bg-slate-50/50 p-2.5 dark:border-slate-700 dark:bg-slate-800/50">
-        <legend className="px-1 text-xs font-semibold text-slate-900 dark:text-slate-100">
-          {t.editor.sidebarHeading}
-        </legend>
-        <div className="flex flex-wrap gap-3">
-          {(
-            [
-              ['solid', t.editor.sidebarSolid],
-              ['gradient', t.editor.sidebarGradient],
-              ['image', t.editor.sidebarImage],
-            ] as const
-          ).map(([kind, label]) => (
-            <label
-              key={kind}
-              className="flex cursor-pointer items-center gap-1.5 text-xs text-slate-800 dark:text-slate-200"
-            >
+        {/* Light / Dark */}
+        <fieldset className="space-y-1.5">
+          <legend className="text-xs font-medium text-slate-700 dark:text-slate-300">
+            {t.editor.appearanceLabel}
+          </legend>
+          <div className="flex gap-3">
+            <label className="flex cursor-pointer items-center gap-1.5 text-xs text-slate-800 dark:text-slate-200">
               <input
                 type="radio"
-                name={`${baseId}-sidebar-kind`}
-                checked={draft.sidebarStyle.kind === kind}
-                onChange={() => handleSidebarKindChange(kind)}
+                name={`${baseId}-appearance`}
+                checked={!draft.dark}
+                onChange={() => updateDraft((prev) => ({ ...prev, dark: false }))}
               />
-              {label}
+              {t.editor.light}
             </label>
+            <label className="flex cursor-pointer items-center gap-1.5 text-xs text-slate-800 dark:text-slate-200">
+              <input
+                type="radio"
+                name={`${baseId}-appearance`}
+                checked={draft.dark}
+                onChange={() => updateDraft((prev) => ({ ...prev, dark: true }))}
+              />
+              {t.editor.dark}
+            </label>
+          </div>
+        </fieldset>
+
+        {/* 10 Colors */}
+        <fieldset className="space-y-2 rounded-lg border border-slate-200 bg-slate-50/50 p-2.5 dark:border-slate-700 dark:bg-slate-800/50">
+          <legend className="px-1 text-xs font-semibold text-slate-900 dark:text-slate-100">
+            {t.editor.colorsHeading}
+          </legend>
+          {COLOR_KEYS.map((key) => (
+            <ColorField
+              key={key}
+              id={`${baseId}-color-${key}`}
+              label={t.editor.colorLabels[key]}
+              value={draft.colors[key]}
+              error={fieldErrors[`colors.${key}`]}
+              onChange={(val) => handleColorChange(key, val)}
+            />
           ))}
+        </fieldset>
+
+        {/* Sidebar style */}
+        <fieldset className="space-y-2 rounded-lg border border-slate-200 bg-slate-50/50 p-2.5 dark:border-slate-700 dark:bg-slate-800/50">
+          <legend className="px-1 text-xs font-semibold text-slate-900 dark:text-slate-100">
+            {t.editor.sidebarHeading}
+          </legend>
+          <div className="flex flex-wrap gap-3">
+            {(
+              [
+                ['solid', t.editor.sidebarSolid],
+                ['gradient', t.editor.sidebarGradient],
+                ['image', t.editor.sidebarImage],
+              ] as const
+            ).map(([kind, label]) => (
+              <label
+                key={kind}
+                className="flex cursor-pointer items-center gap-1.5 text-xs text-slate-800 dark:text-slate-200"
+              >
+                <input
+                  type="radio"
+                  name={`${baseId}-sidebar-kind`}
+                  checked={draft.sidebarStyle.kind === kind}
+                  onChange={() => handleSidebarKindChange(kind)}
+                />
+                {label}
+              </label>
+            ))}
+          </div>
+
+          {draft.sidebarStyle.kind === 'gradient' && (
+            <div className="space-y-2 pt-1">
+              <ColorField
+                id={`${baseId}-sidebar-from`}
+                label={t.editor.sidebarFrom}
+                value={draft.sidebarStyle.from}
+                error={fieldErrors['sidebarStyle.from']}
+                onChange={(val) => handleGradientChange('from', val)}
+              />
+              <ColorField
+                id={`${baseId}-sidebar-to`}
+                label={t.editor.sidebarTo}
+                value={draft.sidebarStyle.to}
+                error={fieldErrors['sidebarStyle.to']}
+                onChange={(val) => handleGradientChange('to', val)}
+              />
+            </div>
+          )}
+
+          {draft.sidebarStyle.kind === 'image' && (
+            <div className="space-y-1 pt-1">
+              <label
+                htmlFor={sidebarUrlId}
+                className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+              >
+                {t.editor.sidebarImageUrl}
+              </label>
+              <input
+                id={sidebarUrlId}
+                type="text"
+                value={draft.sidebarStyle.url}
+                placeholder={t.editor.sidebarImagePlaceholder}
+                onChange={(e) => handleSidebarImageChange(e.target.value)}
+                aria-invalid={fieldErrors['sidebarStyle.url'] ? 'true' : undefined}
+                aria-describedby={fieldErrors['sidebarStyle.url'] ? sidebarUrlErrorId : undefined}
+                className={`w-full rounded border bg-white px-2 py-1 font-mono text-xs text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 dark:bg-slate-900 dark:text-slate-100 ${
+                  fieldErrors['sidebarStyle.url']
+                    ? 'border-red-500 dark:border-red-400'
+                    : 'border-slate-300 dark:border-slate-600'
+                }`}
+              />
+              {fieldErrors['sidebarStyle.url'] && (
+                <p id={sidebarUrlErrorId} role="alert" className="text-[11px] text-red-700 dark:text-red-300">
+                  {fieldErrors['sidebarStyle.url']}
+                </p>
+              )}
+            </div>
+          )}
+        </fieldset>
+
+        {/* Font */}
+        <div className="space-y-1">
+          <label htmlFor={fontId} className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+            {t.editor.fontLabel}
+          </label>
+          <select
+            id={fontId}
+            value={draft.font ?? ''}
+            onChange={(e) => updateDraft((prev) => ({ ...prev, font: e.target.value || null }))}
+            aria-invalid={fieldErrors.font ? 'true' : undefined}
+            aria-describedby={fieldErrors.font ? fontErrorId : undefined}
+            className="w-full rounded-md border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
+          >
+            <option value="">{t.editor.fontNone}</option>
+            {FONTS.map((f) => (
+              <option key={f.name} value={f.name}>
+                {f.name}
+              </option>
+            ))}
+          </select>
+          {fieldErrors.font && (
+            <p id={fontErrorId} role="alert" className="text-[11px] text-red-700 dark:text-red-300">
+              {fieldErrors.font}
+            </p>
+          )}
         </div>
 
-        {draft.sidebarStyle.kind === 'gradient' && (
-          <div className="space-y-2 pt-1">
-            <ColorField
-              id={`${baseId}-sidebar-from`}
-              label={t.editor.sidebarFrom}
-              value={draft.sidebarStyle.from}
-              error={fieldErrors['sidebarStyle.from']}
-              onChange={(val) => handleGradientChange('from', val)}
-            />
-            <ColorField
-              id={`${baseId}-sidebar-to`}
-              label={t.editor.sidebarTo}
-              value={draft.sidebarStyle.to}
-              error={fieldErrors['sidebarStyle.to']}
-              onChange={(val) => handleGradientChange('to', val)}
-            />
-          </div>
-        )}
+        {/* Card palette */}
+        <fieldset className="space-y-2 rounded-lg border border-slate-200 bg-slate-50/50 p-2.5 dark:border-slate-700 dark:bg-slate-800/50">
+          <legend className="px-1 text-xs font-semibold text-slate-900 dark:text-slate-100">
+            {t.editor.cardPaletteHeading}
+          </legend>
 
-        {draft.sidebarStyle.kind === 'image' && (
-          <div className="space-y-1 pt-1">
-            <label
-              htmlFor={sidebarUrlId}
-              className="block text-xs font-medium text-slate-700 dark:text-slate-300"
-            >
-              {t.editor.sidebarImageUrl}
-            </label>
-            <input
-              id={sidebarUrlId}
-              type="text"
-              value={draft.sidebarStyle.url}
-              placeholder={t.editor.sidebarImagePlaceholder}
-              onChange={(e) => handleSidebarImageChange(e.target.value)}
-              aria-invalid={fieldErrors['sidebarStyle.url'] ? 'true' : undefined}
-              aria-describedby={fieldErrors['sidebarStyle.url'] ? sidebarUrlErrorId : undefined}
-              className={`w-full rounded border bg-white px-2 py-1 font-mono text-xs text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 dark:bg-slate-900 dark:text-slate-100 ${
-                fieldErrors['sidebarStyle.url']
-                  ? 'border-red-500 dark:border-red-400'
-                  : 'border-slate-300 dark:border-slate-600'
-              }`}
-            />
-            {fieldErrors['sidebarStyle.url'] && (
-              <p id={sidebarUrlErrorId} role="alert" className="text-[11px] text-red-700 dark:text-red-300">
-                {fieldErrors['sidebarStyle.url']}
-              </p>
-            )}
-          </div>
-        )}
-      </fieldset>
+          {fieldErrors.cardPalette && (
+            <p role="alert" className="text-[11px] text-red-700 dark:text-red-300">
+              {fieldErrors.cardPalette}
+            </p>
+          )}
 
-      {/* Font */}
-      <div className="space-y-1">
-        <label htmlFor={fontId} className="block text-xs font-medium text-slate-700 dark:text-slate-300">
-          {t.editor.fontLabel}
-        </label>
-        <select
-          id={fontId}
-          value={draft.font ?? ''}
-          onChange={(e) => updateDraft((prev) => ({ ...prev, font: e.target.value || null }))}
-          aria-invalid={fieldErrors.font ? 'true' : undefined}
-          aria-describedby={fieldErrors.font ? fontErrorId : undefined}
-          className="w-full rounded-md border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
-        >
-          <option value="">{t.editor.fontNone}</option>
-          {FONTS.map((f) => (
-            <option key={f.name} value={f.name}>
-              {f.name}
-            </option>
-          ))}
-        </select>
-        {fieldErrors.font && (
-          <p id={fontErrorId} role="alert" className="text-[11px] text-red-700 dark:text-red-300">
-            {fieldErrors.font}
-          </p>
-        )}
-      </div>
+          {draft.cardPalette.length === 0 ? (
+            <p className="text-xs text-slate-600 dark:text-slate-400">{t.editor.cardPaletteEmpty}</p>
+          ) : (
+            <ul className="space-y-2">
+              {draft.cardPalette.map((color, index) => {
+                const itemLabel = `${t.editor.cardPaletteItemLabel} ${index + 1}`;
+                const itemId = `${baseId}-palette-${index}`;
+                const itemErr = fieldErrors[`cardPalette.${index}`];
+                const itemErrId = `${itemId}-error`;
+                return (
+                  <li key={index} className="space-y-1">
+                    <div className="flex items-center gap-1.5">
+                      <label htmlFor={itemId} className="sr-only">
+                        {itemLabel}
+                      </label>
+                      <input
+                        type="color"
+                        aria-label={`${itemLabel} ${t.editor.colorPickerSuffix}`}
+                        value={isHexColor(color) ? color : '#000000'}
+                        onChange={(e) => handlePaletteChange(index, e.target.value)}
+                        className="h-6 w-7 shrink-0 cursor-pointer rounded border border-slate-300 bg-transparent p-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 dark:border-slate-600"
+                      />
+                      <input
+                        id={itemId}
+                        type="text"
+                        value={color}
+                        onChange={(e) => handlePaletteChange(index, e.target.value)}
+                        aria-invalid={itemErr ? 'true' : undefined}
+                        aria-describedby={itemErr ? itemErrId : undefined}
+                        className={`min-w-0 flex-1 rounded border bg-white px-1.5 py-0.5 font-mono text-xs text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 dark:bg-slate-900 dark:text-slate-100 ${
+                          itemErr ? 'border-red-500 dark:border-red-400' : 'border-slate-300 dark:border-slate-600'
+                        }`}
+                      />
+                      <button
+                        type="button"
+                        disabled={index === 0}
+                        aria-label={`${t.editor.moveUp} ${itemLabel}`}
+                        onClick={() => handlePaletteMove(index, -1)}
+                        className="cursor-pointer rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[11px] font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200"
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        disabled={index === draft.cardPalette.length - 1}
+                        aria-label={`${t.editor.moveDown} ${itemLabel}`}
+                        onClick={() => handlePaletteMove(index, 1)}
+                        className="cursor-pointer rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[11px] font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200"
+                      >
+                        ↓
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`${t.editor.remove} ${itemLabel}`}
+                        onClick={() => handlePaletteRemove(index)}
+                        className="cursor-pointer rounded border border-red-300 bg-white px-1.5 py-0.5 text-[11px] font-medium text-red-700 hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600 dark:border-red-800 dark:bg-slate-800 dark:text-red-300"
+                      >
+                        {t.editor.remove}
+                      </button>
+                    </div>
+                    {itemErr && (
+                      <p id={itemErrId} role="alert" className="text-[11px] text-red-700 dark:text-red-300">
+                        {itemErr}
+                      </p>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
 
-      {/* Card palette */}
-      <fieldset className="space-y-2 rounded-lg border border-slate-200 bg-slate-50/50 p-2.5 dark:border-slate-700 dark:bg-slate-800/50">
-        <legend className="px-1 text-xs font-semibold text-slate-900 dark:text-slate-100">
-          {t.editor.cardPaletteHeading}
-        </legend>
+          <button
+            type="button"
+            disabled={draft.cardPalette.length >= LIST_MAX}
+            onClick={handleAddPaletteColor}
+            className="cursor-pointer rounded border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-800 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100"
+          >
+            {t.editor.addColor}
+          </button>
+        </fieldset>
 
-        {fieldErrors.cardPalette && (
-          <p role="alert" className="text-[11px] text-red-700 dark:text-red-300">
-            {fieldErrors.cardPalette}
-          </p>
-        )}
+        {/* Card image URLs */}
+        <fieldset className="space-y-2 rounded-lg border border-slate-200 bg-slate-50/50 p-2.5 dark:border-slate-700 dark:bg-slate-800/50">
+          <legend className="px-1 text-xs font-semibold text-slate-900 dark:text-slate-100">
+            {t.editor.cardImagesHeading}
+          </legend>
 
-        {draft.cardPalette.length === 0 ? (
-          <p className="text-xs text-slate-600 dark:text-slate-400">{t.editor.cardPaletteEmpty}</p>
-        ) : (
-          <ul className="space-y-2">
-            {draft.cardPalette.map((color, index) => {
-              const itemLabel = `${t.editor.cardPaletteItemLabel} ${index + 1}`;
-              const itemId = `${baseId}-palette-${index}`;
-              const itemErr = fieldErrors[`cardPalette.${index}`];
-              const itemErrId = `${itemId}-error`;
-              return (
-                <li key={index} className="space-y-1">
-                  <div className="flex items-center gap-1.5">
-                    <label htmlFor={itemId} className="sr-only">
-                      {itemLabel}
-                    </label>
-                    <input
-                      type="color"
-                      aria-label={`${itemLabel} ${t.editor.colorPickerSuffix}`}
-                      value={isHexColor(color) ? color : '#000000'}
-                      onChange={(e) => handlePaletteChange(index, e.target.value)}
-                      className="h-6 w-7 shrink-0 cursor-pointer rounded border border-slate-300 bg-transparent p-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 dark:border-slate-600"
-                    />
-                    <input
-                      id={itemId}
-                      type="text"
-                      value={color}
-                      onChange={(e) => handlePaletteChange(index, e.target.value)}
-                      aria-invalid={itemErr ? 'true' : undefined}
-                      aria-describedby={itemErr ? itemErrId : undefined}
-                      className={`min-w-0 flex-1 rounded border bg-white px-1.5 py-0.5 font-mono text-xs text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 dark:bg-slate-900 dark:text-slate-100 ${
-                        itemErr ? 'border-red-500 dark:border-red-400' : 'border-slate-300 dark:border-slate-600'
-                      }`}
-                    />
-                    <button
-                      type="button"
-                      disabled={index === 0}
-                      aria-label={`${t.editor.moveUp} ${itemLabel}`}
-                      onClick={() => handlePaletteMove(index, -1)}
-                      className="cursor-pointer rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[11px] font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200"
-                    >
-                      ↑
-                    </button>
-                    <button
-                      type="button"
-                      disabled={index === draft.cardPalette.length - 1}
-                      aria-label={`${t.editor.moveDown} ${itemLabel}`}
-                      onClick={() => handlePaletteMove(index, 1)}
-                      className="cursor-pointer rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[11px] font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200"
-                    >
-                      ↓
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`${t.editor.remove} ${itemLabel}`}
-                      onClick={() => handlePaletteRemove(index)}
-                      className="cursor-pointer rounded border border-red-300 bg-white px-1.5 py-0.5 text-[11px] font-medium text-red-700 hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600 dark:border-red-800 dark:bg-slate-800 dark:text-red-300"
-                    >
-                      {t.editor.remove}
-                    </button>
-                  </div>
-                  {itemErr && (
-                    <p id={itemErrId} role="alert" className="text-[11px] text-red-700 dark:text-red-300">
-                      {itemErr}
-                    </p>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
+          {fieldErrors.cardImages && (
+            <p role="alert" className="text-[11px] text-red-700 dark:text-red-300">
+              {fieldErrors.cardImages}
+            </p>
+          )}
 
-        <button
-          type="button"
-          disabled={draft.cardPalette.length >= LIST_MAX}
-          onClick={handleAddPaletteColor}
-          className="cursor-pointer rounded border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-800 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100"
-        >
-          {t.editor.addColor}
-        </button>
-      </fieldset>
+          {draft.cardImages.length === 0 ? (
+            <p className="text-xs text-slate-600 dark:text-slate-400">{t.editor.cardImagesEmpty}</p>
+          ) : (
+            <ul className="space-y-2">
+              {draft.cardImages.map((url, index) => {
+                const itemLabel = `${t.editor.cardImageItemLabel} ${index + 1}`;
+                const itemId = `${baseId}-card-img-${index}`;
+                const itemErr = fieldErrors[`cardImages.${index}`];
+                const itemErrId = `${itemId}-error`;
+                return (
+                  <li key={index} className="space-y-1">
+                    <div className="flex items-center gap-1.5">
+                      <label htmlFor={itemId} className="sr-only">
+                        {itemLabel}
+                      </label>
+                      <input
+                        id={itemId}
+                        type="text"
+                        value={url}
+                        placeholder={t.editor.cardImagePlaceholder}
+                        onChange={(e) => handleCardImageChange(index, e.target.value)}
+                        aria-invalid={itemErr ? 'true' : undefined}
+                        aria-describedby={itemErr ? itemErrId : undefined}
+                        className={`min-w-0 flex-1 rounded border bg-white px-1.5 py-0.5 font-mono text-xs text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 dark:bg-slate-900 dark:text-slate-100 ${
+                          itemErr ? 'border-red-500 dark:border-red-400' : 'border-slate-300 dark:border-slate-600'
+                        }`}
+                      />
+                      <button
+                        type="button"
+                        aria-label={`${t.editor.remove} ${itemLabel}`}
+                        onClick={() => handleCardImageRemove(index)}
+                        className="cursor-pointer rounded border border-red-300 bg-white px-1.5 py-0.5 text-[11px] font-medium text-red-700 hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600 dark:border-red-800 dark:bg-slate-800 dark:text-red-300"
+                      >
+                        {t.editor.remove}
+                      </button>
+                    </div>
+                    {itemErr && (
+                      <p id={itemErrId} role="alert" className="text-[11px] text-red-700 dark:text-red-300">
+                        {itemErr}
+                      </p>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
 
-      {/* Card image URLs */}
-      <fieldset className="space-y-2 rounded-lg border border-slate-200 bg-slate-50/50 p-2.5 dark:border-slate-700 dark:bg-slate-800/50">
-        <legend className="px-1 text-xs font-semibold text-slate-900 dark:text-slate-100">
-          {t.editor.cardImagesHeading}
-        </legend>
-
-        {fieldErrors.cardImages && (
-          <p role="alert" className="text-[11px] text-red-700 dark:text-red-300">
-            {fieldErrors.cardImages}
-          </p>
-        )}
-
-        {draft.cardImages.length === 0 ? (
-          <p className="text-xs text-slate-600 dark:text-slate-400">{t.editor.cardImagesEmpty}</p>
-        ) : (
-          <ul className="space-y-2">
-            {draft.cardImages.map((url, index) => {
-              const itemLabel = `${t.editor.cardImageItemLabel} ${index + 1}`;
-              const itemId = `${baseId}-card-img-${index}`;
-              const itemErr = fieldErrors[`cardImages.${index}`];
-              const itemErrId = `${itemId}-error`;
-              return (
-                <li key={index} className="space-y-1">
-                  <div className="flex items-center gap-1.5">
-                    <label htmlFor={itemId} className="sr-only">
-                      {itemLabel}
-                    </label>
-                    <input
-                      id={itemId}
-                      type="text"
-                      value={url}
-                      placeholder={t.editor.cardImagePlaceholder}
-                      onChange={(e) => handleCardImageChange(index, e.target.value)}
-                      aria-invalid={itemErr ? 'true' : undefined}
-                      aria-describedby={itemErr ? itemErrId : undefined}
-                      className={`min-w-0 flex-1 rounded border bg-white px-1.5 py-0.5 font-mono text-xs text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 dark:bg-slate-900 dark:text-slate-100 ${
-                        itemErr ? 'border-red-500 dark:border-red-400' : 'border-slate-300 dark:border-slate-600'
-                      }`}
-                    />
-                    <button
-                      type="button"
-                      aria-label={`${t.editor.remove} ${itemLabel}`}
-                      onClick={() => handleCardImageRemove(index)}
-                      className="cursor-pointer rounded border border-red-300 bg-white px-1.5 py-0.5 text-[11px] font-medium text-red-700 hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600 dark:border-red-800 dark:bg-slate-800 dark:text-red-300"
-                    >
-                      {t.editor.remove}
-                    </button>
-                  </div>
-                  {itemErr && (
-                    <p id={itemErrId} role="alert" className="text-[11px] text-red-700 dark:text-red-300">
-                      {itemErr}
-                    </p>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-
-        <button
-          type="button"
-          disabled={draft.cardImages.length >= LIST_MAX}
-          onClick={handleAddCardImage}
-          className="cursor-pointer rounded border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-800 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100"
-        >
-          {t.editor.addImage}
-        </button>
-      </fieldset>
+          <button
+            type="button"
+            disabled={draft.cardImages.length >= LIST_MAX}
+            onClick={handleAddCardImage}
+            className="cursor-pointer rounded border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-800 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100"
+          >
+            {t.editor.addImage}
+          </button>
+        </fieldset>
       </fieldset>
     </form>
   );

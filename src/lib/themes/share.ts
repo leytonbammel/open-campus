@@ -1,7 +1,6 @@
-import { type Theme, validateTheme } from './schema';
+import { NAME_MAX, type Theme, validateTheme } from './schema';
 
 const MAX_IMPORT_CHARS = 20_000;
-const NAME_MAX = 40;
 const CODE_PREFIX = 'oc1:';
 const OTHER_CODE_PREFIX_RE = /^oc\d+:/;
 const BASE64URL_RE = /^[A-Za-z0-9_-]*={0,2}$/;

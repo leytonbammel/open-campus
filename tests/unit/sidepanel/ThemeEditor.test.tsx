@@ -446,4 +446,98 @@ describe('preview helper', () => {
 
     expect(sendMessage).not.toHaveBeenCalled();
   });
+
+  test('bounds immediate reconnects when port disconnects at once', async () => {
+    vi.useFakeTimers();
+    mockActiveTab(66);
+    vi.spyOn(browser.tabs, 'sendMessage').mockResolvedValue(undefined);
+
+    const connect = vi.spyOn(browser.runtime, 'connect').mockImplementation(() => {
+      const disconnectListeners: Array<() => void> = [];
+      const mockPort = {
+        name: PREVIEW_PORT_NAME,
+        postMessage: vi.fn(),
+        disconnect: vi.fn(),
+        onDisconnect: {
+          addListener: (fn: () => void) => {
+            disconnectListeners.push(fn);
+            // Simulate Chrome immediately firing onDisconnect when background is unavailable
+            queueMicrotask(() => fn());
+          },
+          removeListener: vi.fn(),
+        },
+        onMessage: { addListener: vi.fn(), removeListener: vi.fn() },
+      };
+      return mockPort as never;
+    });
+
+    await sendPreview(makeDraft());
+    // Flush microtasks so immediate onDisconnect callbacks run
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    // Initial connect + at most 1 immediate reconnect (<= 2) before the next 20s keepalive tick
+    expect(connect.mock.calls.length).toBeLessThanOrEqual(2);
+    expect(connect).toHaveBeenCalledTimes(2);
+
+    // Next 20s keepalive tick retries once (still bounded, no loop)
+    await vi.advanceTimersByTimeAsync(20_000);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(connect).toHaveBeenCalledTimes(3);
+  });
+
+  test('syncs empty tabIds to port before awaiting stale tab preview-end on tab switch', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(browser.tabs, 'query')
+      .mockResolvedValueOnce([{ id: 10 }] as never)
+      .mockResolvedValueOnce([{ id: 20 }] as never)
+      .mockResolvedValueOnce([] as never);
+
+    let resolveOldEnd!: () => void;
+    vi.spyOn(browser.tabs, 'sendMessage').mockImplementation((tabId, msg) => {
+      if (tabId === 10 && (msg as { type?: string })?.type === 'oc/preview-end') {
+        return new Promise<void>((resolve) => {
+          resolveOldEnd = resolve;
+        });
+      }
+      return Promise.resolve(undefined);
+    });
+
+    const postMessage = vi.fn();
+    vi.spyOn(browser.runtime, 'connect').mockReturnValue({
+      name: PREVIEW_PORT_NAME,
+      postMessage,
+      disconnect: vi.fn(),
+      onDisconnect: { addListener: vi.fn(), removeListener: vi.fn() },
+      onMessage: { addListener: vi.fn(), removeListener: vi.fn() },
+    } as never);
+
+    const draft = makeDraft();
+    await sendPreview(draft);
+    expect(postMessage).toHaveBeenLastCalledWith({ tabIds: [10] });
+
+    // Switch to tab 20; sendMessage(10, oc/preview-end) is still pending
+    const switchPromise = sendPreview(draft);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    // Port must already have been synced with { tabIds: [] } before the await resolves
+    expect(postMessage).toHaveBeenLastCalledWith({ tabIds: [] });
+
+    // Supersede the in-flight switch with a query that returns no tab, then resolve the old end
+    await sendPreview(draft);
+    resolveOldEnd();
+    await switchPromise;
+
+    // Keepalive tick sees empty set, posts { tabIds: [] } once, and stops keepalive
+    const countBeforeTick = postMessage.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(postMessage).toHaveBeenCalledTimes(countBeforeTick + 1);
+    expect(postMessage).toHaveBeenLastCalledWith({ tabIds: [] });
+
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect(postMessage).toHaveBeenCalledTimes(countBeforeTick + 1);
+  });
 });

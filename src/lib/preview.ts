@@ -10,6 +10,7 @@ type PreviewPort = ReturnType<typeof browser.runtime.connect>;
 const previewedTabIds = new Set<number>();
 let port: PreviewPort | null = null;
 let keepaliveTimer: ReturnType<typeof setInterval> | null = null;
+let immediateReconnects = 0;
 let seq = 0;
 
 function stopKeepalive(): void {
@@ -23,10 +24,20 @@ function startKeepalive(): void {
   if (keepaliveTimer !== null) return;
   keepaliveTimer = setInterval(() => {
     if (previewedTabIds.size === 0) {
+      if (port) {
+        try {
+          port.postMessage({ tabIds: [] });
+        } catch {
+          port = null;
+        }
+      }
       stopKeepalive();
       return;
     }
-    syncPortTabs();
+    const hadPort = port !== null;
+    if (syncPortTabs() && hadPort) {
+      immediateReconnects = 0;
+    }
   }, KEEPALIVE_INTERVAL_MS);
 }
 
@@ -34,27 +45,31 @@ function ensurePort(): PreviewPort | null {
   if (port) return port;
   try {
     const next = browser.runtime.connect({ name: PREVIEW_PORT_NAME });
+    port = next;
     next.onDisconnect.addListener(() => {
+      void browser.runtime.lastError;
       if (port !== next) return;
       port = null;
-      if (previewedTabIds.size > 0) {
+      if (previewedTabIds.size > 0 && immediateReconnects < 1) {
+        immediateReconnects++;
         syncPortTabs();
       }
     });
-    port = next;
     return port;
   } catch {
     return null;
   }
 }
 
-function syncPortTabs(): void {
+function syncPortTabs(): boolean {
   const activePort = ensurePort();
-  if (!activePort) return;
+  if (!activePort) return false;
   try {
     activePort.postMessage({ tabIds: [...previewedTabIds] });
+    return port === activePort;
   } catch {
-    port = null;
+    if (port === activePort) port = null;
+    return false;
   }
 }
 
@@ -87,6 +102,7 @@ export async function sendPreview(theme: Theme): Promise<void> {
     for (const oldId of staleTabIds) {
       previewedTabIds.delete(oldId);
     }
+    syncPortTabs();
     const endMsg: OcMessage = { type: 'oc/preview-end' };
     await Promise.all(staleTabIds.map((oldId) => sendTabMessage(oldId, endMsg)));
     if (mySeq !== seq) return;
@@ -110,6 +126,7 @@ export async function endPreview(): Promise<void> {
   seq++;
   const tabIds = [...previewedTabIds];
   previewedTabIds.clear();
+  immediateReconnects = 0;
   stopKeepalive();
 
   if (port) {
