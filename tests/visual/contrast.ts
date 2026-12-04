@@ -34,6 +34,16 @@ export function findLowContrastText(minRatio: number): LowContrastEntry[] {
     'OPTION',
   ]);
 
+  const NON_TEXT_INPUT_TYPES = new Set([
+    'hidden',
+    'checkbox',
+    'radio',
+    'range',
+    'color',
+    'file',
+    'image',
+  ]);
+
   let canvasCtx: CanvasRenderingContext2D | null | undefined;
 
   function getColorCanvasContext(): CanvasRenderingContext2D | null {
@@ -252,14 +262,52 @@ export function findLowContrastText(minRatio: number): LowContrastEntry[] {
   for (const el of elements) {
     if (SKIP_TAGS.has(el.tagName)) continue;
 
-    let directText = '';
-    for (const child of el.childNodes) {
-      if (child.nodeType === Node.TEXT_NODE && child.nodeValue) {
-        directText += child.nodeValue;
+    let textToCheck = '';
+    let isPlaceholder = false;
+
+    if (el.tagName === 'INPUT') {
+      const input = el as HTMLInputElement;
+      const inputType = (input.getAttribute('type') ?? 'text').toLowerCase();
+      if (NON_TEXT_INPUT_TYPES.has(inputType)) continue;
+      const val = input.value.replace(/\s+/g, ' ').trim();
+      if (val) {
+        textToCheck = val;
+      } else {
+        const ph = input.placeholder.replace(/\s+/g, ' ').trim();
+        if (ph) {
+          textToCheck = ph;
+          isPlaceholder = true;
+        }
       }
+    } else if (el.tagName === 'TEXTAREA') {
+      const ta = el as HTMLTextAreaElement;
+      const val = ta.value.replace(/\s+/g, ' ').trim();
+      if (val) {
+        textToCheck = val;
+      } else {
+        const ph = ta.placeholder.replace(/\s+/g, ' ').trim();
+        if (ph) {
+          textToCheck = ph;
+          isPlaceholder = true;
+        }
+      }
+    } else if (el.tagName === 'SELECT') {
+      const select = el as HTMLSelectElement;
+      const selectedOpt =
+        select.selectedOptions?.[0] ??
+        (select.selectedIndex >= 0 ? select.options[select.selectedIndex] : null);
+      textToCheck = (selectedOpt?.textContent ?? select.value ?? '').replace(/\s+/g, ' ').trim();
+    } else {
+      let directText = '';
+      for (const child of el.childNodes) {
+        if (child.nodeType === Node.TEXT_NODE && child.nodeValue) {
+          directText += child.nodeValue;
+        }
+      }
+      textToCheck = directText.replace(/\s+/g, ' ').trim();
     }
-    const trimmed = directText.replace(/\s+/g, ' ').trim();
-    if (!trimmed) continue;
+
+    if (!textToCheck) continue;
 
     if (!isVisible(el)) continue;
 
@@ -269,30 +317,39 @@ export function findLowContrastText(minRatio: number): LowContrastEntry[] {
       failures.push({
         selector: shortSelector(el),
         ratio: 0,
-        text: `[unparseable background color: ${bgResult.raw}] ${trimmed.slice(0, 40)}`,
+        text: `[unparseable background color: ${bgResult.raw}] ${textToCheck.slice(0, 40)}`,
       });
       continue;
     }
 
-    const fgColorStr = window.getComputedStyle(el).color;
+    const fgStyle = isPlaceholder
+      ? window.getComputedStyle(el, '::placeholder')
+      : window.getComputedStyle(el);
+    const fgColorStr = fgStyle.color;
     const fgRaw = parseCssColor(fgColorStr);
     if (!fgRaw) {
       failures.push({
         selector: shortSelector(el),
         ratio: 0,
-        text: `[unparseable text color: ${fgColorStr}] ${trimmed.slice(0, 40)}`,
+        text: `[unparseable text color: ${fgColorStr}] ${textToCheck.slice(0, 40)}`,
       });
       continue;
     }
 
-    const fg = fgRaw.a < 1 ? blendOver(fgRaw, bgResult.color) : fgRaw;
+    const effectiveOpacity = isPlaceholder ? Number.parseFloat(fgStyle.opacity) : 1;
+    const effectiveAlpha =
+      !Number.isNaN(effectiveOpacity) && effectiveOpacity < 1
+        ? fgRaw.a * effectiveOpacity
+        : fgRaw.a;
+    const fgWithAlpha: Rgba = { ...fgRaw, a: effectiveAlpha };
+    const fg = fgWithAlpha.a < 1 ? blendOver(fgWithAlpha, bgResult.color) : fgWithAlpha;
     const ratio = contrastRatio(fg, bgResult.color);
 
     if (ratio < minRatio) {
       failures.push({
         selector: shortSelector(el),
         ratio: Math.round(ratio * 100) / 100,
-        text: trimmed.slice(0, 60),
+        text: (isPlaceholder ? `[placeholder] ${textToCheck}` : textToCheck).slice(0, 60),
       });
     }
   }

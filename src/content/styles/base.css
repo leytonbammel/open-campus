@@ -93,15 +93,26 @@ html.oc-themed .text-muted {
   color: var(--oc-text-2);
 }
 
-/* InstUI ToggleDetails summary headings and details */
-html.oc-themed button[class*="toggleDetails__toggle"],
-html.oc-themed [class*="toggleDetails__summaryText"],
-html.oc-themed [class*="toggleDetails__summaryText"] [class*="-text"],
-html.oc-themed [class*="toggleDetails__details"] {
+/* InstUI ToggleDetails summary headings and details (scoped to themed containers so an
+ * unthemed light container never gets light-on-white text) */
+html.oc-themed :is(
+    [data-testid="assignments-2-student-view"],
+    .discussions-v2__wrapper,
+    .announcements-v2__wrapper
+  ) :is(
+    button[class*="toggleDetails__toggle"],
+    [class*="toggleDetails__summaryText"],
+    [class*="toggleDetails__summaryText"] [class*="-text"],
+    [class*="toggleDetails__details"]
+  ) {
   color: var(--oc-text-0);
 }
 
-html.oc-themed [class*="toggleDetails__icon"] {
+html.oc-themed :is(
+    [data-testid="assignments-2-student-view"],
+    .discussions-v2__wrapper,
+    .announcements-v2__wrapper
+  ) [class*="toggleDetails__icon"] {
   color: var(--oc-text-1);
 }
 
@@ -333,14 +344,20 @@ html.oc-themed [class*="textInput__facade"] {
   border-color: var(--oc-border);
 }
 
-/* Match Emotion's .css-*-textInput:-webkit-any(input)[type] specificity (0,3,1) with (0,3,2) */
-html.oc-themed input[class*="textInput"][type] {
+/* Match Emotion's .css-*-textInput:-webkit-any(input)[type] specificity (0,3,1) with (0,3,2),
+ * and cover InstUI Select combobox inputs too. */
+html.oc-themed input[class*="textInput"][type],
+html.oc-themed input[class*="textInput"][role="combobox"],
+html.oc-themed input[class*="textInput"] {
   background-color: transparent;
   color: var(--oc-text-0);
 }
 
-html.oc-themed input[class*="textInput"][type]::placeholder {
+html.oc-themed input[class*="textInput"][type]::placeholder,
+html.oc-themed input[class*="textInput"][role="combobox"]::placeholder,
+html.oc-themed input[class*="textInput"]::placeholder {
   color: var(--oc-text-2);
+  opacity: 1;
 }
 
 html.oc-themed [class*="checkboxFacade__facade"] {

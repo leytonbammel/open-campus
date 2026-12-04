@@ -51,11 +51,6 @@ html.oc-themed [data-testid="assignments-2-student-view"] {
   border-color: var(--oc-border);
 }
 
-html.oc-themed [data-testid="assignments-2-student-view"] [class*="-text"],
-html.oc-themed [data-testid="assignments-2-student-view"] [class*="-view"] {
-  color: var(--oc-text-0);
-}
-
 /* Inline-styled submission preview container requires !important */
 html.oc-themed [data-testid="attempt-tab"] > div {
   background-color: var(--oc-bg-1) !important;

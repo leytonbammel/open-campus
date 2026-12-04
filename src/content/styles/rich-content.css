@@ -25,14 +25,40 @@ html.oc-themed :is(.user_content, .show-content, .mceContentBody) video {
   filter: none;
 }
 
-/* Under dark themes, override inline text colors on rich-content elements that do not set an
- * inline background and are not inside an inline-background block within the rich-content
- * container. Inline background blocks keep their background and their text untouched. */
-html.oc-themed.oc-dark :is(.user_content, .show-content, .mceContentBody) [style*="color"]:not([style*="background"]):not(:is(.user_content, .show-content, .mceContentBody) [style*="background"] *),
-html.oc-themed.oc-dark :is(.user_content, .show-content, .mceContentBody) font[color]:not([style*="background"]):not(:is(.user_content, .show-content, .mceContentBody) [style*="background"] *) {
+/* Under dark themes, inline-background highlights (e.g. yellow highlight spans with no inline
+ * text color) need dark readable text; omitting !important lets any explicit inline color win. */
+html.oc-themed.oc-dark :is(.user_content, .show-content, .mceContentBody) [style*="background"] {
+  color: #1f2937;
+}
+
+/* Under dark themes, override dark inline text colors on rich-content elements that do not set
+ * an inline background and are not inside an inline-background block. Passing light/bright
+ * inline colors (e.g. #ff6b6b) are left intact, and background-color/border-color are not
+ * matched (only start-of-style or space-prefixed color: declarations). */
+html.oc-themed.oc-dark :is(.user_content, .show-content, .mceContentBody) :is(
+    [style^="color:#0" i], [style^="color: #0" i], [style*=" color:#0" i], [style*=" color: #0" i],
+    [style^="color:#1" i], [style^="color: #1" i], [style*=" color:#1" i], [style*=" color: #1" i],
+    [style^="color:#2" i], [style^="color: #2" i], [style*=" color:#2" i], [style*=" color: #2" i],
+    [style^="color:#3" i], [style^="color: #3" i], [style*=" color:#3" i], [style*=" color: #3" i],
+    [style^="color:#4" i], [style^="color: #4" i], [style*=" color:#4" i], [style*=" color: #4" i],
+    [style^="color:#5" i], [style^="color: #5" i], [style*=" color:#5" i], [style*=" color: #5" i],
+    [style^="color:black" i], [style^="color: black" i], [style*=" color:black" i], [style*=" color: black" i],
+    [style^="color:rgb(0, 0, 0)" i], [style^="color: rgb(0, 0, 0)" i],
+    [style^="color:rgb(39, 53, 64)" i], [style^="color: rgb(39, 53, 64)" i],
+    [style^="color:rgb(45, 59, 69)" i], [style^="color: rgb(45, 59, 69)" i],
+    font[color^="#0" i], font[color^="#1" i], font[color^="#2" i], font[color^="#3" i], font[color^="#4" i], font[color^="#5" i], font[color="black" i]
+  ):not([style*="background"]):not(:is(.user_content, .show-content, .mceContentBody) [style*="background"] *) {
   color: var(--oc-text-0) !important;
 }
 
-html.oc-themed.oc-dark :is(.user_content, .show-content, .mceContentBody) a[style*="color"]:not([style*="background"]):not(:is(.user_content, .show-content, .mceContentBody) [style*="background"] *) {
+html.oc-themed.oc-dark :is(.user_content, .show-content, .mceContentBody) a:is(
+    [style^="color:#0" i], [style^="color: #0" i], [style*=" color:#0" i], [style*=" color: #0" i],
+    [style^="color:#1" i], [style^="color: #1" i], [style*=" color:#1" i], [style*=" color: #1" i],
+    [style^="color:#2" i], [style^="color: #2" i], [style*=" color:#2" i], [style*=" color: #2" i],
+    [style^="color:#3" i], [style^="color: #3" i], [style*=" color:#3" i], [style*=" color: #3" i],
+    [style^="color:#4" i], [style^="color: #4" i], [style*=" color:#4" i], [style*=" color: #4" i],
+    [style^="color:#5" i], [style^="color: #5" i], [style*=" color:#5" i], [style*=" color: #5" i],
+    [style^="color:black" i], [style^="color: black" i], [style*=" color:black" i], [style*=" color: black" i]
+  ):not([style*="background"]):not(:is(.user_content, .show-content, .mceContentBody) [style*="background"] *) {
   color: var(--oc-link) !important;
 }

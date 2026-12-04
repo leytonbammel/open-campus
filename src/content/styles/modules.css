@@ -26,6 +26,7 @@ html.oc-themed .ig-header .name,
 html.oc-themed .ig-header .element_toggler,
 html.oc-themed .ig-header .ig-header-admin {
   color: var(--oc-text-0);
+  text-shadow: none;
 }
 
 html.oc-themed .ig-list {

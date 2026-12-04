@@ -163,7 +163,7 @@ test('every Canvas-build-specific hash in base.css matches a snapshot element', 
 test('rich-content rules keep inline backgrounds, override dark inline text, and never filter images', async ({
   page,
 }) => {
-  const darkPreset = PRESETS.find((p) => p.dark)!;
+  const darkPreset = PRESETS.find((p) => p.id === 'preset:midnight') ?? PRESETS.find((p) => p.dark)!;
   const resolved = resolveTheme(darkPreset);
 
   await page.setContent(`
@@ -181,6 +181,8 @@ test('rich-content rules keep inline backgrounds, override dark inline text, and
             Callout text
             <span id="bg-child" style="color: #222222;">Nested callout text</span>
           </div>
+          <span id="yellow-highlight" style="background-color:#ffff00">Highlighted text</span>
+          <span id="passing-coral" style="color:#ff6b6b">Passing coral text</span>
           <img id="rc-img" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" width="10" height="10" alt="sample" />
         </div>
       </body>
@@ -195,6 +197,8 @@ test('rich-content rules keep inline backgrounds, override dark inline text, and
       bgBlockBg: cs('bg-block').backgroundColor,
       bgBlockColor: cs('bg-block').color,
       bgChildColor: cs('bg-child').color,
+      yellowHighlightBg: cs('yellow-highlight').backgroundColor,
+      passingCoralColor: cs('passing-coral').color,
       imgFilter: cs('rc-img').filter,
     };
   });
@@ -204,10 +208,34 @@ test('rich-content rules keep inline backgrounds, override dark inline text, and
   expect(normalizeRgb(result.bgBlockBg)).toBe('rgb(255, 243, 205)');
   expect(normalizeRgb(result.bgBlockColor)).toBe('rgb(51, 51, 51)');
   expect(normalizeRgb(result.bgChildColor)).toBe('rgb(34, 34, 34)');
+  expect(normalizeRgb(result.yellowHighlightBg)).toBe('rgb(255, 255, 0)');
+  expect(normalizeRgb(result.passingCoralColor)).toBe('rgb(255, 107, 107)');
   expect(result.imgFilter).toBe('none');
 
   const lowContrast = await page.evaluate(findLowContrastText, 3);
   expect(lowContrast).toEqual([]);
+});
+
+test('contrast checker flags low-contrast form control values and placeholders', async ({
+  page,
+}) => {
+  await page.setContent(`
+    <!doctype html>
+    <html>
+      <body style="background-color: #1f2937;">
+        <input id="low-val" type="text" value="Invisible value" style="background-color: transparent; color: #273540;" />
+        <input id="low-ph" type="text" placeholder="Invisible placeholder" style="background-color: transparent; color: #f8fafc;" />
+        <style>#low-ph::placeholder { color: #273540; opacity: 1; }</style>
+        <select id="low-sel" style="background-color: #1f2937; color: #273540;"><option selected>Invisible option</option></select>
+      </body>
+    </html>
+  `);
+
+  const lowContrast = await page.evaluate(findLowContrastText, 3);
+  const selectors = lowContrast.map((e) => e.selector);
+  expect(selectors).toContain('input#low-val');
+  expect(selectors).toContain('input#low-ph');
+  expect(selectors).toContain('select#low-sel');
 });
 
 for (const pageType of discoverPageTypes()) {
