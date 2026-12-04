@@ -15,7 +15,16 @@ beforeEach(() => {
     manifest_version: 3,
     name: 'open-canvas',
     version: '0.1.0',
+    host_permissions: ['https://*.instructure.com/*'],
   } as ReturnType<typeof browser.runtime.getManifest>);
+  vi.spyOn(browser.permissions, 'getAll').mockResolvedValue({
+    origins: ['https://*.instructure.com/*', 'https://canvas.school.edu/*'],
+    permissions: [],
+  } as never);
+  vi.spyOn(browser.permissions.onAdded, 'addListener').mockImplementation(() => {});
+  vi.spyOn(browser.permissions.onAdded, 'removeListener').mockImplementation(() => {});
+  vi.spyOn(browser.permissions.onRemoved, 'addListener').mockImplementation(() => {});
+  vi.spyOn(browser.permissions.onRemoved, 'removeListener').mockImplementation(() => {});
 });
 
 afterEach(async () => {
@@ -48,7 +57,7 @@ describe('Side panel App', () => {
     expect(tabs[0]!.getAttribute('aria-selected')).toBe('true');
   });
 
-  test('switches tabs to Dark mode, Cards, Sites placeholder, and About section', async () => {
+  test('switches tabs to Dark mode, Cards, Sites, and About section', async () => {
     render(<App />);
 
     fireEvent.click(screen.getByRole('tab', { name: t.sidepanel.tabs.darkMode }));
@@ -58,7 +67,8 @@ describe('Side panel App', () => {
     expect(await screen.findByRole('switch', { name: t.cards.toggles.useThemePalette })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('tab', { name: t.sidepanel.tabs.sites }));
-    expect(screen.getByText(t.sidepanel.placeholders.sites)).toBeTruthy();
+    expect(await screen.findByText('canvas.school.edu')).toBeTruthy();
+    expect(screen.getByText(t.sites.help)).toBeTruthy();
 
     fireEvent.click(screen.getByRole('tab', { name: t.sidepanel.tabs.about }));
     expect(screen.getByText('0.1.0')).toBeTruthy();

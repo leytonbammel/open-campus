@@ -254,4 +254,116 @@ describe('Popup App', () => {
     expect(toggle.getAttribute('aria-checked')).toBe('true');
     expect((screen.getByRole('combobox') as HTMLSelectElement).value).toBe('always');
   });
+
+  describe('Use on this site', () => {
+    const SCHOOL_URL = 'https://canvas.school.edu/courses/1';
+    const SCHOOL = 'https://canvas.school.edu/*';
+
+    function mockActiveTab(url: string | undefined, id = 7) {
+      return vi.spyOn(browser.tabs, 'query').mockResolvedValue([{ id, url }] as never);
+    }
+
+    function mockSiteApis(granted: string[] = []) {
+      vi.spyOn(browser.runtime, 'getManifest').mockReturnValue({
+        manifest_version: 3,
+        name: 'open-canvas',
+        version: '0.1.0',
+        host_permissions: ['https://*.instructure.com/*'],
+      } as ReturnType<typeof browser.runtime.getManifest>);
+      vi.spyOn(browser.permissions, 'getAll').mockResolvedValue({ origins: granted, permissions: [] } as never);
+      const sendMessage = vi.spyOn(browser.runtime, 'sendMessage').mockResolvedValue(undefined);
+      const reload = vi.spyOn(browser.tabs, 'reload').mockResolvedValue(undefined);
+      const closeSpy = vi.spyOn(window, 'close').mockImplementation(() => {});
+      return { sendMessage, reload, closeSpy };
+    }
+
+    async function settle() {
+      await screen.findByRole('switch');
+      await new Promise((r) => setTimeout(r, 10));
+    }
+
+    test('shows the button for an ungranted custom-domain tab', async () => {
+      const query = mockActiveTab(SCHOOL_URL);
+      mockSiteApis();
+      render(<App />);
+      expect(await screen.findByRole('button', { name: t.popup.useOnSite })).toBeTruthy();
+      expect(screen.getByText('canvas.school.edu')).toBeTruthy();
+      expect(query).toHaveBeenCalledWith({ active: true, currentWindow: true });
+    });
+
+    test.each([
+      ['an instructure.com tab', 'https://baylor.instructure.com/courses/1'],
+      ['an http tab', 'http://canvas.school.edu/'],
+      ['a chrome:// tab', 'chrome://extensions'],
+      ['a tab without a readable url', undefined],
+    ])('hides the button for %s', async (_label, url) => {
+      mockActiveTab(url);
+      mockSiteApis();
+      render(<App />);
+      await settle();
+      expect(screen.queryByRole('button', { name: t.popup.useOnSite })).toBeNull();
+    });
+
+    test('hides the button when the site is already granted', async () => {
+      mockActiveTab(SCHOOL_URL);
+      mockSiteApis([SCHOOL]);
+      render(<App />);
+      await settle();
+      expect(screen.queryByRole('button', { name: t.popup.useOnSite })).toBeNull();
+    });
+
+    test('grant requests exactly that origin synchronously, then reloads the tab and closes', async () => {
+      mockActiveTab(SCHOOL_URL, 7);
+      const { sendMessage, reload, closeSpy } = mockSiteApis();
+      const request = vi.spyOn(browser.permissions, 'request').mockResolvedValue(true as never);
+      render(<App />);
+      const button = await screen.findByRole('button', { name: t.popup.useOnSite });
+
+      fireEvent.click(button);
+      // Must run inside the click handler to keep the user gesture.
+      expect(request).toHaveBeenCalledTimes(1);
+      expect(request).toHaveBeenCalledWith({ origins: [SCHOOL] });
+
+      await waitFor(() => expect(closeSpy).toHaveBeenCalledTimes(1));
+      expect(sendMessage).toHaveBeenCalledWith({ type: 'oc/sites-changed' });
+      expect(reload).toHaveBeenCalledWith(7);
+      expect(sendMessage.mock.invocationCallOrder[0]!).toBeLessThan(reload.mock.invocationCallOrder[0]!);
+    });
+
+    test('deny shows a short fixed notice and keeps the popup open', async () => {
+      mockActiveTab(SCHOOL_URL);
+      const { reload, closeSpy } = mockSiteApis();
+      vi.spyOn(browser.permissions, 'request').mockResolvedValue(false as never);
+      render(<App />);
+      fireEvent.click(await screen.findByRole('button', { name: t.popup.useOnSite }));
+
+      expect(await screen.findByText(t.popup.siteNotEnabled)).toBeTruthy();
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(reload).not.toHaveBeenCalled();
+      expect(closeSpy).not.toHaveBeenCalled();
+    });
+
+    test('a failed request shows the same fixed notice without leaking the error', async () => {
+      mockActiveTab(SCHOOL_URL);
+      const { closeSpy } = mockSiteApis();
+      vi.spyOn(browser.permissions, 'request').mockRejectedValue(new Error('internal-secret-perm'));
+      render(<App />);
+      fireEvent.click(await screen.findByRole('button', { name: t.popup.useOnSite }));
+
+      expect(await screen.findByText(t.popup.siteNotEnabled)).toBeTruthy();
+      expect(document.body.textContent).not.toContain('internal-secret-perm');
+      expect(closeSpy).not.toHaveBeenCalled();
+    });
+
+    test('rapid double click requests only once', async () => {
+      mockActiveTab(SCHOOL_URL);
+      mockSiteApis();
+      const request = vi.spyOn(browser.permissions, 'request').mockReturnValue(new Promise(() => {}) as never);
+      render(<App />);
+      const button = await screen.findByRole('button', { name: t.popup.useOnSite });
+      fireEvent.click(button);
+      fireEvent.click(button);
+      expect(request).toHaveBeenCalledTimes(1);
+    });
+  });
 });

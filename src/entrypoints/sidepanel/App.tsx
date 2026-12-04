@@ -5,6 +5,7 @@ import type { Theme } from '@/lib/themes/schema';
 import About from './sections/About';
 import CardsSection from './sections/Cards';
 import DarkModeSection from './sections/DarkMode';
+import Sites from './sections/Sites';
 import ThemeEditor, { createNewThemeDraft } from './sections/ThemeEditor';
 import Themes from './sections/Themes';
 
@@ -130,7 +131,7 @@ export default function App() {
       case 'cards':
         return <CardsSection />;
       case 'sites':
-        return <p className="text-xs text-slate-600 dark:text-slate-300">{t.sidepanel.placeholders.sites}</p>;
+        return <Sites />;
       case 'about':
         return <About />;
     }

@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { browser } from 'wxt/browser';
+import { addSite, listCustomSites, originPattern } from '@/lib/sites';
 import {
   DEFAULT_SETTINGS,
   getSettings,
@@ -15,6 +16,21 @@ import type { Theme } from '@/lib/themes/schema';
 
 const DARK_MODE_OPTIONS: readonly DarkMode[] = ['always', 'never', 'device', 'schedule'];
 
+interface SiteOffer {
+  tabId: number;
+  url: string;
+  host: string;
+}
+
+async function findSiteOffer(): Promise<SiteOffer | null> {
+  const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+  if (tab?.id === undefined || !tab.url) return null;
+  const pattern = originPattern(tab.url);
+  if (pattern === null) return null;
+  if ((await listCustomSites()).includes(pattern)) return null;
+  return { tabId: tab.id, url: tab.url, host: new URL(tab.url).hostname };
+}
+
 function readPrefersDark(): boolean {
   return globalThis.matchMedia?.('(prefers-color-scheme: dark)')?.matches ?? false;
 }
@@ -24,11 +40,15 @@ export default function App() {
   const [themes, setThemes] = useState<Theme[]>([]);
   const [prefersDark, setPrefersDark] = useState<boolean>(readPrefersDark);
   const [error, setError] = useState<string | null>(null);
+  const [siteOffer, setSiteOffer] = useState<SiteOffer | null>(null);
+  const [siteNotice, setSiteNotice] = useState<string | null>(null);
   const settingsRef = useRef<Settings>(DEFAULT_SETTINGS);
   const hasLiveOrLocalUpdateRef = useRef(false);
   const writeSeqRef = useRef(0);
   const mountedRef = useRef(true);
   const windowIdRef = useRef<number | undefined>(undefined);
+  const siteOfferRef = useRef<SiteOffer | null>(null);
+  const addingSiteRef = useRef(false);
   const darkModeSelectId = useId();
   const themingLabelId = useId();
 
@@ -81,6 +101,16 @@ export default function App() {
       })
       .catch(() => {
         // Handled when user attempts to open the side panel.
+      });
+
+    findSiteOffer()
+      .then((offer) => {
+        if (cancelled) return;
+        siteOfferRef.current = offer;
+        setSiteOffer(offer);
+      })
+      .catch(() => {
+        // Not offering the button is the safe fallback.
       });
 
     return () => {
@@ -160,6 +190,33 @@ export default function App() {
       });
   }
 
+  function handleUseOnSite() {
+    const offer = siteOfferRef.current;
+    if (!offer || addingSiteRef.current) return;
+    addingSiteRef.current = true;
+    setSiteNotice(null);
+    // addSite calls permissions.request before its first await, inside this gesture.
+    addSite(offer.url)
+      .then((granted) => {
+        if (!granted) {
+          if (mountedRef.current) setSiteNotice(t.popup.siteNotEnabled);
+          return;
+        }
+        return browser.tabs
+          .reload(offer.tabId)
+          .catch(() => {})
+          .then(() => {
+            window.close();
+          });
+      })
+      .catch(() => {
+        if (mountedRef.current) setSiteNotice(t.popup.siteNotEnabled);
+      })
+      .finally(() => {
+        addingSiteRef.current = false;
+      });
+  }
+
   return (
     <main className="w-80 bg-white p-4 text-slate-900 dark:bg-slate-900 dark:text-slate-100">
       <header className="flex items-center justify-between gap-3 border-b border-slate-200 pb-3 dark:border-slate-700">
@@ -195,6 +252,25 @@ export default function App() {
         >
           {error}
         </p>
+      )}
+
+      {siteOffer && (
+        <section className="mt-3 rounded-lg border border-sky-200 bg-sky-50/70 p-2.5 dark:border-sky-900/60 dark:bg-sky-950/40">
+          <p className="text-xs text-slate-700 dark:text-slate-300">{t.popup.siteOfferHint}</p>
+          <p className="mt-1 truncate font-mono text-xs text-slate-900 dark:text-slate-100">{siteOffer.host}</p>
+          <button
+            type="button"
+            onClick={handleUseOnSite}
+            className="mt-2 w-full cursor-pointer rounded-md bg-sky-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-sky-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-1 dark:bg-sky-500 dark:hover:bg-sky-600 dark:focus-visible:ring-offset-slate-900"
+          >
+            {t.popup.useOnSite}
+          </button>
+          {siteNotice && (
+            <p role="status" className="mt-2 text-xs text-slate-600 dark:text-slate-400">
+              {siteNotice}
+            </p>
+          )}
+        </section>
       )}
 
       <section className="mt-3" aria-label={t.popup.themesHeading}>

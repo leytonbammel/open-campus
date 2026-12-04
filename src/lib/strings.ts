@@ -75,6 +75,9 @@ export const t = {
     saveError: "Couldn't save — try again",
     loadError: "Couldn't load settings — try again",
     openSettingsError: "Couldn't open settings — try again",
+    siteOfferHint: "Is this your school's Canvas? Turn on open-canvas for this site:",
+    useOnSite: 'Use on this site',
+    siteNotEnabled: 'open-canvas was not turned on for this site.',
   },
   sidepanel: {
     navLabel: 'Settings sections',
@@ -85,9 +88,16 @@ export const t = {
       sites: 'Sites',
       about: 'About',
     },
-    placeholders: {
-      sites: 'Canvas site settings are coming soon.',
-    },
+  },
+  sites: {
+    heading: 'Sites',
+    help:
+      "open-canvas works automatically on Canvas sites at *.instructure.com. If your school runs Canvas on its own domain, open a Canvas page there, click the open-canvas toolbar icon and choose “Use on this site”.",
+    listHeading: 'Your school sites',
+    empty: 'No other sites added yet.',
+    remove: 'Remove',
+    loadError: "Couldn't load sites — try again",
+    removeError: "Couldn't remove site — try again",
   },
   themes: {
     heading: 'Themes',

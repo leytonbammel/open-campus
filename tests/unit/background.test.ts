@@ -16,13 +16,41 @@ async function storedCache(): Promise<ThemeCache | undefined> {
 }
 
 let onConnectListeners: Array<(port: unknown) => void> = [];
+let onPermissionsRemoved: Array<() => void> = [];
+let onPermissionsAdded: Array<() => void> = [];
+
+const SCHOOL = 'https://canvas.school.edu/*';
+
+function mockSiteApis(origins: string[] = []) {
+  vi.spyOn(browser.runtime, 'getManifest').mockReturnValue({
+    manifest_version: 3,
+    name: 'open-canvas',
+    version: '0.1.0',
+    host_permissions: ['https://*.instructure.com/*'],
+  } as ReturnType<typeof browser.runtime.getManifest>);
+  const getAll = vi.spyOn(browser.permissions, 'getAll').mockResolvedValue({ origins, permissions: [] } as never);
+  vi.spyOn(browser.scripting, 'getRegisteredContentScripts').mockResolvedValue([] as never);
+  const register = vi
+    .spyOn(browser.scripting, 'registerContentScripts')
+    .mockResolvedValue(undefined as never);
+  return { getAll, register };
+}
 
 beforeEach(() => {
   fakeBrowser.reset();
   onConnectListeners = [];
+  onPermissionsRemoved = [];
+  onPermissionsAdded = [];
   vi.spyOn(browser.runtime.onConnect, 'addListener').mockImplementation((fn) => {
     onConnectListeners.push(fn as (port: unknown) => void);
   });
+  vi.spyOn(browser.permissions.onRemoved, 'addListener').mockImplementation((fn) => {
+    onPermissionsRemoved.push(fn as () => void);
+  });
+  vi.spyOn(browser.permissions.onAdded, 'addListener').mockImplementation((fn) => {
+    onPermissionsAdded.push(fn as () => void);
+  });
+  mockSiteApis();
 });
 
 afterEach(() => {
@@ -129,5 +157,48 @@ describe('background', () => {
     expect(sendMessage).toHaveBeenCalledTimes(2);
     expect(sendMessage).toHaveBeenNthCalledWith(1, 20, { type: 'oc/preview-end' });
     expect(sendMessage).toHaveBeenNthCalledWith(2, 0, { type: 'oc/preview-end' });
+  });
+
+  test('syncs custom site scripts on install, startup, sites-changed and permission changes', async () => {
+    const { getAll, register } = mockSiteApis([SCHOOL]);
+    background.main();
+
+    await fakeBrowser.runtime.onInstalled.trigger({ reason: 'install' });
+    await vi.waitFor(() => expect(register).toHaveBeenCalledTimes(1));
+    expect(register).toHaveBeenCalledWith([expect.objectContaining({ id: 'oc-custom-sites', matches: [SCHOOL] })]);
+
+    await fakeBrowser.runtime.onStartup.trigger();
+    await vi.waitFor(() => expect(register).toHaveBeenCalledTimes(2));
+
+    // The sender waits for the sync to finish before reloading the tab.
+    await browser.runtime.sendMessage({ type: 'oc/sites-changed' });
+    expect(register).toHaveBeenCalledTimes(3);
+
+    onPermissionsRemoved.forEach((fn) => fn());
+    await vi.waitFor(() => expect(register).toHaveBeenCalledTimes(4));
+
+    onPermissionsAdded.forEach((fn) => fn());
+    await vi.waitFor(() => expect(register).toHaveBeenCalledTimes(5));
+    expect(getAll).toHaveBeenCalledTimes(5);
+  });
+
+  test('a failing sync does not throw out of the listeners', async () => {
+    vi.spyOn(browser.permissions, 'getAll').mockRejectedValue(new Error('boom'));
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    background.main();
+
+    await expect(fakeBrowser.runtime.onStartup.trigger()).resolves.toBeDefined();
+    await expect(browser.runtime.sendMessage({ type: 'oc/sites-changed' })).resolves.toBeUndefined();
+    expect(() => onPermissionsRemoved.forEach((fn) => fn())).not.toThrow();
+    await vi.waitFor(() =>
+      expect(consoleError).toHaveBeenCalledWith('open-canvas: failed to sync custom site scripts', expect.any(Error)),
+    );
+  });
+
+  test('ignores unrelated runtime messages', async () => {
+    const { getAll } = mockSiteApis([SCHOOL]);
+    background.main();
+    await expect(browser.runtime.sendMessage({ type: 'oc/preview-end' })).resolves.toBeUndefined();
+    expect(getAll).not.toHaveBeenCalled();
   });
 });

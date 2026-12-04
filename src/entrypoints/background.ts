@@ -1,5 +1,6 @@
 import { browser } from 'wxt/browser';
 import { PREVIEW_PORT_NAME, type OcMessage } from '../lib/messages';
+import { syncSiteScripts } from '../lib/sites';
 import { refreshThemeCache } from '../lib/storage/theme-cache-store';
 
 const THEME_CACHE_SOURCES: Record<string, readonly string[]> = {
@@ -11,6 +12,17 @@ function refreshThemeCacheInBackground(): void {
   refreshThemeCache().catch((err: unknown) => {
     console.error('open-canvas: failed to refresh theme cache', err);
   });
+}
+
+function syncSiteScriptsInBackground(): Promise<void> {
+  return syncSiteScripts().catch((err: unknown) => {
+    console.error('open-canvas: failed to sync custom site scripts', err);
+  });
+}
+
+function onLifecycle(): void {
+  refreshThemeCacheInBackground();
+  void syncSiteScriptsInBackground();
 }
 
 async function fetchStylesheetTexts(urls: string[]): Promise<(string | null)[]> {
@@ -28,10 +40,21 @@ async function fetchStylesheetTexts(urls: string[]): Promise<(string | null)[]> 
 }
 
 export default defineBackground(() => {
-  browser.runtime.onInstalled.addListener(refreshThemeCacheInBackground);
-  browser.runtime.onStartup.addListener(refreshThemeCacheInBackground);
+  browser.runtime.onInstalled.addListener(onLifecycle);
+  browser.runtime.onStartup.addListener(onLifecycle);
   browser.storage.onChanged.addListener((changes, area) => {
     if (THEME_CACHE_SOURCES[area]?.some((key) => key in changes)) refreshThemeCacheInBackground();
+  });
+
+  // Site access can also change from chrome://extensions, and the popup may
+  // close before it sends oc/sites-changed, so react to the events too.
+  browser.permissions.onAdded.addListener(() => void syncSiteScriptsInBackground());
+  browser.permissions.onRemoved.addListener(() => void syncSiteScriptsInBackground());
+  browser.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
+    if ((message as Partial<OcMessage> | null)?.type !== 'oc/sites-changed' || sender.tab) return undefined;
+    // Reply once the registration is current so the sender can reload the tab.
+    void syncSiteScriptsInBackground().then(() => sendResponse(undefined));
+    return true;
   });
 
   browser.runtime.onConnect.addListener((port) => {
