@@ -1,5 +1,6 @@
 import { browser } from 'wxt/browser';
 import type { OcMessage } from '../lib/messages';
+import { PREVIEW_PORT_NAME } from '../lib/preview';
 import { refreshThemeCache } from '../lib/storage/theme-cache-store';
 
 const THEME_CACHE_SOURCES: Record<string, readonly string[]> = {
@@ -32,6 +33,24 @@ export default defineBackground(() => {
   browser.runtime.onStartup.addListener(refreshThemeCacheInBackground);
   browser.storage.onChanged.addListener((changes, area) => {
     if (THEME_CACHE_SOURCES[area]?.some((key) => key in changes)) refreshThemeCacheInBackground();
+  });
+
+  browser.runtime.onConnect.addListener((port) => {
+    if (port.name !== PREVIEW_PORT_NAME) return;
+    let tabIds: number[] = [];
+    port.onMessage.addListener((msg: unknown) => {
+      if (typeof msg === 'object' && msg !== null && Array.isArray((msg as { tabIds?: unknown }).tabIds)) {
+        tabIds = (msg as { tabIds: unknown[] }).tabIds.filter((id): id is number => typeof id === 'number');
+      }
+    });
+    port.onDisconnect.addListener(() => {
+      const targets = tabIds;
+      tabIds = [];
+      const endMsg: OcMessage = { type: 'oc/preview-end' };
+      for (const tabId of targets) {
+        void browser.tabs.sendMessage(tabId, endMsg).catch(() => {});
+      }
+    });
   });
 
   if (import.meta.env.MODE === 'development') {

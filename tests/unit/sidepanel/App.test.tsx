@@ -1,9 +1,13 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { browser } from 'wxt/browser';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import App from '../../../src/entrypoints/sidepanel/App';
+import { endPreview } from '../../../src/lib/preview';
+import { updateSettings } from '../../../src/lib/storage/settings';
+import { listThemes, saveTheme } from '../../../src/lib/storage/themes-store';
 import { REPO_URL, t } from '../../../src/lib/strings';
+import { PRESETS } from '../../../src/lib/themes/presets';
 
 beforeEach(() => {
   fakeBrowser.reset();
@@ -14,8 +18,10 @@ beforeEach(() => {
   } as ReturnType<typeof browser.runtime.getManifest>);
 });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  vi.useRealTimers();
+  await endPreview();
   vi.restoreAllMocks();
 });
 
@@ -76,5 +82,57 @@ describe('Side panel App', () => {
     const darkModeTab = screen.getByRole('tab', { name: t.sidepanel.tabs.darkMode });
     expect(darkModeTab.getAttribute('aria-selected')).toBe('true');
     expect(document.activeElement).toBe(darkModeTab);
+  });
+
+  test('New theme opens editor copied from active slot and saves as a new user theme', async () => {
+    await updateSettings({ darkMode: 'always', darkThemeId: PRESETS[5]!.id });
+    render(<App />);
+
+    await screen.findByText(PRESETS[5]!.name);
+    fireEvent.click(screen.getByRole('button', { name: t.themes.newTheme }));
+
+    const nameInput = (await screen.findByRole('textbox', { name: /^name$/i })) as HTMLInputElement;
+    expect(nameInput.value).toBe(`${PRESETS[5]!.name} copy`);
+
+    fireEvent.change(nameInput, { target: { value: 'My Night Theme' } });
+    fireEvent.click(screen.getByRole('button', { name: t.editor.save }));
+
+    await screen.findByText('My Night Theme');
+    const all = await listThemes();
+    const created = all.find((th) => th.name === 'My Night Theme');
+    expect(created).toBeTruthy();
+    expect(created?.id.startsWith('user:')).toBe(true);
+    expect(created?.colors).toEqual(PRESETS[5]!.colors);
+  });
+
+  test('Edit opens editor for user theme and switching tabs ends preview', async () => {
+    const userTheme = {
+      ...structuredClone(PRESETS[0]!),
+      id: 'user:44444444-4444-4444-8444-444444444444',
+      name: 'Editable Theme',
+    };
+    await saveTheme(userTheme);
+    vi.spyOn(browser.tabs, 'query').mockResolvedValue([{ id: 77 }] as never);
+    const sendMessage = vi.spyOn(browser.tabs, 'sendMessage').mockResolvedValue(undefined);
+
+    render(<App />);
+    const title = await screen.findByText('Editable Theme');
+    const row = title.closest('li')!;
+    fireEvent.click(within(row).getByRole('button', { name: t.themes.edit }));
+
+    const bg0Input = await screen.findByRole('textbox', { name: /page background/i });
+    vi.useFakeTimers();
+    fireEvent.change(bg0Input, { target: { value: '#123456' } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(150);
+    });
+    expect(sendMessage).toHaveBeenCalledWith(77, expect.objectContaining({ type: 'oc/preview' }));
+
+    // Switching tabs unmounts ThemeEditor and ends preview
+    await act(async () => {
+      fireEvent.click(screen.getByRole('tab', { name: t.sidepanel.tabs.about }));
+      await Promise.resolve();
+    });
+    expect(sendMessage.mock.calls.at(-1)).toEqual([77, { type: 'oc/preview-end' }]);
   });
 });

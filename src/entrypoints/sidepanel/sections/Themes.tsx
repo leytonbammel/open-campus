@@ -20,6 +20,7 @@ import { exportThemeCode, exportThemeJson, importTheme } from '@/lib/themes/shar
 
 export interface ThemesProps {
   onEdit?: (id: string) => void;
+  onNew?: () => void;
 }
 
 const MAX_IMPORT_FILE_BYTES = 100 * 1024;
@@ -81,7 +82,7 @@ function ThemeSwatch({ theme }: { theme: Theme }) {
   );
 }
 
-export default function Themes({ onEdit }: ThemesProps) {
+export default function Themes({ onEdit, onNew }: ThemesProps) {
   const [themes, setThemes] = useState<Theme[]>([]);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [prefersDark, setPrefersDark] = useState<boolean>(readPrefersDark);
@@ -377,14 +378,25 @@ export default function Themes({ onEdit }: ThemesProps) {
 
   return (
     <section aria-labelledby={themesHeadingId} className="space-y-4">
-      <h2
-        ref={themesHeadingRef}
-        id={themesHeadingId}
-        tabIndex={-1}
-        className="text-sm font-semibold text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 dark:text-slate-100"
-      >
-        {t.themes.heading}
-      </h2>
+      <div className="flex items-center justify-between gap-2">
+        <h2
+          ref={themesHeadingRef}
+          id={themesHeadingId}
+          tabIndex={-1}
+          className="text-sm font-semibold text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 dark:text-slate-100"
+        >
+          {t.themes.heading}
+        </h2>
+        {onNew && (
+          <button
+            type="button"
+            onClick={onNew}
+            className="cursor-pointer rounded-md bg-sky-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-sky-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-1 dark:focus-visible:ring-offset-slate-900"
+          >
+            {t.themes.newTheme}
+          </button>
+        )}
+      </div>
 
       {error && (
         <p

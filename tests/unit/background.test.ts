@@ -1,6 +1,8 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { browser } from 'wxt/browser';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import background from '../../src/entrypoints/background';
+import { PREVIEW_PORT_NAME } from '../../src/lib/preview';
 import { updateCardSettings, updateSettings } from '../../src/lib/storage/settings';
 import { refreshThemeCache } from '../../src/lib/storage/theme-cache-store';
 import { saveTheme } from '../../src/lib/storage/themes-store';
@@ -13,8 +15,18 @@ async function storedCache(): Promise<ThemeCache | undefined> {
   return (await fakeBrowser.storage.local.get('themeCache')).themeCache as ThemeCache | undefined;
 }
 
+let onConnectListeners: Array<(port: unknown) => void> = [];
+
 beforeEach(() => {
   fakeBrowser.reset();
+  onConnectListeners = [];
+  vi.spyOn(browser.runtime.onConnect, 'addListener').mockImplementation((fn) => {
+    onConnectListeners.push(fn as (port: unknown) => void);
+  });
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 describe('refreshThemeCache', () => {
@@ -72,5 +84,40 @@ describe('background', () => {
     await fakeBrowser.storage.local.set({ other: 1 });
     await new Promise((r) => setTimeout(r, 10));
     expect(await storedCache()).toBeUndefined();
+  });
+
+  test('sends oc/preview-end to recorded tab ids only when oc-preview port disconnects', async () => {
+    background.main();
+    const sendMessage = vi.spyOn(browser.tabs, 'sendMessage').mockResolvedValue(undefined);
+
+    const makeMockPort = (name: string) => {
+      const messageListeners: Array<(msg: unknown) => void> = [];
+      const disconnectListeners: Array<() => void> = [];
+      return {
+        name,
+        onMessage: { addListener: (fn: (msg: unknown) => void) => messageListeners.push(fn) },
+        onDisconnect: { addListener: (fn: () => void) => disconnectListeners.push(fn) },
+        emitMessage: (msg: unknown) => messageListeners.forEach((fn) => fn(msg)),
+        emitDisconnect: () => disconnectListeners.forEach((fn) => fn()),
+      };
+    };
+
+    // Unrelated port name is ignored
+    const otherPort = makeMockPort('other-port');
+    onConnectListeners.forEach((fn) => fn(otherPort));
+    otherPort.emitMessage({ tabIds: [1] });
+    otherPort.emitDisconnect();
+    expect(sendMessage).not.toHaveBeenCalled();
+
+    // Preview port sends preview-end only to the latest recorded tab ids on disconnect
+    const previewPort = makeMockPort(PREVIEW_PORT_NAME);
+    onConnectListeners.forEach((fn) => fn(previewPort));
+    previewPort.emitMessage({ tabIds: [10] });
+    previewPort.emitMessage({ tabIds: [20, 30] });
+    previewPort.emitDisconnect();
+
+    expect(sendMessage).toHaveBeenCalledTimes(2);
+    expect(sendMessage).toHaveBeenNthCalledWith(1, 20, { type: 'oc/preview-end' });
+    expect(sendMessage).toHaveBeenNthCalledWith(2, 30, { type: 'oc/preview-end' });
   });
 });
