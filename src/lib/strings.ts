@@ -104,6 +104,8 @@ export const t = {
     newTheme: 'New theme',
     currentBadge: 'Current',
     presetBadge: 'Preset',
+    googleFontBadge: 'Google Font',
+    googleFontHint: 'Loads its font from Google Fonts',
     apply: 'Apply',
     applied: 'Applied',
     duplicate: 'Duplicate',

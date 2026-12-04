@@ -22,7 +22,9 @@ export const PRESETS: readonly Theme[] = [
       sidebarText: '#f5f2eb',
     },
     sidebarStyle: { kind: 'solid' },
-    font: 'Source Serif 4',
+    // The default theme loads no web font: Google Fonts is contacted only once the
+    // user picks a theme (or font) that names one.
+    font: null,
     cardPalette: ['#3b6e8c', '#4c7a5b', '#9c5a3c', '#7a5180', '#b07d32', '#3d7a78', '#8f4754'],
     cardImages: [],
   },

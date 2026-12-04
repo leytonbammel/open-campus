@@ -32,6 +32,14 @@ afterEach(() => {
 });
 
 describe('Popup App', () => {
+  test('marks themes that load a Google Font', async () => {
+    render(<App />);
+    const harbor = await screen.findByRole('button', { name: /^Harbor\b/ });
+    expect(harbor.textContent).toContain(t.themes.googleFontBadge);
+    expect(screen.getByRole('button', { name: /^Graphite\b/ }).textContent).toContain(t.themes.googleFontBadge);
+    expect(screen.getByRole('button', { name: 'Paper' }).textContent).not.toContain(t.themes.googleFontBadge);
+  });
+
   test('clicking a swatch applies that theme', async () => {
     render(<App />);
 

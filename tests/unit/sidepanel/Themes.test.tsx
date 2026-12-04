@@ -37,6 +37,18 @@ afterEach(() => {
 });
 
 describe('Themes section', () => {
+  test('marks themes that load a Google Font', async () => {
+    render(<Themes />);
+    await screen.findByText('Paper');
+
+    for (const name of ['Harbor', 'Graphite']) {
+      expect(within(getThemeRow(name)).getByText(t.themes.googleFontBadge)).toBeTruthy();
+    }
+    for (const name of ['Paper', 'Meadow', 'Midnight']) {
+      expect(within(getThemeRow(name)).queryByText(t.themes.googleFontBadge)).toBeNull();
+    }
+  });
+
   test('import bad text shows error and saves nothing', async () => {
     const beforeCount = (await listThemes()).length;
     render(<Themes />);

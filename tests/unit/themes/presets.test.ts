@@ -37,10 +37,16 @@ describe('PRESETS', () => {
     expect(gradients.filter((p) => p.dark)).toHaveLength(1);
   });
 
-  test('2-3 presets specify a font from FONTS', () => {
-    const withFont = PRESETS.filter((p) => p.font !== null);
-    expect(withFont.length).toBeGreaterThanOrEqual(2);
-    expect(withFont.length).toBeLessThanOrEqual(3);
+  test('only Harbor and Graphite load a Google Font', () => {
+    expect(PRESETS.filter((p) => p.font !== null).map((p) => [p.name, p.font])).toEqual([
+      ['Harbor', 'Inter'],
+      ['Graphite', 'Work Sans'],
+    ]);
+  });
+
+  test('the default presets load no font, so nothing is fetched until the user picks one', () => {
+    expect(PRESETS.find((p) => p.id === DEFAULT_LIGHT_ID)?.font).toBeNull();
+    expect(PRESETS.find((p) => p.id === DEFAULT_DARK_ID)?.font).toBeNull();
   });
 
   test.each(PRESETS.map((p) => [p.name, p]))('%s is valid and readable', (_n, p) => {

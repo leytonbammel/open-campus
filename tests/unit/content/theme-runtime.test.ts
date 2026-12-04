@@ -12,7 +12,9 @@ import { PRESETS } from '../../../src/lib/themes/presets';
 import { themeToVars, varsToCss } from '../../../src/lib/themes/css-vars';
 import { buildThemeCache, resolveTheme, type ResolvedTheme } from '../../../src/lib/themes/theme-cache';
 
-const LIGHT_PRESET = PRESETS[0]!; // Paper (font: 'Source Serif 4', dark: false)
+const LIGHT_PRESET = PRESETS[0]!; // Paper (font: null, dark: false)
+// Paper with a user-chosen font, for font-link tests.
+const SERIF_LIGHT = { ...PRESETS[0]!, font: 'Source Serif 4' };
 const DARK_PRESET = PRESETS[4]!; // Midnight (font: null, dark: true)
 const PLUM_PRESET = PRESETS[7]!; // Plum (font: null, dark: true)
 const HARBOR_PRESET = PRESETS[3]!; // Harbor (font: 'Inter', dark: false)
@@ -352,16 +354,16 @@ describe('theme-runtime', () => {
   });
 
   test('upserts and removes font link element', async () => {
-    await seedCache({ themingEnabled: true, darkMode: 'never' }, LIGHT_PRESET, DARK_PRESET);
+    await seedCache({ themingEnabled: true, darkMode: 'never' }, SERIF_LIGHT, DARK_PRESET);
     await trackStart(startThemeRuntime(document, window));
 
     const link = document.getElementById('oc-font') as HTMLLinkElement | null;
     expect(link).not.toBeNull();
     expect(link?.rel).toBe('stylesheet');
-    expect(link?.getAttribute('href')).toBe(resolveTheme(LIGHT_PRESET).fontHref);
+    expect(link?.getAttribute('href')).toBe(resolveTheme(SERIF_LIGHT).fontHref);
 
     // Switch to dark preset with font: null -> removes link.
-    await seedCache({ themingEnabled: true, darkMode: 'always' }, LIGHT_PRESET, DARK_PRESET);
+    await seedCache({ themingEnabled: true, darkMode: 'always' }, SERIF_LIGHT, DARK_PRESET);
     await vi.waitFor(() => {
       expect(document.getElementById('oc-font')).toBeNull();
     });
@@ -378,7 +380,7 @@ describe('theme-runtime', () => {
   test('toggles oc-has-font with the theme font and clears it when unthemed', () => {
     const root = document.documentElement;
 
-    applyResolved(document, resolveTheme(LIGHT_PRESET)); // font: 'Source Serif 4'
+    applyResolved(document, resolveTheme(SERIF_LIGHT)); // font: 'Source Serif 4'
     expect(root.classList.contains('oc-has-font')).toBe(true);
 
     applyResolved(document, resolveTheme(DARK_PRESET)); // font: null
@@ -501,7 +503,7 @@ describe('theme-runtime', () => {
     doc.head.remove();
     expect(doc.head).toBeNull();
 
-    const resolved = resolveTheme(LIGHT_PRESET);
+    const resolved = resolveTheme(SERIF_LIGHT);
     applyResolved(doc, resolved);
     expect(doc.documentElement.classList.contains('oc-themed')).toBe(true);
     expect(doc.getElementById('oc-vars')?.textContent).toBe(resolved.varsCss);

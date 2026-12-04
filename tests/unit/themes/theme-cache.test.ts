@@ -21,6 +21,7 @@ describe('resolveTheme', () => {
   test('precomputes varsCss, fontHref, and copies arrays without sharing references', () => {
     const input = {
       ...PRESETS[0]!,
+      font: 'Source Serif 4',
       cardPalette: ['#112233', '#445566'],
       cardImages: ['https://example.com/a.png'],
     };

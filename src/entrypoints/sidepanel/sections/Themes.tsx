@@ -503,6 +503,14 @@ export default function Themes({ onEdit, onNew }: ThemesProps) {
                   {theme.name}
                 </span>
                 <div className="flex shrink-0 items-center gap-1">
+                  {theme.font !== null && (
+                    <span
+                      title={t.themes.googleFontHint}
+                      className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-900 dark:bg-amber-900/50 dark:text-amber-100"
+                    >
+                      {t.themes.googleFontBadge}
+                    </span>
+                  )}
                   {preset && (
                     <span className="rounded bg-slate-200/80 px-1.5 py-0.5 text-[10px] font-medium text-slate-700 dark:bg-slate-700 dark:text-slate-300">
                       {t.themes.presetBadge}

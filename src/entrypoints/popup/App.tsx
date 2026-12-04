@@ -304,6 +304,14 @@ export default function App() {
                   ))}
                 </span>
                 <span className="truncate text-xs font-medium">{theme.name}</span>
+                {theme.font !== null && (
+                  <span
+                    title={t.themes.googleFontHint}
+                    className="truncate text-[10px] text-slate-600 dark:text-slate-300"
+                  >
+                    {t.themes.googleFontBadge}
+                  </span>
+                )}
               </button>
             );
           })}
