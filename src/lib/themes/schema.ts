@@ -52,8 +52,9 @@ const HEX_RE = /^#[0-9a-fA-F]{6}$/;
 const URL_MAX = 2048;
 export const NAME_MAX = 40;
 export const LIST_MAX = 20;
-// Whitespace, C0/C1 control characters, and characters that could end a CSS url("...") or string.
-const URL_FORBIDDEN_RE = /[\s\u0000-\u001f\u007f-\u009f"'()\\<>]/;
+// Whitespace, C0/C1 control characters, characters that could end a CSS url("...") or
+// string, and `;`, which separates declarations in the cached oc:last vars grammar.
+const URL_FORBIDDEN_RE = /[\s\u0000-\u001f\u007f-\u009f"'()\\<>;]/;
 
 export function isHexColor(s: unknown): s is string {
   return typeof s === 'string' && HEX_RE.test(s);

@@ -163,6 +163,8 @@ describe('isSafeImageUrl', () => {
     'https://x.example/a\u0000.png',
     'https://x.example/a\u007f.png',
     'https://x.example/a .png',
+    'https://x.example/a;b.png',
+    'https://x.example/a.png?x=1;y=2',
     'https://user:pw@x.example/a.png',
     'https://user@x.example/a.png',
     'https://',
