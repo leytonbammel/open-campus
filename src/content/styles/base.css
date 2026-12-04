@@ -49,7 +49,7 @@ html.oc-themed.oc-has-font :is(
     [class*="-listItem"], [class*="-select"], [class*="baseButton"],
     [class*="colHeader"], [class*="radioInput__label"],
     [class*="formFieldLayout__label"], [class*="pill__text"],
-    [class*="avatar__initials"]
+    [class*="avatar__initials"], [class*="truncateText"]
   ):not([class*="icon"]):not([class^="icon-"]):not(i):not(svg):not(code):not(pre) {
   font-family: var(--oc-font);
 }
@@ -118,20 +118,23 @@ html.oc-themed :is(
 
 /* Links (exclude FullCalendar event chips so they keep their course colors; :where() keeps
  * specificity at (0,1,2) so single-class anchor rules in cards.css and global-nav.css win) */
-html.oc-themed a:where(:not(.fc-event)) {
+html.oc-themed a:where(:not(.fc-event)),
+html.oc-themed button:where([class*="view-link"]) {
   color: var(--oc-link);
 }
 
 html.oc-themed a:where(:not(.fc-event)):hover,
-html.oc-themed a:where(:not(.fc-event)):focus {
+html.oc-themed a:where(:not(.fc-event)):focus,
+html.oc-themed button:where([class*="view-link"]):hover,
+html.oc-themed button:where([class*="view-link"]):focus {
   color: var(--oc-link);
 }
 
 /* InstUI Link uses 6x class repetition on :focus in Emotion, requiring !important */
-html.oc-themed a[class*="view-link"],
+html.oc-themed :where(a, button)[class*="view-link"],
 html.oc-themed a[class*="view--block-link"],
-html.oc-themed a[class*="view-link"]:hover,
-html.oc-themed a[class*="view-link"]:focus,
+html.oc-themed :where(a, button)[class*="view-link"]:hover,
+html.oc-themed :where(a, button)[class*="view-link"]:focus,
 html.oc-themed a[class*="view--block-link"]:hover,
 html.oc-themed a[class*="view--block-link"]:focus {
   color: var(--oc-link) !important;

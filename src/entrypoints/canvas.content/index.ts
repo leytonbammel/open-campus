@@ -1,5 +1,6 @@
 import '../../content/styles/index.css';
 import { startCards } from '../../content/cards/start-cards';
+import { startRichContent } from '../../content/rich-content';
 import { startThemeRuntime } from '../../content/theme-runtime';
 import { pruneCache } from '../../lib/canvas/cache';
 import {
@@ -21,6 +22,17 @@ export default defineContentScript({
 
     void startThemeRuntime(document, window);
     void pruneCache().catch(() => undefined);
+
+    const initRichContent = () => {
+      if (isCanvasDocument(document)) {
+        startRichContent(document);
+      }
+    };
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initRichContent, { once: true });
+    } else {
+      initRichContent();
+    }
 
     if (classifyPage(url) === 'dashboard') {
       const initCards = () => {
