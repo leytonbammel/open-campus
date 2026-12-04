@@ -1,0 +1,38 @@
+/* Teacher- and user-written rich HTML content across Canvas (scoped under html.oc-themed) */
+
+html.oc-themed .user_content,
+html.oc-themed .show-content,
+html.oc-themed .mceContentBody {
+  color: var(--oc-text-0);
+}
+
+html.oc-themed :is(.user_content, .show-content, .mceContentBody) blockquote {
+  border-left-color: var(--oc-border);
+  color: var(--oc-text-1);
+}
+
+html.oc-themed :is(.user_content, .show-content, .mceContentBody) pre,
+html.oc-themed :is(.user_content, .show-content, .mceContentBody) code {
+  background-color: var(--oc-bg-2);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+/* Images and embedded media in rich content are never filtered or inverted. */
+html.oc-themed :is(.user_content, .show-content, .mceContentBody) img,
+html.oc-themed :is(.user_content, .show-content, .mceContentBody) picture,
+html.oc-themed :is(.user_content, .show-content, .mceContentBody) video {
+  filter: none;
+}
+
+/* Under dark themes, override inline text colors on rich-content elements that do not set an
+ * inline background and are not inside an inline-background block within the rich-content
+ * container. Inline background blocks keep their background and their text untouched. */
+html.oc-themed.oc-dark :is(.user_content, .show-content, .mceContentBody) [style*="color"]:not([style*="background"]):not(:is(.user_content, .show-content, .mceContentBody) [style*="background"] *),
+html.oc-themed.oc-dark :is(.user_content, .show-content, .mceContentBody) font[color]:not([style*="background"]):not(:is(.user_content, .show-content, .mceContentBody) [style*="background"] *) {
+  color: var(--oc-text-0) !important;
+}
+
+html.oc-themed.oc-dark :is(.user_content, .show-content, .mceContentBody) a[style*="color"]:not([style*="background"]):not(:is(.user_content, .show-content, .mceContentBody) [style*="background"] *) {
+  color: var(--oc-link) !important;
+}

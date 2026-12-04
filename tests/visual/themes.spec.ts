@@ -160,6 +160,56 @@ test('every Canvas-build-specific hash in base.css matches a snapshot element', 
   ).toEqual([]);
 });
 
+test('rich-content rules keep inline backgrounds, override dark inline text, and never filter images', async ({
+  page,
+}) => {
+  const darkPreset = PRESETS.find((p) => p.dark)!;
+  const resolved = resolveTheme(darkPreset);
+
+  await page.setContent(`
+    <!doctype html>
+    <html class="oc-themed oc-dark">
+      <head>
+        <style id="oc-vars">${resolved.varsCss}</style>
+        <style>${BUILT_CANVAS_CSS}</style>
+      </head>
+      <body>
+        <div class="user_content">
+          <p id="bare-dark" style="color: #111111;">Bare dark inline text</p>
+          <a id="bare-link" href="#x" style="color: #111111;">Bare dark inline link</a>
+          <div id="bg-block" style="background-color: #fff3cd; color: #333333;">
+            Callout text
+            <span id="bg-child" style="color: #222222;">Nested callout text</span>
+          </div>
+          <img id="rc-img" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" width="10" height="10" alt="sample" />
+        </div>
+      </body>
+    </html>
+  `);
+
+  const result = await page.evaluate(() => {
+    const cs = (id: string) => window.getComputedStyle(document.getElementById(id)!);
+    return {
+      bareDarkColor: cs('bare-dark').color,
+      bareLinkColor: cs('bare-link').color,
+      bgBlockBg: cs('bg-block').backgroundColor,
+      bgBlockColor: cs('bg-block').color,
+      bgChildColor: cs('bg-child').color,
+      imgFilter: cs('rc-img').filter,
+    };
+  });
+
+  expect(normalizeRgb(result.bareDarkColor)).toBe(hexToRgb(darkPreset.colors.text0));
+  expect(normalizeRgb(result.bareLinkColor)).toBe(hexToRgb(darkPreset.colors.links));
+  expect(normalizeRgb(result.bgBlockBg)).toBe('rgb(255, 243, 205)');
+  expect(normalizeRgb(result.bgBlockColor)).toBe('rgb(51, 51, 51)');
+  expect(normalizeRgb(result.bgChildColor)).toBe('rgb(34, 34, 34)');
+  expect(result.imgFilter).toBe('none');
+
+  const lowContrast = await page.evaluate(findLowContrastText, 3);
+  expect(lowContrast).toEqual([]);
+});
+
 for (const pageType of discoverPageTypes()) {
   const snapshotPath = join(PAGES_DIR, `canvas-${pageType}.html`);
 

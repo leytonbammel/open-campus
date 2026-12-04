@@ -48,7 +48,8 @@ html.oc-themed.oc-has-font :is(
     [class*="-view"], [class*="-text"], [class*="-heading"], [class*="-tab"], [class*="-panel"],
     [class*="-listItem"], [class*="-select"], [class*="baseButton"],
     [class*="colHeader"], [class*="radioInput__label"],
-    [class*="formFieldLayout__label"], [class*="pill__text"]
+    [class*="formFieldLayout__label"], [class*="pill__text"],
+    [class*="avatar__initials"]
   ):not([class*="icon"]):not([class^="icon-"]):not(i):not(svg):not(code):not(pre) {
   font-family: var(--oc-font);
 }
@@ -92,27 +93,16 @@ html.oc-themed .text-muted {
   color: var(--oc-text-2);
 }
 
-/* Rich user-authored content (course home, syllabus, assignment descriptions) */
-html.oc-themed .user_content,
-html.oc-themed .show-content {
-  color: var(--oc-text-0);
-}
-
-html.oc-themed.oc-dark .user_content [style*="color"],
-html.oc-themed.oc-dark .show-content [style*="color"] {
-  color: var(--oc-text-0) !important;
-}
-
-html.oc-themed.oc-dark .user_content a[style*="color"],
-html.oc-themed.oc-dark .show-content a[style*="color"] {
-  color: var(--oc-link) !important;
-}
-
-/* InstUI ToggleDetails summary headings */
+/* InstUI ToggleDetails summary headings and details */
 html.oc-themed button[class*="toggleDetails__toggle"],
 html.oc-themed [class*="toggleDetails__summaryText"],
-html.oc-themed [class*="toggleDetails__summaryText"] [class*="-text"] {
+html.oc-themed [class*="toggleDetails__summaryText"] [class*="-text"],
+html.oc-themed [class*="toggleDetails__details"] {
   color: var(--oc-text-0);
+}
+
+html.oc-themed [class*="toggleDetails__icon"] {
+  color: var(--oc-text-1);
 }
 
 /* Links (exclude FullCalendar event chips so they keep their course colors) */
@@ -172,17 +162,18 @@ html.oc-themed .ui-button:hover {
  * look; the Canvas-build-specific block below restores variant emphasis by content hash.
  * :where() keeps the generic and hashed rules at equal specificity so source order decides. */
 html.oc-themed button[class*="baseButton"],
-html.oc-themed a[class*="baseButton"] {
+html.oc-themed a[class*="baseButton"],
+html.oc-themed span[class*="baseButton"] {
   background: transparent;
 }
 
-html.oc-themed :where(button, a)[class*="baseButton"] > [class*="baseButton__content"] {
+html.oc-themed :where(button, a, span)[class*="baseButton"] > [class*="baseButton__content"] {
   background-color: var(--oc-bg-2);
   color: var(--oc-text-0);
   border-color: var(--oc-border);
 }
 
-html.oc-themed :where(button, a)[class*="baseButton"]:hover > [class*="baseButton__content"] {
+html.oc-themed :where(button, a, span)[class*="baseButton"]:hover > [class*="baseButton__content"] {
   background-color: var(--oc-bg-1);
   color: var(--oc-text-0);
   border-color: var(--oc-link);
@@ -190,12 +181,12 @@ html.oc-themed :where(button, a)[class*="baseButton"]:hover > [class*="baseButto
 
 /* Icon-only buttons default to InstUI's no-background look; filled icon-only secondaries are
  * listed by hash below. */
-html.oc-themed :where(button, a)[class*="baseButton"]:where(:has([class*="baseButton__iconOnly"])) > [class*="baseButton__content"] {
+html.oc-themed :where(button, a, span)[class*="baseButton"]:where(:has([class*="baseButton__iconOnly"])) > [class*="baseButton__content"] {
   background-color: transparent;
   color: var(--oc-text-0);
 }
 
-html.oc-themed :where(button, a)[class*="baseButton"]:where(:has([class*="baseButton__iconOnly"])):hover > [class*="baseButton__content"] {
+html.oc-themed :where(button, a, span)[class*="baseButton"]:where(:has([class*="baseButton__iconOnly"])):hover > [class*="baseButton__content"] {
   background-color: var(--oc-bg-2);
   color: var(--oc-text-0);
 }
@@ -285,7 +276,8 @@ html.oc-themed :where(button, a)[class*="baseButton"]:hover > .css-av4d9j-baseBu
 html.oc-themed .btn svg,
 html.oc-themed .Button svg,
 html.oc-themed button[class*="baseButton"] svg,
-html.oc-themed a[class*="baseButton"] svg {
+html.oc-themed a[class*="baseButton"] svg,
+html.oc-themed span[class*="baseButton"] svg {
   fill: currentColor;
 }
 
@@ -438,10 +430,34 @@ html.oc-themed th[class*="colHeader"] {
   border-color: var(--oc-border);
 }
 
+html.oc-themed th[class*="colHeader"] button[class*="colHeader__button"] {
+  background-color: transparent;
+  color: var(--oc-text-0);
+}
+
+html.oc-themed [class*="colHeader__sortedIconColor"] {
+  color: var(--oc-link);
+}
+
+html.oc-themed [class*="colHeader__unSortedIconColor"] {
+  color: var(--oc-text-2);
+}
+
 html.oc-themed td[class*="view-cell"] {
   background-color: var(--oc-bg-1);
   color: var(--oc-text-0);
   border-color: var(--oc-border);
+}
+
+/* InstUI Avatars */
+html.oc-themed [class*="view--inlineBlock-avatar"] {
+  background-color: var(--oc-bg-2);
+  border-color: var(--oc-border);
+  color: var(--oc-text-0);
+}
+
+html.oc-themed [class*="avatar__initials"] {
+  color: var(--oc-link);
 }
 
 /* Menus, popovers, dialogs, modals, tabs */

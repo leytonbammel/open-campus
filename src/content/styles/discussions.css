@@ -1,0 +1,97 @@
+/* Discussions and announcements pages (scoped under html.oc-themed) */
+
+html.oc-themed .discussions-v2__wrapper,
+html.oc-themed .announcements-v2__wrapper {
+  background-color: var(--oc-bg-0);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+html.oc-themed .pinned-discussions-v2__wrapper,
+html.oc-themed .unpinned-discussions-v2__wrapper,
+html.oc-themed .closed-for-comments-discussions-v2__wrapper,
+html.oc-themed .discussions-container__wrapper {
+  background-color: var(--oc-bg-1);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+html.oc-themed .ic-item-row,
+html.oc-themed .ic-discussion-row,
+html.oc-themed .ic-announcement-row {
+  background-color: var(--oc-bg-1);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+  box-shadow: 0 -1px var(--oc-border), inset 0 -1px var(--oc-border);
+}
+
+html.oc-themed .ic-discussion-row:hover,
+html.oc-themed .ic-announcement-row:hover {
+  background-color: var(--oc-bg-2);
+}
+
+html.oc-themed .ic-discussion-row-container,
+html.oc-themed .ic-discussion-content-container {
+  color: var(--oc-text-0);
+}
+
+html.oc-themed .ic-discussion-row .last-reply-at,
+html.oc-themed .ic-discussion-row .ic-discussion-row__content,
+html.oc-themed .recent-activity-text-container,
+html.oc-themed .recent-activity-text-container [class*="-text"] {
+  color: var(--oc-text-2);
+}
+
+html.oc-themed .ic-item-row__meta-content-heading,
+html.oc-themed .ic-item-row__meta-content-heading [class*="-text"],
+html.oc-themed .ic-item-row__meta-content-timestamp,
+html.oc-themed .ic-item-row__meta-content-timestamp [class*="-text"] {
+  color: var(--oc-text-1);
+}
+
+html.oc-themed .ic-item-row__content-link {
+  color: var(--oc-text-0);
+}
+
+/* Empty-state placeholder box (e.g. Closed for Comments) */
+html.oc-themed .discussions-v2__container-image {
+  background-color: var(--oc-bg-0);
+  color: var(--oc-text-1);
+  border-color: var(--oc-border);
+}
+
+html.oc-themed .discussions-v2__container-image [class*="-text"] {
+  color: var(--oc-text-1);
+}
+
+/* Unread / total reply count pills */
+html.oc-themed .ic-unread-badge {
+  background-color: var(--oc-link);
+  border-color: var(--oc-border);
+}
+
+html.oc-themed .ic-unread-badge__unread-count {
+  background-color: var(--oc-link);
+  color: var(--oc-bg-0);
+}
+
+html.oc-themed .ic-unread-badge__total-count {
+  background-color: var(--oc-bg-2);
+  color: var(--oc-text-0);
+}
+
+/* Classic discussion / announcement topic and reply thread views */
+html.oc-themed .discussion-section,
+html.oc-themed .discussion-topic,
+html.oc-themed .discussion_entry,
+html.oc-themed .discussion-entries .entry,
+html.oc-themed .discussion-reply-box {
+  background-color: var(--oc-bg-1);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+html.oc-themed .discussion-header-content,
+html.oc-themed .discussion-pubdate {
+  color: var(--oc-text-1);
+}
