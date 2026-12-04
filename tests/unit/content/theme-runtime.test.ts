@@ -9,6 +9,7 @@ import {
 } from '../../../src/content/theme-runtime';
 import { DEFAULT_SETTINGS, type Settings } from '../../../src/lib/storage/settings';
 import { PRESETS } from '../../../src/lib/themes/presets';
+import { themeToVars, varsToCss } from '../../../src/lib/themes/css-vars';
 import { buildThemeCache, resolveTheme, type ResolvedTheme } from '../../../src/lib/themes/theme-cache';
 
 const LIGHT_PRESET = PRESETS[0]!; // Paper (font: 'Source Serif 4', dark: false)
@@ -533,6 +534,90 @@ describe('theme-runtime', () => {
         varsCss: ':root{--oc-bg-0:#000000\\20}',
       },
     ],
+    [
+      '-webkit-image-set in --oc-bg-0',
+      {
+        ...resolveTheme(DARK_PRESET),
+        varsCss: varsToCss({
+          ...themeToVars(DARK_PRESET),
+          '--oc-bg-0': '-webkit-image-set("http://evil.example/t.png" 1x)',
+        }),
+      },
+    ],
+    [
+      'image-set in --oc-bg-0',
+      {
+        ...resolveTheme(DARK_PRESET),
+        varsCss: varsToCss({
+          ...themeToVars(DARK_PRESET),
+          '--oc-bg-0': 'image-set("https://evil.example/t.png" 1x)',
+        }),
+      },
+    ],
+    [
+      'image-set in --oc-sidebar-bg',
+      {
+        ...resolveTheme(DARK_PRESET),
+        varsCss: varsToCss({
+          ...themeToVars(DARK_PRESET),
+          '--oc-sidebar-bg': 'image-set("http://evil.example/t.png" 1x)',
+        }),
+      },
+    ],
+    [
+      'arbitrary font-family list in --oc-font',
+      {
+        ...resolveTheme(DARK_PRESET),
+        varsCss: varsToCss({
+          ...themeToVars(DARK_PRESET),
+          '--oc-font': '"Comic Sans MS", Arial, sans-serif',
+        }),
+      },
+    ],
+    [
+      'unterminated comment /* in value',
+      {
+        ...resolveTheme(DARK_PRESET),
+        varsCss: varsToCss({
+          ...themeToVars(DARK_PRESET),
+          '--oc-bg-0': '#0e131a /*',
+        }),
+      },
+    ],
+    [
+      'partial CSS var set',
+      {
+        ...resolveTheme(DARK_PRESET),
+        varsCss: ':root{--oc-bg-0:#0e131a}',
+      },
+    ],
+    [
+      'trailing semicolon in varsCss',
+      {
+        ...resolveTheme(DARK_PRESET),
+        varsCss: `${resolveTheme(DARK_PRESET).varsCss.slice(0, -1)};}`,
+      },
+    ],
+    [
+      'out-of-order CSS vars',
+      {
+        ...resolveTheme(DARK_PRESET),
+        varsCss: resolveTheme(DARK_PRESET).varsCss.replace(
+          '--oc-bg-0:#0e131a;--oc-bg-1:#161d27',
+          '--oc-bg-1:#161d27;--oc-bg-0:#0e131a',
+        ),
+      },
+    ],
+    [
+      'gradient with wrong spacing in --oc-sidebar-bg',
+      {
+        ...resolveTheme(DARK_PRESET),
+        varsCss: varsToCss({
+          ...themeToVars(DARK_PRESET),
+          '--oc-sidebar-bg': 'linear-gradient(#112233,#445566)',
+        }),
+      },
+    ],
   ])('rejects tampered oc:last (%s) and removes key', async (_label, tampered) => {
     localStorage.setItem(LAST_APPLIED_KEY, JSON.stringify(tampered));
     await seedCache({ themingEnabled: false });
@@ -562,6 +647,23 @@ describe('theme-runtime', () => {
       expect(currentResolved()).toEqual(resolved);
     },
   );
+
+  test('accepts resolved theme with gradient sidebar from oc:last', () => {
+    const gradientTheme = {
+      ...LIGHT_PRESET,
+      id: 'user:22222222-2222-4222-8222-222222222222',
+      sidebarStyle: { kind: 'gradient' as const, from: '#112233', to: '#445566' },
+    };
+    const resolved = resolveTheme(gradientTheme);
+    localStorage.setItem(LAST_APPLIED_KEY, JSON.stringify(resolved));
+    void trackStart(startThemeRuntime(document, window));
+
+    expect(document.documentElement.classList.contains('oc-themed')).toBe(true);
+    expect(document.getElementById('oc-vars')?.textContent).toBe(
+      varsToCss(themeToVars(gradientTheme)),
+    );
+    expect(currentResolved()).toEqual(resolved);
+  });
 
   test('accepts resolved theme with image sidebar and safe cardImages from oc:last', () => {
     const imageTheme = {

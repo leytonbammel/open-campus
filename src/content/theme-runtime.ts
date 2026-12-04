@@ -1,9 +1,9 @@
 import { browser } from 'wxt/browser';
 import { isCanvasDocument, isLockdownBrowser, isQuizTakingUrl } from '../lib/canvas/detect';
 import type { OcMessage } from '../lib/messages';
-import { CSS_VARS } from '../lib/themes/css-vars';
+import { CSS_VARS, type CssVarName } from '../lib/themes/css-vars';
 import { nextScheduleChange, resolveSlot, type DarkMode } from '../lib/themes/dark-mode';
-import { FONTS, fontHref } from '../lib/themes/fonts';
+import { FONTS, fontFamilyCss, fontHref } from '../lib/themes/fonts';
 import { isHexColor, isSafeImageUrl } from '../lib/themes/schema';
 import type { ResolvedTheme, ThemeCache } from '../lib/themes/theme-cache';
 
@@ -14,12 +14,16 @@ const VARS_STYLE_ID = 'oc-vars';
 const FONT_LINK_ID = 'oc-font';
 const MAX_TIMEOUT_MS = 24 * 60 * 60 * 1000;
 const DARK_MODES: ReadonlySet<string> = new Set<DarkMode>(['always', 'never', 'device', 'schedule']);
-const ALLOWED_CSS_VARS: ReadonlySet<string> = new Set(CSS_VARS);
 const ALLOWED_FONT_HREFS: ReadonlySet<string> = new Set(FONTS.map((f) => fontHref(f.name)));
+const ALLOWED_FONT_FAMILIES: ReadonlySet<string> = new Set([
+  'inherit',
+  ...FONTS.map((f) => fontFamilyCss(f.name)),
+]);
+const SIDEBAR_GRADIENT_PREFIX = 'linear-gradient(';
+const SIDEBAR_GRADIENT_SEP = ', ';
+const SIDEBAR_GRADIENT_SUFFIX = ')';
 const SIDEBAR_IMAGE_PREFIX = 'center / cover no-repeat url("';
 const SIDEBAR_IMAGE_SUFFIX = '")';
-const FORBIDDEN_CSS_VALUE_RE = /[{};@\\<>]/;
-const CSS_URL_RE = /url\s*\(/i;
 
 let current: ResolvedTheme | null = null;
 const resolvedListeners = new Set<(r: ResolvedTheme | null) => void>();
@@ -33,36 +37,53 @@ function stringArray(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
 }
 
-function isSafeCssVarValue(name: string, val: string): boolean {
-  if (val.length === 0 || FORBIDDEN_CSS_VALUE_RE.test(val)) return false;
-  if (
-    name === '--oc-sidebar-bg' &&
-    val.startsWith(SIDEBAR_IMAGE_PREFIX) &&
-    val.endsWith(SIDEBAR_IMAGE_SUFFIX)
-  ) {
+function isValidSidebarBgValue(val: string): boolean {
+  if (val.startsWith(SIDEBAR_GRADIENT_PREFIX) && val.endsWith(SIDEBAR_GRADIENT_SUFFIX)) {
+    const inner = val.slice(SIDEBAR_GRADIENT_PREFIX.length, -SIDEBAR_GRADIENT_SUFFIX.length);
+    const parts = inner.split(SIDEBAR_GRADIENT_SEP);
+    return parts.length === 2 && isHexColor(parts[0]) && isHexColor(parts[1]);
+  }
+  if (val.startsWith(SIDEBAR_IMAGE_PREFIX) && val.endsWith(SIDEBAR_IMAGE_SUFFIX)) {
     const url = val.slice(SIDEBAR_IMAGE_PREFIX.length, -SIDEBAR_IMAGE_SUFFIX.length);
     return isSafeImageUrl(url);
   }
-  return !CSS_URL_RE.test(val);
+  return isHexColor(val);
+}
+
+function isValidCssVarValue(name: CssVarName, val: string): boolean {
+  switch (name) {
+    case '--oc-sidebar-bg':
+      return isValidSidebarBgValue(val);
+    case '--oc-font':
+      return ALLOWED_FONT_FAMILIES.has(val);
+    case '--oc-bg-0':
+    case '--oc-bg-1':
+    case '--oc-bg-2':
+    case '--oc-text-0':
+    case '--oc-text-1':
+    case '--oc-text-2':
+    case '--oc-link':
+    case '--oc-border':
+    case '--oc-sidebar-text':
+      return isHexColor(val);
+  }
 }
 
 function isValidVarsCss(varsCss: string): boolean {
   if (!varsCss.startsWith(':root{') || !varsCss.endsWith('}')) return false;
-  let body = varsCss.slice(':root{'.length, -1);
-  if (body.endsWith(';')) body = body.slice(0, -1);
-  if (body.length === 0) return false;
+  const body = varsCss.slice(':root{'.length, -1);
+  const decls = body.split(';');
+  if (decls.length !== CSS_VARS.length) return false;
 
-  const seen = new Set<string>();
-  for (const decl of body.split(';')) {
-    const colon = decl.indexOf(':');
-    if (colon <= 0) return false;
-    const name = decl.slice(0, colon);
-    const val = decl.slice(colon + 1);
-    if (!ALLOWED_CSS_VARS.has(name) || seen.has(name)) return false;
-    if (!isSafeCssVarValue(name, val)) return false;
-    seen.add(name);
+  for (let i = 0; i < CSS_VARS.length; i++) {
+    const expectedName = CSS_VARS[i]!;
+    const decl = decls[i]!;
+    const prefix = `${expectedName}:`;
+    if (!decl.startsWith(prefix)) return false;
+    const val = decl.slice(prefix.length);
+    if (!isValidCssVarValue(expectedName, val)) return false;
   }
-  return seen.size > 0;
+  return true;
 }
 
 /** Strictly validates untrusted page localStorage entries against the generator's output format. */
