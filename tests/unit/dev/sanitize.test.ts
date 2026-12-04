@@ -664,6 +664,66 @@ describe('sanitizeDocument CSS privacy (fix round 1)', () => {
   });
 });
 
+describe('sanitizeDocument CSS privacy (fix round 2)', () => {
+  test('requires static asset paths on stylesheet origins in runtime CSS', () => {
+    document.documentElement.innerHTML = `<head>
+      <link rel="stylesheet" href="https://instructure-uploads.s3.amazonaws.com/account_1/attachments/5/theme.css">
+      <link rel="stylesheet" href="https://du11.cloudfront.net/dist/brandable_css/app.css">
+      <style></style>
+    </head><body></body>`;
+    const sheet = (document.querySelector('style') as HTMLStyleElement).sheet!;
+    sheet.insertRule(
+      '.att { background-image: url("https://instructure-uploads.s3.amazonaws.com/account_1/attachments/9/me.png"); }',
+      0,
+    );
+    sheet.insertRule('.cdn-other { background-image: url("https://du11.cloudfront.net/api/x.png"); }', 1);
+    sheet.insertRule('.cdn { background-image: url("https://du11.cloudfront.net/dist/images/logo.svg"); }', 2);
+
+    const html = sanitizeDocument(document, new Map());
+    expect(html).not.toContain('attachments/9');
+    expect(html).not.toContain('cloudfront.net/api');
+    expect(html).toContain('.att { background-image: none; }');
+    expect(html).toContain('.cdn-other { background-image: none; }');
+    expect(html).toContain('url("https://du11.cloudfront.net/dist/images/logo.svg")');
+  });
+
+  test('classifies quoted strings inside url() and src() even when the token is irregular', () => {
+    document.documentElement.innerHTML =
+      '<head><link rel="stylesheet" href="https://canvas.example/dist/app.css"></head><body></body>';
+    const html = sanitizeDocument(
+      document,
+      new Map([
+        [
+          'https://canvas.example/dist/app.css',
+          [
+            '.a { background: url("/images/thumbnails/1/a"/**/); }',
+            '.b { background: url( "/users/4/x.png" /**/ ); }',
+            '.c { background: src("/files/2/y.png"); }',
+            '.d { background: url("ok.svg"/**/); }',
+          ].join('\n'),
+        ],
+      ]),
+    );
+    for (const leaked of ['thumbnails', '/users/4', '/files/2']) {
+      expect(html).not.toContain(leaked);
+    }
+    expect(html).toContain('.a { background: url(none); }');
+    expect(html).toContain('.c { background: src(none); }');
+    expect(html).toContain('.d { background: url("https://canvas.example/dist/ok.svg"); }');
+  });
+
+  test('percent-decodes valid sequences even when the path has a malformed one', () => {
+    document.documentElement.innerHTML =
+      '<head><link rel="stylesheet" href="https://canvas.example/dist/app.css"></head><body></body>';
+    const html = sanitizeDocument(
+      document,
+      new Map([['https://canvas.example/dist/app.css', '.a { background: url(/%69mages/thumbnails/1/a%ZZ); }']]),
+    );
+    expect(html).not.toContain('thumbnails');
+    expect(html).toContain('.a { background: none; }');
+  });
+});
+
 describe('captureFilename', () => {
   test('formats filename with and without tray suffix', () => {
     expect(captureFilename('dashboard', true)).toBe('canvas-dashboard-tray.html');

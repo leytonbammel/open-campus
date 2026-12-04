@@ -12,7 +12,7 @@ export interface CssSanitizeOptions {
   baseUrl: string;
   /**
    * Allowlist mode, for CSS generated at runtime (`<style>` CSSOM, adoptedStyleSheets): keep only
-   * small data: URLs and static assets on the page origin or on a host that served a linked
+   * small data: URLs and static-asset paths on the page origin or on a host that served a linked
    * stylesheet. Otherwise (fetched static bundles) any URL outside the user-content denylist is kept.
    */
   strict: boolean;
@@ -24,13 +24,14 @@ export interface CssSanitizeOptions {
 /** Canvas paths that serve user-uploaded files, avatars and thumbnails. */
 const USER_CONTENT_PATH_RE =
   /^\/(?:images\/(?:thumbnails|users)(?:\/|$)|users\/|files\/|(?:courses|groups|accounts)\/[^/]+\/files(?:\/|$))/i;
-/** Page-origin paths that hold static assets in strict mode (user-content subpaths are denied first). */
+/** Paths that hold static assets in strict mode, on the page or a stylesheet origin (user-content subpaths are denied first). */
 const STATIC_ASSET_PATH_RE = /^\/(?:dist|fonts|images)\//i;
 /** In strict mode, data: URLs longer than this are treated as images rather than small icons. */
 const MAX_DATA_URL_LENGTH = 2048;
 /** Properties whose string values are rendered text and may carry names or labels. */
 const TEXT_STRING_PROPS = new Set(['content', 'quotes', 'list-style-type', 'list-style']);
-const IMAGE_SET_FUNCTIONS = new Set(['image-set', '-webkit-image-set']);
+/** Functions whose direct string arguments are URLs. */
+const URL_STRING_FUNCTIONS = new Set(['url', 'src', 'image-set', '-webkit-image-set']);
 const URL_TOKEN_RE =
   /url\(\s*(?:"((?:[^"\\\n]|\\[\s\S])*)"|'((?:[^'\\\n]|\\[\s\S])*)'|((?:[^\s'"()\\]|\\[0-9a-fA-F]{1,6}[ \t\n\r\f]?|\\[\s\S])*))\s*\)/iy;
 const CSS_ESCAPE_RE = /\\(?:([0-9a-fA-F]{1,6})[ \t\n\r\f]?|(\r\n|[\n\r\f])|([\s\S]))/g;
@@ -57,12 +58,9 @@ function quoteCssString(s: string, quote: string): string {
   return quote + body + quote;
 }
 
-function safeDecodeUri(s: string): string {
-  try {
-    return decodeURIComponent(s);
-  } catch {
-    return s;
-  }
+/** Decodes each valid %XX sequence on its own, so one malformed escape cannot hide the rest. */
+function percentDecode(s: string): string {
+  return s.replace(/%([0-9a-fA-F]{2})/g, (_m, hex: string) => String.fromCharCode(parseInt(hex, 16)));
 }
 
 /**
@@ -83,12 +81,12 @@ function classifyUrl(raw: string, opts: CssSanitizeOptions): 'keep' | 'none' | s
   } catch {
     return 'none';
   }
-  const path = safeDecodeUri(url.pathname);
+  const path = percentDecode(url.pathname);
   if (USER_CONTENT_PATH_RE.test(path)) return 'none';
   if (opts.strict) {
     const allowed =
-      (url.origin === opts.pageOrigin && STATIC_ASSET_PATH_RE.test(path)) ||
-      opts.stylesheetOrigins.has(url.origin);
+      STATIC_ASSET_PATH_RE.test(path) &&
+      (url.origin === opts.pageOrigin || opts.stylesheetOrigins.has(url.origin));
     if (!allowed) return 'none';
   }
   return url.href;
@@ -165,7 +163,7 @@ export function sanitizeCss(css: string, opts: CssSanitizeOptions): string {
       const body = closed ? literal.slice(1, -1) : literal.slice(1);
       const top = functionStack[functionStack.length - 1];
       const isUrl =
-        (top !== undefined && IMAGE_SET_FUNCTIONS.has(top)) ||
+        (top !== undefined && URL_STRING_FUNCTIONS.has(top)) ||
         (functionStack.length === 0 && /^@import\b/i.test(statement.trimStart()));
       const isText =
         property !== null && (TEXT_STRING_PROPS.has(property) || property.startsWith('--'));
