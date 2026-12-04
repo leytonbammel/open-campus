@@ -505,6 +505,25 @@ for (const pageType of discoverPageTypes()) {
         }
 
         if (pageType === 'dashboard') {
+          if (presetSlug === 'paper' || presetSlug === 'midnight') {
+            const actionColors = await page.evaluate(() =>
+              Array.from(document.querySelectorAll('.ic-DashboardCard__action'), (el) =>
+                window.getComputedStyle(el).color,
+              ),
+            );
+            expect(
+              actionColors.length,
+              'Expected at least one .ic-DashboardCard__action on dashboard snapshot',
+            ).toBeGreaterThan(0);
+            const expectedText1 = hexToRgb(preset.colors.text1);
+            for (const color of actionColors) {
+              expect(
+                normalizeRgb(color),
+                `Dashboard card action icon color must equal --oc-text-1 on ${presetSlug}`,
+              ).toBe(expectedText1);
+            }
+          }
+
           // Injected menu and listbox fixtures: the focused/selected entry must stand out from
           // its container, aria-current="false" must not highlight, and text must stay legible.
           const fixtureCheck = await page.evaluate(() => {

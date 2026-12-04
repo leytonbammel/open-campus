@@ -12,8 +12,7 @@ html.oc-themed #calendar_header .header-bar {
   border-color: var(--oc-border);
 }
 
-/* Main calendar grid */
-html.oc-themed #calendar-app,
+/* Main calendar grid (leave #calendar-app transparent to avoid a band above weekday headers) */
 html.oc-themed #calendar-app .fc-view-container,
 html.oc-themed #calendar-app .fc-view {
   background-color: var(--oc-bg-1);
@@ -60,7 +59,6 @@ html.oc-themed #calendar-app .fc-month-view .fc-bg .fc-today,
 html.oc-themed #calendar-app .fc-unthemed td.fc-today,
 html.oc-themed #calendar-app .fc-bg td.fc-today {
   background-color: var(--oc-bg-2);
-  border-color: var(--oc-link);
 }
 
 html.oc-themed #calendar-app .fc-divider,

@@ -116,13 +116,14 @@ html.oc-themed :is(
   color: var(--oc-text-1);
 }
 
-/* Links (exclude FullCalendar event chips so they keep their course colors) */
-html.oc-themed a:not(.fc-event) {
+/* Links (exclude FullCalendar event chips so they keep their course colors; :where() keeps
+ * specificity at (0,1,2) so single-class anchor rules in cards.css and global-nav.css win) */
+html.oc-themed a:where(:not(.fc-event)) {
   color: var(--oc-link);
 }
 
-html.oc-themed a:not(.fc-event):hover,
-html.oc-themed a:not(.fc-event):focus {
+html.oc-themed a:where(:not(.fc-event)):hover,
+html.oc-themed a:where(:not(.fc-event)):focus {
   color: var(--oc-link);
 }
 
@@ -362,7 +363,7 @@ html.oc-themed input[class*="textInput"]::placeholder {
 
 html.oc-themed [class*="checkboxFacade__facade"] {
   background-color: var(--oc-bg-2);
-  border-color: var(--oc-border);
+  border-color: var(--oc-text-2);
   color: var(--oc-bg-0);
 }
 
@@ -372,10 +373,9 @@ html.oc-themed input:checked + [class*="checkboxFacade"] [class*="checkboxFacade
   color: var(--oc-bg-0);
 }
 
-html.oc-themed [class*="-pill"] {
-  background-color: var(--oc-bg-2);
-  color: var(--oc-text-0);
-  border-color: var(--oc-border);
+/* InstUI Pill root only: clear Canvas's white fill while preserving status border/text colors */
+html.oc-themed [class*="-pill"]:not([class*="pill__"]):not([class*="submission-"]) {
+  background-color: transparent;
 }
 
 html.oc-themed input::placeholder,
