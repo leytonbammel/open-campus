@@ -288,6 +288,10 @@ export async function startThemeRuntime(doc: Document, win: Window): Promise<() 
   let stopped = false;
   let cache: ThemeCache | null = null;
   let cacheUpdatedByEvent = false;
+  let cacheLoaded = false;
+  // oc:last is only written once the page is confirmed to be Canvas, so a
+  // non-Canvas page on a matched origin never seeds the early theme.
+  let canvasConfirmed = false;
   let previewActive = false;
   let scheduleTimer: ReturnType<Window['setTimeout']> | null = null;
 
@@ -302,7 +306,7 @@ export async function startThemeRuntime(doc: Document, win: Window): Promise<() 
 
   const applyFromCache = (persist = true): void => {
     const resolved = resolveFromCache();
-    if (persist) {
+    if (persist && canvasConfirmed) {
       writeLastApplied(win, resolved);
     }
     if (!previewActive) {
@@ -338,6 +342,7 @@ export async function startThemeRuntime(doc: Document, win: Window): Promise<() 
   ): void => {
     if (stopped || area !== 'local' || !(THEME_CACHE_KEY in changes)) return;
     cacheUpdatedByEvent = true;
+    cacheLoaded = true;
     cache = parseThemeCache(changes[THEME_CACHE_KEY]?.newValue);
     applyFromCache();
     armScheduleTimer();
@@ -368,7 +373,7 @@ export async function startThemeRuntime(doc: Document, win: Window): Promise<() 
       };
       previewActive = true;
       applyResolved(doc, preview);
-    } else if (msg.type === 'oc/preview-end') {
+    } else if (msg.type === 'oc/preview-end' && previewActive) {
       previewActive = false;
       applyFromCache(false);
     }
@@ -379,7 +384,13 @@ export async function startThemeRuntime(doc: Document, win: Window): Promise<() 
     if (stopped) return;
     if (!isCanvasDocument(doc)) {
       applyResolved(doc, null);
+      removeLastApplied(win);
       stop();
+      return;
+    }
+    canvasConfirmed = true;
+    if (cacheLoaded) {
+      writeLastApplied(win, resolveFromCache());
     }
   };
 
@@ -411,6 +422,7 @@ export async function startThemeRuntime(doc: Document, win: Window): Promise<() 
     if (stopped) return stop;
     if (!cacheUpdatedByEvent) {
       cache = parseThemeCache(items[THEME_CACHE_KEY]);
+      cacheLoaded = true;
       applyFromCache();
       armScheduleTimer();
     }

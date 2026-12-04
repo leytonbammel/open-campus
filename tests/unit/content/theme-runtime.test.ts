@@ -38,6 +38,11 @@ async function seedCache(
   await fakeBrowser.storage.local.set({ themeCache: cache });
 }
 
+function confirmCanvasPage(): void {
+  document.body.innerHTML = '<div id="application" class="ic-app"></div>';
+  document.dispatchEvent(new Event('DOMContentLoaded'));
+}
+
 function createFakeMediaQueryList(initialMatches: boolean) {
   let matches = initialMatches;
   const listeners = new Set<(e: MediaQueryListEvent) => void>();
@@ -129,6 +134,7 @@ describe('theme-runtime', () => {
     localStorage.setItem(LAST_APPLIED_KEY, JSON.stringify(resolveTheme(LIGHT_PRESET)));
     await seedCache({ themingEnabled: false });
     await trackStart(startThemeRuntime(document, window));
+    confirmCanvasPage();
     expect(document.documentElement.classList.contains('oc-themed')).toBe(false);
     expect(document.documentElement.classList.contains('oc-dark')).toBe(false);
     expect(document.getElementById('oc-vars')).toBeNull();
@@ -159,6 +165,7 @@ describe('theme-runtime', () => {
   test('live update on cache change', async () => {
     await seedCache({ themingEnabled: true, darkMode: 'never' });
     await trackStart(startThemeRuntime(document, window));
+    confirmCanvasPage();
     expect(document.documentElement.classList.contains('oc-themed')).toBe(true);
     expect(document.documentElement.classList.contains('oc-dark')).toBe(false);
 
@@ -173,6 +180,7 @@ describe('theme-runtime', () => {
   test('preview then preview-end restores', async () => {
     await seedCache({ themingEnabled: true, darkMode: 'never' });
     await trackStart(startThemeRuntime(document, window));
+    confirmCanvasPage();
 
     const cacheLight = resolveTheme(LIGHT_PRESET);
     const previewTheme = resolveTheme(PLUM_PRESET);
@@ -225,6 +233,81 @@ describe('theme-runtime', () => {
     await seedCache({ themingEnabled: true, darkMode: 'always' });
     await new Promise((r) => setTimeout(r, 10));
     expect(document.documentElement.classList.contains('oc-themed')).toBe(false);
+  });
+
+  test('storage resolving before DOMContentLoaded on a non-Canvas page never writes oc:last', async () => {
+    await seedCache({ themingEnabled: true, darkMode: 'never' });
+    await trackStart(startThemeRuntime(document, window));
+    // Storage resolved first: the theme is shown, but oc:last waits for the Canvas check.
+    expect(document.documentElement.classList.contains('oc-themed')).toBe(true);
+    expect(localStorage.getItem(LAST_APPLIED_KEY)).toBeNull();
+
+    document.dispatchEvent(new Event('DOMContentLoaded'));
+    expect(document.documentElement.classList.contains('oc-themed')).toBe(false);
+    expect(localStorage.getItem(LAST_APPLIED_KEY)).toBeNull();
+  });
+
+  test('non-Canvas page removes a stale oc:last at DOMContentLoaded', async () => {
+    localStorage.setItem(LAST_APPLIED_KEY, JSON.stringify(resolveTheme(DARK_PRESET)));
+    await seedCache({ themingEnabled: true, darkMode: 'always' });
+    await trackStart(startThemeRuntime(document, window));
+
+    document.dispatchEvent(new Event('DOMContentLoaded'));
+    expect(document.documentElement.classList.contains('oc-themed')).toBe(false);
+    expect(localStorage.getItem(LAST_APPLIED_KEY)).toBeNull();
+  });
+
+  test('Canvas page writes oc:last once the Canvas check passes', async () => {
+    document.body.innerHTML = '<div id="application" class="ic-app"></div>';
+    await seedCache({ themingEnabled: true, darkMode: 'never' });
+    await trackStart(startThemeRuntime(document, window));
+    expect(localStorage.getItem(LAST_APPLIED_KEY)).toBeNull();
+
+    document.dispatchEvent(new Event('DOMContentLoaded'));
+    expect(JSON.parse(localStorage.getItem(LAST_APPLIED_KEY)!)).toEqual(resolveTheme(LIGHT_PRESET));
+
+    // Later cache changes are persisted immediately.
+    await seedCache({ themingEnabled: true, darkMode: 'always' });
+    await vi.waitFor(() => {
+      expect(JSON.parse(localStorage.getItem(LAST_APPLIED_KEY)!)).toEqual(resolveTheme(DARK_PRESET));
+    });
+  });
+
+  test('Canvas check passing before storage resolves persists the loaded theme', async () => {
+    document.body.innerHTML = '<div id="application" class="ic-app"></div>';
+    await seedCache({ themingEnabled: true, darkMode: 'always' });
+    const startPromise = trackStart(startThemeRuntime(document, window));
+    document.dispatchEvent(new Event('DOMContentLoaded'));
+    expect(localStorage.getItem(LAST_APPLIED_KEY)).toBeNull();
+    await startPromise;
+    expect(JSON.parse(localStorage.getItem(LAST_APPLIED_KEY)!)).toEqual(resolveTheme(DARK_PRESET));
+  });
+
+  test('preview-end without an active preview is ignored', async () => {
+    const early = resolveTheme(DARK_PRESET);
+    localStorage.setItem(LAST_APPLIED_KEY, JSON.stringify(early));
+    await seedCache({ themingEnabled: true, darkMode: 'always' });
+    const realGet = fakeBrowser.storage.local.get.bind(fakeBrowser.storage.local);
+    let releaseGet: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      releaseGet = resolve;
+    });
+    vi.spyOn(fakeBrowser.storage.local, 'get').mockImplementation((async (keys: unknown) => {
+      await gate;
+      return realGet(keys as string);
+    }) as typeof fakeBrowser.storage.local.get);
+    const startPromise = trackStart(startThemeRuntime(document, window));
+    try {
+      expect(document.getElementById('oc-vars')?.textContent).toBe(early.varsCss);
+
+      // Arrives before the cache has loaded: must not strip the early-applied theme.
+      await fakeBrowser.runtime.onMessage.trigger({ type: 'oc/preview-end' }, {}, () => {});
+      expect(document.documentElement.classList.contains('oc-themed')).toBe(true);
+      expect(document.getElementById('oc-vars')?.textContent).toBe(early.varsCss);
+    } finally {
+      releaseGet();
+      await startPromise;
+    }
   });
 
   test('Canvas page stays themed after DOMContentLoaded', async () => {
