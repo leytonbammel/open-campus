@@ -3,6 +3,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { expect, test } from '@playwright/test';
 import type { PageType } from '../../src/lib/canvas/detect';
+import { fontFamilyCss } from '../../src/lib/themes/fonts';
 import { PRESETS } from '../../src/lib/themes/presets';
 import type { Theme } from '../../src/lib/themes/schema';
 import { resolveTheme } from '../../src/lib/themes/theme-cache';
@@ -19,6 +20,9 @@ const REPO_ROOT = resolve(VISUAL_DIR, '../..');
 const PAGES_DIR = join(VISUAL_DIR, 'pages');
 const OUTPUT_DIR = join(VISUAL_DIR, 'output');
 const CONTENT_SCRIPTS_DIR = join(REPO_ROOT, '.output/chrome-mv3/content-scripts');
+const BASE_CSS_PATH = join(REPO_ROOT, 'src/content/styles/base.css');
+const BUILD_SPECIFIC_START = '==== Canvas-build-specific selectors';
+const BUILD_SPECIFIC_END = '==== End Canvas-build-specific selectors';
 
 const KNOWN_PAGE_TYPES: readonly (Exclude<PageType, 'other'> | 'dashboard-tray')[] = [
   'dashboard',
@@ -107,8 +111,54 @@ function matchesThemeBackground(
   return allowedBg.has(normalizeRgb(backgroundColor));
 }
 
+/** Emotion hash class names listed in base.css's Canvas-build-specific selector block. */
+function buildSpecificHashClasses(): string[] {
+  const css = readFileSync(BASE_CSS_PATH, 'utf8');
+  const start = css.indexOf(BUILD_SPECIFIC_START);
+  const end = css.indexOf(BUILD_SPECIFIC_END);
+  if (start < 0 || end < start) {
+    throw new Error(`Canvas-build-specific selector block not found in ${BASE_CSS_PATH}`);
+  }
+  const block = css.slice(start, end).replace(/\/\*[\s\S]*?\*\//g, '');
+  return Array.from(new Set(Array.from(block.matchAll(/\.(css-[a-z0-9]+-[\w-]+)/g), (m) => m[1]!)));
+}
+
+function snapshotFiles(): string[] {
+  if (!existsSync(PAGES_DIR)) return [];
+  return readdirSync(PAGES_DIR)
+    .filter((file) => file.startsWith('canvas-') && file.endsWith('.html'))
+    .sort();
+}
+
 const BUILT_CANVAS_CSS = locateBuiltCanvasCss();
 mkdirSync(OUTPUT_DIR, { recursive: true });
+
+test('every Canvas-build-specific hash in base.css matches a snapshot element', async ({ page }) => {
+  const files = snapshotFiles();
+  test.skip(files.length === 0, 'no snapshots: author capture needed');
+
+  const hashes = buildSpecificHashClasses();
+  expect(hashes.length, 'Canvas-build-specific block lists no hash classes').toBeGreaterThan(0);
+
+  await page.route('**/*', (route) =>
+    route.request().url().startsWith('file:') ? route.continue() : route.abort(),
+  );
+  const counts = new Map<string, number>(hashes.map((h) => [h, 0]));
+  for (const file of files) {
+    await page.goto(pathToFileURL(join(PAGES_DIR, file)).href, { waitUntil: 'domcontentloaded' });
+    const found = await page.evaluate(
+      (names) => names.map((name) => document.getElementsByClassName(name).length),
+      hashes,
+    );
+    hashes.forEach((h, i) => counts.set(h, counts.get(h)! + found[i]!));
+  }
+
+  const stale = hashes.filter((h) => counts.get(h) === 0);
+  expect(
+    stale,
+    'hash classes in base.css match no snapshot element (Canvas re-hashed? refresh the block)',
+  ).toEqual([]);
+});
 
 for (const pageType of discoverPageTypes()) {
   const snapshotPath = join(PAGES_DIR, `canvas-${pageType}.html`);
@@ -139,12 +189,23 @@ for (const pageType of discoverPageTypes()) {
 
         await page.goto(pathToFileURL(snapshotPath).href, { waitUntil: 'domcontentloaded' });
 
+        // Canvas's own font stacks, recorded before theming, for the no-font check below.
+        await page.evaluate(() => {
+          const fonts = new Map<Element, string>();
+          for (const el of document.querySelectorAll('*')) {
+            fonts.set(el, window.getComputedStyle(el).fontFamily);
+          }
+          (window as unknown as { __ocFontsBefore: Map<Element, string> }).__ocFontsBefore = fonts;
+        });
+
         const resolved = resolveTheme(preset);
         await page.evaluate(
-          ({ css, varsCss, isDark, isTrayPage }) => {
+          ({ css, varsCss, isDark, hasFont, isTrayPage }) => {
             const root = document.documentElement;
             root.classList.add('oc-themed');
             root.classList.toggle('oc-dark', isDark);
+            // Mirrors theme-runtime: oc-has-font iff the theme picks a font (fontHref !== null).
+            root.classList.toggle('oc-has-font', hasFont);
 
             // In `*-tray` snapshots, clicking the floating capture button outside the tray
             // triggers Canvas's outside-click dismiss handler (`transition--slide-left-exiting`)
@@ -185,6 +246,7 @@ for (const pageType of discoverPageTypes()) {
             css: BUILT_CANVAS_CSS,
             varsCss: resolved.varsCss,
             isDark: preset.dark,
+            hasFont: resolved.fontHref !== null,
             isTrayPage: pageType.endsWith('-tray'),
           },
         );
@@ -203,6 +265,67 @@ for (const pageType of discoverPageTypes()) {
 
         const screenshotPath = join(OUTPUT_DIR, `${pageType}-${presetSlug}.png`);
         await page.screenshot({ path: screenshotPath, fullPage: true });
+
+        if (resolved.fontHref === null) {
+          const fontCheck = await page.evaluate(() => {
+            const before = (window as unknown as { __ocFontsBefore: Map<Element, string> })
+              .__ocFontsBefore;
+            const describe = (el: Element) =>
+              `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''}.${String(el.className).split(' ')[0]}`;
+            const changed: { element: string; before: string; after: string }[] = [];
+            for (const [el, ff] of before) {
+              const after = window.getComputedStyle(el).fontFamily;
+              if (after !== ff) changed.push({ element: describe(el), before: ff, after });
+            }
+            const instuiInputs = Array.from(
+              document.querySelectorAll('input[class*="textInput"]'),
+              (el) => ({
+                element: describe(el),
+                before: before.get(el) ?? '',
+                after: window.getComputedStyle(el).fontFamily,
+              }),
+            );
+            return { changed: changed.slice(0, 10), changedCount: changed.length, instuiInputs };
+          });
+
+          for (const input of fontCheck.instuiInputs) {
+            expect(
+              input.after,
+              `InstUI text input ${input.element} fell back to a serif default on ${presetSlug}`,
+            ).not.toMatch(/^("?Times New Roman"?|Times|serif)\b/);
+            expect(
+              input.after,
+              `InstUI text input ${input.element} must keep Canvas's font on ${presetSlug}`,
+            ).toBe(input.before);
+          }
+          expect(
+            fontCheck.changed,
+            `No-font preset ${presetSlug} changed font-family on ${fontCheck.changedCount} element(s)`,
+          ).toEqual([]);
+        }
+
+        if (preset.font) {
+          // With a theme font, InstUI text inputs and Canvas headings (e.g. dashboard card titles,
+          // whose family Canvas sets directly) must take it.
+          const expectedFamily = fontFamilyCss(preset.font);
+          const fontTargets = await page.evaluate(() =>
+            Array.from(
+              document.querySelectorAll('input[class*="textInput"], h1, h2, h3, h4, h5, h6'),
+              (el) => ({
+                element: `${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]}`,
+                fontFamily: window.getComputedStyle(el).fontFamily,
+              }),
+            ),
+          );
+          // Chromium serialises single-word family names unquoted (`Inter`), so compare unquoted.
+          const unquote = (family: string) => family.replace(/"/g, '');
+          for (const target of fontTargets) {
+            expect(
+              unquote(target.fontFamily),
+              `${target.element} must use the theme font on ${presetSlug}`,
+            ).toBe(unquote(expectedFamily));
+          }
+        }
 
         const lowContrast = await page.evaluate(findLowContrastText, 3);
         expect(
@@ -304,52 +427,89 @@ for (const pageType of discoverPageTypes()) {
         }
 
         if (pageType === 'dashboard') {
-          const menuFocusCheck = await page.evaluate(() => {
-            const menu = document.createElement('div');
-            menu.setAttribute('role', 'menu');
-            menu.setAttribute('data-oc-fixture', 'menu');
-            menu.style.position = 'fixed';
-            menu.style.top = '0';
-            menu.style.left = '0';
-
-            const item1 = document.createElement('div');
-            item1.setAttribute('role', 'menuitem');
-            item1.setAttribute('tabindex', '0');
-            item1.textContent = 'Focused item';
-
-            const item2 = document.createElement('div');
-            item2.setAttribute('role', 'menuitem');
-            item2.setAttribute('tabindex', '-1');
-            item2.textContent = 'Idle item';
-
-            menu.append(item1, item2);
-            document.body.appendChild(menu);
-            item1.focus();
-
-            return {
-              isFocused: document.activeElement === item1,
-              menuBg: window.getComputedStyle(menu).backgroundColor,
-              focusedBg: window.getComputedStyle(item1).backgroundColor,
+          // Injected menu and listbox fixtures: the focused/selected entry must stand out from
+          // its container, aria-current="false" must not highlight, and text must stay legible.
+          const fixtureCheck = await page.evaluate(() => {
+            const bg = (el: Element) => window.getComputedStyle(el).backgroundColor;
+            const mount = (role: string, items: { role: string; attrs: Record<string, string> }[]) => {
+              const container = document.createElement('div');
+              container.setAttribute('role', role);
+              container.setAttribute('data-oc-fixture', role);
+              container.style.position = 'fixed';
+              container.style.top = '0';
+              container.style.left = role === 'menu' ? '0' : '240px';
+              const children = items.map((item, i) => {
+                const child = document.createElement('div');
+                child.setAttribute('role', item.role);
+                for (const [k, v] of Object.entries(item.attrs)) child.setAttribute(k, v);
+                child.textContent = `Fixture ${item.role} ${i + 1}`;
+                container.appendChild(child);
+                return child;
+              });
+              document.body.appendChild(container);
+              return { container, children };
             };
+
+            const menu = mount('menu', [
+              { role: 'menuitem', attrs: { tabindex: '0' } },
+              { role: 'menuitem', attrs: { tabindex: '-1', 'aria-current': 'false' } },
+            ]);
+            const listbox = mount('listbox', [
+              { role: 'option', attrs: { tabindex: '-1', 'aria-selected': 'true' } },
+              { role: 'option', attrs: { tabindex: '0', 'aria-selected': 'false' } },
+              { role: 'option', attrs: { tabindex: '-1', 'aria-selected': 'false' } },
+            ]);
+
+            const [menuFocused, menuCurrentFalse] = menu.children as [HTMLDivElement, HTMLDivElement];
+            menuFocused.focus();
+            const menuResult = {
+              isFocused: document.activeElement === menuFocused,
+              containerBg: bg(menu.container),
+              focusedBg: bg(menuFocused),
+              currentFalseBg: bg(menuCurrentFalse),
+            };
+
+            const [selected, focused] = listbox.children as [HTMLDivElement, HTMLDivElement];
+            focused.focus();
+            const listboxResult = {
+              isFocused: document.activeElement === focused,
+              containerBg: bg(listbox.container),
+              focusedBg: bg(focused),
+              selectedBg: bg(selected),
+            };
+            return { menu: menuResult, listbox: listboxResult };
           });
 
           const fixtureLowContrast = await page.evaluate(findLowContrastText, 3);
           await page.evaluate(() => {
-            document.querySelector('[data-oc-fixture="menu"]')?.remove();
+            for (const el of document.querySelectorAll('[data-oc-fixture]')) el.remove();
           });
 
-          expect(menuFocusCheck.isFocused, 'Fixture menuitem should receive focus').toBe(true);
+          const transparent = 'rgba(0, 0, 0, 0)';
+          const { menu, listbox } = fixtureCheck;
+          expect(menu.isFocused, 'Fixture menuitem should receive focus').toBe(true);
+          expect(listbox.isFocused, 'Fixture option should receive focus').toBe(true);
+          for (const [label, itemBg, containerBg] of [
+            ['Focused menuitem', menu.focusedBg, menu.containerBg],
+            ['Focused option', listbox.focusedBg, listbox.containerBg],
+            ['Selected option', listbox.selectedBg, listbox.containerBg],
+          ] as const) {
+            expect(
+              normalizeRgb(itemBg),
+              `${label} must have a non-transparent background on ${presetSlug}`,
+            ).not.toBe(transparent);
+            expect(
+              normalizeRgb(itemBg),
+              `${label} background must differ from its container on ${presetSlug}`,
+            ).not.toBe(normalizeRgb(containerBg));
+          }
           expect(
-            normalizeRgb(menuFocusCheck.focusedBg),
-            `Focused menuitem must have a non-transparent background on ${presetSlug}`,
-          ).not.toBe('rgba(0, 0, 0, 0)');
-          expect(
-            normalizeRgb(menuFocusCheck.focusedBg),
-            `Focused menuitem background must differ from menu background on ${presetSlug}`,
-          ).not.toBe(normalizeRgb(menuFocusCheck.menuBg));
+            normalizeRgb(menu.currentFalseBg),
+            `aria-current="false" menuitem must not be highlighted on ${presetSlug}`,
+          ).toBe(transparent);
           expect(
             fixtureLowContrast,
-            `Fixture menu contrast check failed on ${presetSlug}`,
+            `Fixture menu/listbox contrast check failed on ${presetSlug}`,
           ).toEqual([]);
         }
       });

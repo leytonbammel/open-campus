@@ -217,6 +217,9 @@ export function applyResolved(doc: Document, r: ResolvedTheme | null): void {
   if (r) {
     root?.classList.add('oc-themed');
     root?.classList.toggle('oc-dark', r.dark);
+    // Font rules in the stylesheet are gated on this class so that, with no theme font,
+    // Canvas's own per-element font stacks are left untouched.
+    root?.classList.toggle('oc-has-font', r.fontHref !== null);
 
     const parent = doc.head ?? root;
     if (parent) {
@@ -248,7 +251,7 @@ export function applyResolved(doc: Document, r: ResolvedTheme | null): void {
       }
     }
   } else {
-    root?.classList.remove('oc-themed', 'oc-dark');
+    root?.classList.remove('oc-themed', 'oc-dark', 'oc-has-font');
     doc.getElementById(VARS_STYLE_ID)?.remove();
     doc.getElementById(FONT_LINK_ID)?.remove();
   }

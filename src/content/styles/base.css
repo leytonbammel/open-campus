@@ -35,20 +35,19 @@ html.oc-themed.oc-dark {
 html.oc-themed body {
   background-color: var(--oc-bg-0);
   color: var(--oc-text-0);
-  font-family: var(--oc-font);
 }
 
-/* Propagate theme font across InstUI text roots (--oc-font is `inherit` when no font is chosen).
- * Exclude icon fonts, SVGs, and monospace code blocks. */
-html.oc-themed [class*="-view"]:not([class*="icon"]):not([class^="icon-"]):not(i):not(svg):not(code):not(pre),
-html.oc-themed [class*="-text"]:not([class*="icon"]):not([class^="icon-"]):not(i):not(svg):not(code):not(pre),
-html.oc-themed [class*="-heading"]:not([class*="icon"]):not([class^="icon-"]):not(i):not(svg):not(code):not(pre),
-html.oc-themed [class*="-tab"]:not([class*="icon"]):not([class^="icon-"]):not(i):not(svg):not(code):not(pre),
-html.oc-themed [class*="-panel"]:not([class*="icon"]):not([class^="icon-"]):not(i):not(svg):not(code):not(pre),
-html.oc-themed [class*="-listItem"]:not([class*="icon"]):not([class^="icon-"]):not(i):not(svg):not(code):not(pre),
-html.oc-themed [class*="-select"]:not([class*="icon"]):not([class^="icon-"]):not(i):not(svg):not(code):not(pre),
-html.oc-themed [class*="baseButton"]:not([class*="icon"]):not([class^="icon-"]):not(i):not(svg),
-html.oc-themed [class*="baseButton__content"]:not([class*="icon"]):not([class^="icon-"]):not(i):not(svg) {
+/* Theme font. Gated on html.oc-has-font (theme-runtime sets it only when the theme picks a font):
+ * with no theme font, Canvas's own per-element stacks (InstUI text roots and inputs, Canvas
+ * headings) stay untouched instead of being replaced by the parent's font.
+ * Icon fonts, SVGs and code blocks are excluded. */
+html.oc-themed.oc-has-font body,
+html.oc-themed.oc-has-font :is(
+    h1, h2, h3, h4, h5, h6,
+    input, textarea, select, button,
+    [class*="-view"], [class*="-text"], [class*="-heading"], [class*="-tab"], [class*="-panel"],
+    [class*="-listItem"], [class*="-select"], [class*="baseButton"]
+  ):not([class*="icon"]):not([class^="icon-"]):not(i):not(svg):not(code):not(pre) {
   font-family: var(--oc-font);
 }
 
@@ -143,87 +142,120 @@ html.oc-themed .ui-button:hover {
   border-color: var(--oc-link);
 }
 
-/* InstUI BaseButton paints surface/color/border on inner __content; do not add borders or resize.
- * Exclude primary, outlined-primary, danger, success, and inverse variants from the secondary rule. */
+/* InstUI BaseButton paints surface/color/border on its inner __content span: style only that
+ * span (no added borders, no resizing). Generic rules give every InstUI button the secondary
+ * look; the Canvas-build-specific block below restores variant emphasis by content hash.
+ * :where() keeps the generic and hashed rules at equal specificity so source order decides. */
 html.oc-themed button[class*="baseButton"],
 html.oc-themed a[class*="baseButton"] {
   background: transparent;
 }
 
-html.oc-themed button[class*="baseButton"]:not([type="submit"]):not([class*="primary"]):not([class*="danger"]):not([class*="success"]):not([data-color="primary"]):not([data-color="danger"]):not([data-color="success"]):not([data-testid="new-attempt-button"]):not([data-testid="customize-dashboard-button"]):not([data-testid="unread-badge"]):not(.css-1veh487-view--inlineBlock-baseButton):not(.css-8sf8rr-view--inlineBlock-baseButton):not(.css-1fsfpdb-view--inlineBlock-baseButton):not(.css-7ei4z-view--inlineBlock-baseButton):not(.css-135lvx8-view--inlineBlock-baseButton):not(.css-1lfemku-view--inlineBlock-baseButton):not(:has([class*="baseButton__iconOnly"])) > [class*="baseButton__content"],
-html.oc-themed a[class*="baseButton"]:not(#add_discussion):not([class*="primary"]):not([class*="danger"]):not([class*="success"]):not([data-color="primary"]):not([data-color="danger"]):not([data-color="success"]):not(.css-1veh487-view--inlineBlock-baseButton):not(.css-8sf8rr-view--inlineBlock-baseButton):not(.css-1fsfpdb-view--inlineBlock-baseButton):not(.css-7ei4z-view--inlineBlock-baseButton):not(.css-135lvx8-view--inlineBlock-baseButton):not(:has([class*="baseButton__iconOnly"])) > [class*="baseButton__content"] {
+html.oc-themed :where(button, a)[class*="baseButton"] > [class*="baseButton__content"] {
   background-color: var(--oc-bg-2);
   color: var(--oc-text-0);
   border-color: var(--oc-border);
 }
 
-html.oc-themed button[class*="baseButton"]:not([type="submit"]):not([class*="primary"]):not([class*="danger"]):not([class*="success"]):not([data-color="primary"]):not([data-color="danger"]):not([data-color="success"]):not([data-testid="new-attempt-button"]):not([data-testid="customize-dashboard-button"]):not([data-testid="unread-badge"]):not(.css-1veh487-view--inlineBlock-baseButton):not(.css-8sf8rr-view--inlineBlock-baseButton):not(.css-1fsfpdb-view--inlineBlock-baseButton):not(.css-7ei4z-view--inlineBlock-baseButton):not(.css-135lvx8-view--inlineBlock-baseButton):not(.css-1lfemku-view--inlineBlock-baseButton):not(:has([class*="baseButton__iconOnly"])):hover > [class*="baseButton__content"],
-html.oc-themed a[class*="baseButton"]:not(#add_discussion):not([class*="primary"]):not([class*="danger"]):not([class*="success"]):not([data-color="primary"]):not([data-color="danger"]):not([data-color="success"]):not(.css-1veh487-view--inlineBlock-baseButton):not(.css-8sf8rr-view--inlineBlock-baseButton):not(.css-1fsfpdb-view--inlineBlock-baseButton):not(.css-7ei4z-view--inlineBlock-baseButton):not(.css-135lvx8-view--inlineBlock-baseButton):not(:has([class*="baseButton__iconOnly"])):hover > [class*="baseButton__content"] {
+html.oc-themed :where(button, a)[class*="baseButton"]:hover > [class*="baseButton__content"] {
   background-color: var(--oc-bg-1);
   color: var(--oc-text-0);
   border-color: var(--oc-link);
 }
 
-/* InstUI primary solid buttons keep accent emphasis with high-contrast bg-0 text */
-html.oc-themed button[class*="baseButton"][type="submit"] > [class*="baseButton__content"],
-html.oc-themed button[class*="baseButton"][class*="primary"] > [class*="baseButton__content"],
-html.oc-themed button[class*="baseButton"][data-color="primary"] > [class*="baseButton__content"],
-html.oc-themed button[class*="baseButton"][data-testid="new-attempt-button"] > [class*="baseButton__content"],
-html.oc-themed a[class*="baseButton"]#add_discussion > [class*="baseButton__content"],
-html.oc-themed a[class*="baseButton"][class*="primary"] > [class*="baseButton__content"],
-html.oc-themed [class*="baseButton"].css-1veh487-view--inlineBlock-baseButton > [class*="baseButton__content"],
-html.oc-themed [class*="baseButton"].css-8sf8rr-view--inlineBlock-baseButton > [class*="baseButton__content"] {
+/* Icon-only buttons default to InstUI's no-background look; filled icon-only secondaries are
+ * listed by hash below. */
+html.oc-themed :where(button, a)[class*="baseButton"]:where(:has([class*="baseButton__iconOnly"])) > [class*="baseButton__content"] {
+  background-color: transparent;
+  color: var(--oc-text-0);
+}
+
+html.oc-themed :where(button, a)[class*="baseButton"]:where(:has([class*="baseButton__iconOnly"])):hover > [class*="baseButton__content"] {
+  background-color: var(--oc-bg-2);
+  color: var(--oc-text-0);
+}
+
+/* Buttons in the (narrow-viewport) mobile header sit on the sidebar surface. */
+html.oc-themed #mobile-header :where(button, a)[class*="baseButton"] > [class*="baseButton__content"] {
+  background-color: transparent;
+  color: var(--oc-sidebar-text);
+  border-color: var(--oc-sidebar-text);
+}
+
+/* ==== Canvas-build-specific selectors (refresh after recapture) ====
+ * In this Canvas build, InstUI button variants are distinguishable only by the Emotion hash on
+ * the inner baseButton__content span: there are no variant names or data-color attributes, and
+ * the outer View hash is shared across variants. tests/visual/themes.spec.ts asserts every hash
+ * listed in this block matches at least one element across the snapshots, so a Canvas re-hash
+ * fails at the next recapture; update the hashes then. Buttons whose hash is not listed fall
+ * back to the generic secondary styling above. */
+
+/* Primary, solid fill */
+html.oc-themed :where(button, a)[class*="baseButton"] > .css-asgcck-baseButton__content,
+html.oc-themed :where(button, a)[class*="baseButton"] > .css-r8oif0-baseButton__content,
+html.oc-themed :where(button, a)[class*="baseButton"]:hover > .css-asgcck-baseButton__content,
+html.oc-themed :where(button, a)[class*="baseButton"]:hover > .css-r8oif0-baseButton__content {
   background-color: var(--oc-link);
   color: var(--oc-bg-0);
   border-color: var(--oc-link);
 }
 
-html.oc-themed button[class*="baseButton"][type="submit"]:hover > [class*="baseButton__content"],
-html.oc-themed button[class*="baseButton"][class*="primary"]:hover > [class*="baseButton__content"],
-html.oc-themed button[class*="baseButton"][data-color="primary"]:hover > [class*="baseButton__content"],
-html.oc-themed button[class*="baseButton"][data-testid="new-attempt-button"]:hover > [class*="baseButton__content"],
-html.oc-themed a[class*="baseButton"]#add_discussion:hover > [class*="baseButton__content"],
-html.oc-themed a[class*="baseButton"][class*="primary"]:hover > [class*="baseButton__content"],
-html.oc-themed [class*="baseButton"].css-1veh487-view--inlineBlock-baseButton:hover > [class*="baseButton__content"],
-html.oc-themed [class*="baseButton"].css-8sf8rr-view--inlineBlock-baseButton:hover > [class*="baseButton__content"] {
-  background-color: var(--oc-link);
-  color: var(--oc-bg-0);
-  border-color: var(--oc-link);
-}
-
-/* InstUI outlined primary buttons (e.g. customize dashboard) keep accent border and text */
-html.oc-themed button[class*="baseButton"][data-testid="customize-dashboard-button"] > [class*="baseButton__content"],
-html.oc-themed [class*="baseButton"].css-1fsfpdb-view--inlineBlock-baseButton > [class*="baseButton__content"] {
+/* Primary, outlined (e.g. customize dashboard) */
+html.oc-themed :where(button, a)[class*="baseButton"] > .css-1iny4i1-baseButton__content {
   background-color: var(--oc-bg-0);
   color: var(--oc-link);
   border-color: var(--oc-link);
 }
 
-html.oc-themed button[class*="baseButton"][data-testid="customize-dashboard-button"]:hover > [class*="baseButton__content"],
-html.oc-themed [class*="baseButton"].css-1fsfpdb-view--inlineBlock-baseButton:hover > [class*="baseButton__content"] {
+html.oc-themed :where(button, a)[class*="baseButton"]:hover > .css-1iny4i1-baseButton__content {
   background-color: var(--oc-bg-2);
   color: var(--oc-link);
   border-color: var(--oc-link);
 }
 
-/* InstUI icon-only buttons: keep transparent background; preserve danger/success/inverse/primary icon colors */
-html.oc-themed button[class*="baseButton"]:not([class*="danger"]):not([class*="success"]):not([data-color="danger"]):not([data-color="success"]):not([data-testid="unread-badge"]):not(.css-7ei4z-view--inlineBlock-baseButton):not(.css-135lvx8-view--inlineBlock-baseButton):not(.css-1lfemku-view--inlineBlock-baseButton):has([class*="baseButton__iconOnly"]) > [class*="baseButton__content"],
-html.oc-themed a[class*="baseButton"]:not([class*="danger"]):not([class*="success"]):not([data-color="danger"]):not([data-color="success"]):not(.css-7ei4z-view--inlineBlock-baseButton):not(.css-135lvx8-view--inlineBlock-baseButton):has([class*="baseButton__iconOnly"]) > [class*="baseButton__content"] {
-  background-color: transparent;
-  color: var(--oc-text-0);
-}
-
-html.oc-themed button[class*="baseButton"]:not([class*="danger"]):not([class*="success"]):not([data-color="danger"]):not([data-color="success"]):not([data-testid="unread-badge"]):not(.css-7ei4z-view--inlineBlock-baseButton):not(.css-135lvx8-view--inlineBlock-baseButton):not(.css-1lfemku-view--inlineBlock-baseButton):has([class*="baseButton__iconOnly"]):hover > [class*="baseButton__content"],
-html.oc-themed a[class*="baseButton"]:not([class*="danger"]):not([class*="success"]):not([data-color="danger"]):not([data-color="success"]):not(.css-7ei4z-view--inlineBlock-baseButton):not(.css-135lvx8-view--inlineBlock-baseButton):has([class*="baseButton__iconOnly"]):hover > [class*="baseButton__content"] {
-  background-color: var(--oc-bg-2);
-  color: var(--oc-text-0);
-}
-
-html.oc-themed button[class*="baseButton"][data-testid="unread-badge"] > [class*="baseButton__content"],
-html.oc-themed [class*="baseButton"].css-1lfemku-view--inlineBlock-baseButton > [class*="baseButton__content"] {
+/* Primary, icon-only without background (e.g. inbox unread badge) */
+html.oc-themed :where(button, a)[class*="baseButton"] > .css-1gef1vt-baseButton__content {
   background-color: transparent;
   color: var(--oc-link);
 }
+
+html.oc-themed :where(button, a)[class*="baseButton"]:hover > .css-1gef1vt-baseButton__content {
+  background-color: var(--oc-bg-2);
+  color: var(--oc-link);
+}
+
+/* Success, icon-only without background (e.g. discussion subscribed): keeps InstUI's success
+ * green so the subscribed state stays recognisable. */
+html.oc-themed :where(button, a)[class*="baseButton"] > .css-1b15fu7-baseButton__content {
+  background-color: transparent;
+  color: #03893d;
+  border-color: #03893d;
+}
+
+html.oc-themed :where(button, a)[class*="baseButton"]:hover > .css-1b15fu7-baseButton__content {
+  background-color: var(--oc-bg-2);
+  color: #03893d;
+}
+
+/* Secondary, icon-only with grey fill (e.g. inbox compose/reply/archive/delete/settings,
+ * assignment notebook, inbox address book) */
+html.oc-themed :where(button, a)[class*="baseButton"] > .css-t3k3bl-baseButton__content,
+html.oc-themed :where(button, a)[class*="baseButton"] > .css-83dfl8-baseButton__content,
+html.oc-themed :where(button, a)[class*="baseButton"] > .css-av4d9j-baseButton__content {
+  background-color: var(--oc-bg-2);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+html.oc-themed :where(button, a)[class*="baseButton"]:hover > .css-t3k3bl-baseButton__content,
+html.oc-themed :where(button, a)[class*="baseButton"]:hover > .css-83dfl8-baseButton__content,
+html.oc-themed :where(button, a)[class*="baseButton"]:hover > .css-av4d9j-baseButton__content {
+  background-color: var(--oc-bg-1);
+  color: var(--oc-text-0);
+  border-color: var(--oc-link);
+}
+
+/* ==== End Canvas-build-specific selectors ==== */
 
 html.oc-themed .btn svg,
 html.oc-themed .Button svg,
@@ -378,7 +410,7 @@ html.oc-themed [class*="menuItem"]:hover,
 html.oc-themed [class*="menuItem"]:focus,
 html.oc-themed [class*="menuItem"]:focus-visible,
 html.oc-themed [class*="menuItem"][aria-selected="true"],
-html.oc-themed [class*="menuItem"][aria-current],
+html.oc-themed [class*="menuItem"][aria-current]:not([aria-current="false"]),
 html.oc-themed [class*="menuItem"][data-highlighted],
 html.oc-themed [class*="option--highlighted"],
 html.oc-themed [class*="option--selected"],
@@ -386,13 +418,13 @@ html.oc-themed [role="menuitem"]:hover,
 html.oc-themed [role="menuitem"]:focus,
 html.oc-themed [role="menuitem"]:focus-visible,
 html.oc-themed [role="menuitem"][aria-selected="true"],
-html.oc-themed [role="menuitem"][aria-current],
+html.oc-themed [role="menuitem"][aria-current]:not([aria-current="false"]),
 html.oc-themed [role="menuitem"][data-highlighted],
 html.oc-themed [role="option"]:hover,
 html.oc-themed [role="option"]:focus,
 html.oc-themed [role="option"]:focus-visible,
 html.oc-themed [role="option"][aria-selected="true"],
-html.oc-themed [role="option"][aria-current],
+html.oc-themed [role="option"][aria-current]:not([aria-current="false"]),
 html.oc-themed [role="option"][data-highlighted] {
   background-color: var(--oc-bg-2);
   color: var(--oc-text-0);

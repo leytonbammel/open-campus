@@ -262,6 +262,23 @@ describe('theme-runtime', () => {
     });
   });
 
+  test('toggles oc-has-font with the theme font and clears it when unthemed', () => {
+    const root = document.documentElement;
+
+    applyResolved(document, resolveTheme(LIGHT_PRESET)); // font: 'Source Serif 4'
+    expect(root.classList.contains('oc-has-font')).toBe(true);
+
+    applyResolved(document, resolveTheme(DARK_PRESET)); // font: null
+    expect(root.classList.contains('oc-has-font')).toBe(false);
+    expect(root.classList.contains('oc-themed')).toBe(true);
+
+    applyResolved(document, resolveTheme(HARBOR_PRESET)); // font: 'Inter'
+    expect(root.classList.contains('oc-has-font')).toBe(true);
+
+    applyResolved(document, null);
+    expect(root.classList.contains('oc-has-font')).toBe(false);
+  });
+
   test('ignores corrupt localStorage and removes the key', async () => {
     localStorage.setItem(LAST_APPLIED_KEY, '{not valid json');
     await seedCache({ themingEnabled: false });
