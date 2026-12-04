@@ -66,19 +66,29 @@ interface ToggleRowProps {
   label: string;
   checked: boolean;
   onToggle: () => void;
+  hint?: string;
 }
 
-function ToggleRow({ id, label, checked, onToggle }: ToggleRowProps) {
+function ToggleRow({ id, label, checked, onToggle, hint }: ToggleRowProps) {
+  const hintId = `${id}-hint`;
   return (
     <div className="flex items-center justify-between gap-3">
-      <label htmlFor={id} className="text-xs font-medium text-slate-700 dark:text-slate-300">
-        {label}
-      </label>
+      <div className="min-w-0">
+        <label htmlFor={id} className="text-xs font-medium text-slate-700 dark:text-slate-300">
+          {label}
+        </label>
+        {hint && (
+          <p id={hintId} className="text-[11px] text-slate-600 dark:text-slate-400">
+            {hint}
+          </p>
+        )}
+      </div>
       <button
         id={id}
         type="button"
         role="switch"
         aria-checked={checked}
+        aria-describedby={hint ? hintId : undefined}
         onClick={onToggle}
         className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-1 dark:focus-visible:ring-offset-slate-900 ${
           checked ? 'bg-sky-600' : 'bg-slate-300 dark:bg-slate-600'
@@ -480,6 +490,7 @@ export default function CardsSection() {
               label={t.cards.toggles[key]}
               checked={cardSettings[key]}
               onToggle={() => handleToggle(key)}
+              hint={(t.cards.toggleHints as Partial<Record<BooleanCardKey, string>>)[key]}
             />
           ))}
           {group.includeAssignmentCount && (

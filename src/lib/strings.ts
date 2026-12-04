@@ -28,6 +28,9 @@ export const t = {
       showPastDue: 'Include past-due assignments',
       fullWidth: 'Full-width dashboard',
     },
+    toggleHints: {
+      fullWidth: 'Also hides the To-Do and Coming Up sidebar on the dashboard.',
+    },
     assignmentCountLabel: 'Assignments per card',
     perCourseHeading: 'Per-course customization',
     emptyCourses: 'Open your Canvas dashboard once to customize individual course cards.',

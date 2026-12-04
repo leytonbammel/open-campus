@@ -57,6 +57,16 @@ describe('Side panel Cards section', () => {
     });
   });
 
+  test('full-width switch explains that it hides the To-Do sidebar', async () => {
+    render(<CardsSection />);
+    const toggle = await screen.findByRole('switch', { name: t.cards.toggles.fullWidth });
+    const hintId = toggle.getAttribute('aria-describedby');
+    expect(hintId).toBeTruthy();
+    const hint = document.getElementById(hintId!);
+    expect(hint?.textContent).toBe(t.cards.toggleHints.fullWidth);
+    expect(t.cards.toggleHints.fullWidth).toMatch(/To-Do/);
+  });
+
   test('clicking one switch 4 times quickly settles on the 4th click in storage and UI', async () => {
     render(<CardsSection />);
 
