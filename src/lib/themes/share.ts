@@ -1,6 +1,9 @@
 import { NAME_MAX, type Theme, validateTheme } from './schema';
 
-const MAX_IMPORT_CHARS = 20_000;
+// A schema-valid theme can hold 21 URLs of up to 2048 chars (20 card images and
+// a sidebar image): about 45k chars as pretty JSON and 60k as a base64url code.
+// The cap leaves room for that plus reformatting, while still refusing huge pastes.
+export const MAX_IMPORT_CHARS = 100_000;
 const CODE_PREFIX = 'oc1:';
 const OTHER_CODE_PREFIX_RE = /^oc\d+:/;
 const BASE64URL_RE = /^[A-Za-z0-9_-]*={0,2}$/;

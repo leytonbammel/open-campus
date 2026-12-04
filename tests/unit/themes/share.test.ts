@@ -1,6 +1,32 @@
 import { describe, expect, test } from 'vitest';
 import { PRESETS } from '../../../src/lib/themes/presets';
-import { exportThemeCode, exportThemeJson, importTheme } from '../../../src/lib/themes/share';
+import { LIST_MAX, NAME_MAX, type Theme } from '../../../src/lib/themes/schema';
+import {
+  MAX_IMPORT_CHARS,
+  exportThemeCode,
+  exportThemeJson,
+  importTheme,
+} from '../../../src/lib/themes/share';
+
+/** The largest theme the schema accepts: every list full, every URL at the 2048-char cap. */
+function maximalTheme(): Theme {
+  const url = (i: number) => {
+    const base = `https://cdn.example.com/${i}/`;
+    return base + 'a'.repeat(2048 - base.length);
+  };
+  return {
+    ...midnightTheme(),
+    name: 'N'.repeat(NAME_MAX),
+    sidebarStyle: { kind: 'image', url: url(99) },
+    font: 'Inter',
+    cardPalette: Array.from({ length: LIST_MAX }, (_, i) => `#${String(i).padStart(6, '0')}`),
+    cardImages: Array.from({ length: LIST_MAX }, (_, i) => url(i)),
+  };
+}
+
+function midnightTheme(): Theme {
+  return PRESETS[4]!;
+}
 
 const paper = PRESETS[0]!;
 const midnight = PRESETS[4]!;
@@ -67,7 +93,18 @@ describe('theme export and import', () => {
   });
 
   test('too large', () => {
-    expect(importTheme('x'.repeat(20001), [])).toEqual({ ok: false, error: 'too-large' });
+    expect(importTheme('x'.repeat(MAX_IMPORT_CHARS + 1), [])).toEqual({ ok: false, error: 'too-large' });
+  });
+
+  test.each([
+    ['code', exportThemeCode],
+    ['json', exportThemeJson],
+  ])('a maximal schema-valid theme round-trips through %s export', (_label, exporter) => {
+    const theme = maximalTheme();
+    const text = exporter(theme);
+    const r = importTheme(text, []);
+    expect(r.ok).toBe(true);
+    expect(r.ok && { ...r.theme, id: 'x' }).toEqual({ ...theme, id: 'x' });
   });
 
   test('garbage', () => {
