@@ -6,6 +6,7 @@ import { currentResolved, onResolvedChange } from '../theme-runtime';
 import { findCards, type CardRef } from './card-dom';
 import { mountCardExtras } from './card-extras';
 import { applyCardLook, applyDashboardLayout, computeCardLook } from './card-look';
+import { recordKnownCourses } from './known-courses';
 
 const PAST_DUE_LOOKBACK_DAYS = 14;
 
@@ -26,6 +27,7 @@ export function startCards(
   let items: UpcomingItem[] = [];
   let scoresRequested = false;
   let itemsRequested = false;
+  let knownCoursesRequested = false;
 
   const scheduleFrame = (cb: () => void): number => {
     const raf = doc.defaultView?.requestAnimationFrame ?? globalThis.requestAnimationFrame;
@@ -84,6 +86,11 @@ export function startCards(
       const look = computeCardLook(card, cardSettings, theme);
       applyCardLook(card, look, cardSettings);
       mountCardExtras(card, scores.get(card.courseId), items, cardSettings, now);
+    }
+    if (cards.length > 0 && !knownCoursesRequested) {
+      knownCoursesRequested = true;
+      const origin = doc.defaultView?.location?.origin ?? globalThis.location?.origin ?? '';
+      void recordKnownCourses(origin);
     }
     onCards?.(cards);
   };

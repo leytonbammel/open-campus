@@ -48,14 +48,14 @@ describe('Side panel App', () => {
     expect(tabs[0]!.getAttribute('aria-selected')).toBe('true');
   });
 
-  test('switches tabs to placeholders and About section', async () => {
+  test('switches tabs to Dark mode, Cards, Sites placeholder, and About section', async () => {
     render(<App />);
 
     fireEvent.click(screen.getByRole('tab', { name: t.sidepanel.tabs.darkMode }));
-    expect(screen.getByText(t.sidepanel.placeholders.darkMode)).toBeTruthy();
+    expect(await screen.findByLabelText(t.darkMode.lightThemeLabel)).toBeTruthy();
 
     fireEvent.click(screen.getByRole('tab', { name: t.sidepanel.tabs.cards }));
-    expect(screen.getByText(t.sidepanel.placeholders.cards)).toBeTruthy();
+    expect(await screen.findByRole('switch', { name: t.cards.toggles.useThemePalette })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('tab', { name: t.sidepanel.tabs.sites }));
     expect(screen.getByText(t.sidepanel.placeholders.sites)).toBeTruthy();

@@ -3,6 +3,8 @@ import { getTheme } from '@/lib/storage/themes-store';
 import { t } from '@/lib/strings';
 import type { Theme } from '@/lib/themes/schema';
 import About from './sections/About';
+import CardsSection from './sections/Cards';
+import DarkModeSection from './sections/DarkMode';
 import ThemeEditor, { createNewThemeDraft } from './sections/ThemeEditor';
 import Themes from './sections/Themes';
 
@@ -124,9 +126,9 @@ export default function App() {
           </>
         );
       case 'darkMode':
-        return <p className="text-xs text-slate-600 dark:text-slate-300">{t.sidepanel.placeholders.darkMode}</p>;
+        return <DarkModeSection />;
       case 'cards':
-        return <p className="text-xs text-slate-600 dark:text-slate-300">{t.sidepanel.placeholders.cards}</p>;
+        return <CardsSection />;
       case 'sites':
         return <p className="text-xs text-slate-600 dark:text-slate-300">{t.sidepanel.placeholders.sites}</p>;
       case 'about':
