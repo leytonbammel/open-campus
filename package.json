@@ -9,6 +9,7 @@
     "build": "wxt build",
     "build:dev": "wxt build --mode development",
     "test": "vitest run",
+    "test:visual": "pnpm build && playwright test -c tests/visual",
     "typecheck": "tsc --noEmit",
     "postinstall": "wxt prepare"
   },

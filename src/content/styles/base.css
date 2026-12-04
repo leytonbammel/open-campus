@@ -1,5 +1,301 @@
+/* Base page chrome and Canvas brand variable remapping (scoped under html.oc-themed) */
+
+html.oc-themed {
+  --ic-brand-primary: var(--oc-link);
+  --ic-brand-primary-darkened-5: var(--oc-link);
+  --ic-brand-primary-darkened-10: var(--oc-link);
+  --ic-brand-primary-darkened-15: var(--oc-link);
+  --ic-brand-primary-lightened-5: var(--oc-link);
+  --ic-brand-primary-lightened-10: var(--oc-link);
+  --ic-brand-primary-lightened-15: var(--oc-link);
+  --ic-brand-font-color-dark: var(--oc-text-0);
+  --ic-brand-font-color-dark-lightened-15: var(--oc-text-1);
+  --ic-brand-font-color-dark-lightened-28: var(--oc-text-2);
+  --ic-link-color: var(--oc-link);
+  --ic-link-color-darkened-10: var(--oc-link);
+  --ic-link-color-lightened-10: var(--oc-link);
+  --ic-brand-button--primary-bgd: var(--oc-link);
+  --ic-brand-button--primary-bgd-darkened-5: var(--oc-link);
+  --ic-brand-button--primary-bgd-darkened-15: var(--oc-border);
+  --ic-brand-button--primary-text: var(--oc-bg-0);
+  --ic-brand-button--secondary-bgd: var(--oc-bg-2);
+  --ic-brand-button--secondary-bgd-darkened-5: var(--oc-bg-2);
+  --ic-brand-button--secondary-bgd-darkened-15: var(--oc-border);
+  --ic-brand-button--secondary-text: var(--oc-text-0);
+  background-color: var(--oc-bg-0);
+  color: var(--oc-text-0);
+  color-scheme: light;
+}
+
+html.oc-themed.oc-dark {
+  color-scheme: dark;
+}
+
+/* Body and main page containers */
 html.oc-themed body {
-  background: var(--oc-bg-0);
+  background-color: var(--oc-bg-0);
   color: var(--oc-text-0);
   font-family: var(--oc-font);
+}
+
+html.oc-themed #application,
+html.oc-themed #wrapper,
+html.oc-themed #main,
+html.oc-themed #not_right_side,
+html.oc-themed #content-wrapper,
+html.oc-themed #content,
+html.oc-themed #right-side-wrapper,
+html.oc-themed #right-side,
+html.oc-themed #footer {
+  background-color: var(--oc-bg-0);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+html.oc-themed.oc-dark .ic-Layout-watermark {
+  opacity: 0.04;
+}
+
+/* Headings, text, dividers */
+html.oc-themed h1,
+html.oc-themed h2,
+html.oc-themed h3,
+html.oc-themed h4,
+html.oc-themed h5,
+html.oc-themed h6,
+html.oc-themed [class*="view-heading"] {
+  color: var(--oc-text-0);
+}
+
+html.oc-themed hr {
+  border-color: var(--oc-border);
+}
+
+html.oc-themed .muted,
+html.oc-themed .secondary-text,
+html.oc-themed .text-muted {
+  color: var(--oc-text-2);
+}
+
+/* Links */
+html.oc-themed a,
+html.oc-themed a[class*="view-link"],
+html.oc-themed a[class*="view--block-link"] {
+  color: var(--oc-link);
+}
+
+html.oc-themed a:hover,
+html.oc-themed a:focus {
+  color: var(--oc-link);
+}
+
+/* Top bars, breadcrumbs, section headers */
+html.oc-themed .ic-app-nav-toggle-and-crumbs,
+html.oc-themed #breadcrumbs,
+html.oc-themed .header-bar,
+html.oc-themed .ic-Action-header {
+  background-color: var(--oc-bg-0);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+html.oc-themed #breadcrumbs li,
+html.oc-themed #breadcrumbs .ellipsible {
+  color: var(--oc-text-1);
+}
+
+/* Buttons */
+html.oc-themed .btn,
+html.oc-themed .Button,
+html.oc-themed .ui-button,
+html.oc-themed button[class*="baseButton"] {
+  background-color: var(--oc-bg-2);
+  color: var(--oc-text-0);
+  border: 1px solid var(--oc-border);
+}
+
+html.oc-themed .btn:hover,
+html.oc-themed .Button:hover,
+html.oc-themed .ui-button:hover,
+html.oc-themed button[class*="baseButton"]:hover {
+  background-color: var(--oc-bg-1);
+  color: var(--oc-text-0);
+  border-color: var(--oc-link);
+}
+
+html.oc-themed .btn svg,
+html.oc-themed .Button svg,
+html.oc-themed button[class*="baseButton"] svg {
+  fill: currentColor;
+}
+
+html.oc-themed .btn-primary,
+html.oc-themed .Button--primary {
+  background-color: var(--oc-link);
+  color: var(--oc-bg-0);
+  border-color: var(--oc-link);
+}
+
+html.oc-themed .btn-primary:hover,
+html.oc-themed .btn-primary:focus,
+html.oc-themed .Button--primary:hover,
+html.oc-themed .Button--primary:focus {
+  background-color: var(--oc-link);
+  color: var(--oc-bg-0);
+  border-color: var(--oc-link);
+}
+
+html.oc-themed .Button--link,
+html.oc-themed .btn-link {
+  background-color: transparent;
+  border-color: transparent;
+  color: var(--oc-link);
+}
+
+html.oc-themed .Button--icon-action,
+html.oc-themed .Button--icon-action-rev {
+  background-color: transparent;
+  border-color: transparent;
+}
+
+html.oc-themed .Button--icon-action {
+  color: var(--oc-text-1);
+}
+
+/* Form inputs */
+html.oc-themed input[type="text"],
+html.oc-themed input[type="search"],
+html.oc-themed input[type="email"],
+html.oc-themed input[type="password"],
+html.oc-themed input[type="number"],
+html.oc-themed input[type="url"],
+html.oc-themed input[type="date"],
+html.oc-themed input[type="time"],
+html.oc-themed input[type="datetime-local"],
+html.oc-themed textarea,
+html.oc-themed select,
+html.oc-themed .ic-Input {
+  background-color: var(--oc-bg-2);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+html.oc-themed input::placeholder,
+html.oc-themed textarea::placeholder {
+  color: var(--oc-text-2);
+}
+
+html.oc-themed input:focus,
+html.oc-themed textarea:focus,
+html.oc-themed select:focus,
+html.oc-themed .ic-Input:focus {
+  border-color: var(--oc-link);
+}
+
+html.oc-themed label,
+html.oc-themed .ic-Label,
+html.oc-themed .control-label {
+  color: var(--oc-text-0);
+}
+
+/* Tables */
+html.oc-themed table,
+html.oc-themed .ic-Table {
+  background-color: var(--oc-bg-1);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+html.oc-themed thead,
+html.oc-themed th,
+html.oc-themed .ic-Table th {
+  background-color: var(--oc-bg-2);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+html.oc-themed td,
+html.oc-themed .ic-Table td {
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+html.oc-themed .ic-Table.ic-Table--striped tbody tr:nth-child(odd) {
+  background-color: var(--oc-bg-1);
+}
+
+html.oc-themed .ic-Table.ic-Table--striped tbody tr:nth-child(even) {
+  background-color: var(--oc-bg-0);
+}
+
+html.oc-themed .ic-Table.ic-Table--hover-row tbody tr:hover {
+  background-color: var(--oc-bg-2);
+}
+
+/* Menus, popovers, dialogs, modals */
+html.oc-themed .ui-menu,
+html.oc-themed .ui-widget-content,
+html.oc-themed .ui-dialog,
+html.oc-themed .ui-dialog-content,
+html.oc-themed .ui-dialog-buttonpane,
+html.oc-themed .popover,
+html.oc-themed .dropdown-menu,
+html.oc-themed .ic-Popover,
+html.oc-themed [role="menu"],
+html.oc-themed [role="listbox"],
+html.oc-themed [role="dialog"] {
+  background-color: var(--oc-bg-1);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+html.oc-themed .ui-dialog-titlebar,
+html.oc-themed .ui-widget-header {
+  background-color: var(--oc-bg-2);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+html.oc-themed .ui-menu .ui-menu-item a,
+html.oc-themed .dropdown-menu a,
+html.oc-themed [role="menuitem"],
+html.oc-themed [role="option"] {
+  color: var(--oc-text-0);
+}
+
+html.oc-themed .ui-menu .ui-menu-item a:hover,
+html.oc-themed .ui-menu .ui-menu-item a.ui-state-focus,
+html.oc-themed .dropdown-menu a:hover,
+html.oc-themed [role="menuitem"]:hover,
+html.oc-themed [role="option"]:hover {
+  background-color: var(--oc-bg-2);
+  color: var(--oc-text-0);
+}
+
+/* Badges, notifications, error boxes */
+html.oc-themed .ic-badge {
+  background-color: var(--oc-link);
+  color: var(--oc-bg-0);
+}
+
+html.oc-themed .ic-flash-info,
+html.oc-themed .ic-flash-warning,
+html.oc-themed .ic-flash-error,
+html.oc-themed .ic-flash-success,
+html.oc-themed .ic-notification__content {
+  background-color: var(--oc-bg-1);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+html.oc-themed #instructure_ajax_error_box,
+html.oc-themed #instructure_ajax_error_box > div {
+  background-color: var(--oc-bg-1) !important;
+  color: var(--oc-text-0);
+}
+
+html.oc-themed #ek-modal .ek-modal-content {
+  background-color: var(--oc-bg-1);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
 }

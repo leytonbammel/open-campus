@@ -1,2 +1,4 @@
 @import './base.css';
+@import './global-nav.css';
+@import './dashboard.css';
 @import './cards.css';

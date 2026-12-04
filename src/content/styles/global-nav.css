@@ -1,0 +1,122 @@
+/* Global navigation sidebar and slide-out nav tray (scoped under html.oc-themed) */
+
+html.oc-themed {
+  --ic-brand-global-nav-bgd: var(--oc-sidebar-bg);
+  --ic-brand-global-nav-logo-bgd: transparent;
+  --ic-brand-global-nav-ic-icon-svg-fill: var(--oc-sidebar-text);
+  --ic-brand-global-nav-ic-icon-svg-fill--active: var(--oc-text-0);
+  --ic-brand-global-nav-menu-item__text-color: var(--oc-sidebar-text);
+  --ic-brand-global-nav-menu-item__text-color--active: var(--oc-text-0);
+  --ic-brand-global-nav-menu-item__badge-bgd: var(--oc-bg-1);
+  --ic-brand-global-nav-menu-item__badge-bgd--active: var(--oc-link);
+  --ic-brand-global-nav-menu-item__badge-text: var(--oc-text-0);
+  --ic-brand-global-nav-menu-item__badge-text--active: var(--oc-bg-0);
+  --ic-brand-global-nav-avatar-border: var(--oc-sidebar-text);
+}
+
+/* Left global nav bar */
+html.oc-themed #skip_navigation_link,
+html.oc-themed #skip_navigation_link:focus {
+  background-color: var(--oc-link);
+  color: var(--oc-bg-0);
+  border-color: var(--oc-bg-0);
+}
+
+html.oc-themed #header,
+html.oc-themed .ic-app-header,
+html.oc-themed #mobile-header {
+  background: var(--oc-sidebar-bg) !important;
+  color: var(--oc-sidebar-text);
+}
+
+html.oc-themed .ic-app-header__logomark-container {
+  background: transparent;
+}
+
+html.oc-themed .ic-app-header__menu-list-link {
+  color: var(--oc-sidebar-text);
+}
+
+html.oc-themed .ic-app-header__menu-list-link .menu-item__text {
+  color: var(--oc-sidebar-text);
+}
+
+html.oc-themed .ic-app-header__menu-list-link .ic-icon-svg,
+html.oc-themed .ic-app-header__menu-list-link svg {
+  fill: var(--oc-sidebar-text);
+  color: var(--oc-sidebar-text);
+}
+
+html.oc-themed .ic-app-header__menu-list-link:hover,
+html.oc-themed .ic-app-header__menu-list-link:focus {
+  background-color: rgba(255, 255, 255, 0.12);
+  color: var(--oc-sidebar-text);
+}
+
+html.oc-themed .ic-app-header__menu-list-link--nav-toggle {
+  background: transparent;
+  border: none;
+  color: var(--oc-sidebar-text);
+}
+
+/* Active global nav item */
+html.oc-themed .ic-app-header__menu-list-item.ic-app-header__menu-list-item--active .ic-app-header__menu-list-link {
+  background: var(--oc-bg-0) !important;
+  color: var(--oc-text-0);
+}
+
+html.oc-themed .ic-app-header__menu-list-item.ic-app-header__menu-list-item--active .ic-app-header__menu-list-link .menu-item__text {
+  color: var(--oc-text-0);
+}
+
+html.oc-themed .ic-app-header__menu-list-item.ic-app-header__menu-list-item--active .ic-icon-svg,
+html.oc-themed .ic-app-header__menu-list-item.ic-app-header__menu-list-item--active svg {
+  fill: var(--oc-text-0);
+  color: var(--oc-text-0);
+}
+
+/* Global nav unread/notification badges */
+html.oc-themed #header .menu-item__badge {
+  background-color: var(--oc-bg-1);
+  color: var(--oc-text-0);
+}
+
+html.oc-themed #header .ic-app-header__menu-list-item--active .menu-item__badge {
+  background-color: var(--oc-link);
+  color: var(--oc-bg-0);
+}
+
+/* Global nav slide-out tray */
+html.oc-themed #nav-tray-portal [role="dialog"],
+html.oc-themed #nav-tray-portal [class*="tray__content"],
+html.oc-themed #global-nav-tray-container,
+html.oc-themed .navigation-tray-container {
+  background-color: var(--oc-bg-1);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+html.oc-themed #global-nav-tray-container h2,
+html.oc-themed .navigation-tray-container h2 {
+  color: var(--oc-text-0);
+}
+
+html.oc-themed #global-nav-tray-container hr,
+html.oc-themed .navigation-tray-container hr {
+  border-color: var(--oc-border);
+}
+
+html.oc-themed #global-nav-tray-container a,
+html.oc-themed .navigation-tray-container a {
+  color: var(--oc-link);
+}
+
+html.oc-themed #global-nav-tray-container a [class*="-text"],
+html.oc-themed .navigation-tray-container a [class*="-text"] {
+  color: var(--oc-link);
+}
+
+html.oc-themed #global-nav-tray-container li > [class*="-text"],
+html.oc-themed .navigation-tray-container li > [class*="-text"] {
+  color: var(--oc-text-1);
+}
