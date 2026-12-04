@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { browser } from 'wxt/browser';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import Themes from '../../../src/entrypoints/sidepanel/sections/Themes';
 import { getSettings, updateSettings } from '../../../src/lib/storage/settings';
@@ -299,5 +300,153 @@ describe('Themes section', () => {
     expect(alert.textContent).not.toContain('secret-clip-err');
     const fallbackInput = screen.getByDisplayValue(exportThemeCode(PRESETS[0]!)) as HTMLInputElement;
     expect(fallbackInput.readOnly).toBe(true);
+  });
+
+  test('two synchronous clicks on Duplicate create exactly one copy', async () => {
+    render(<Themes />);
+    await screen.findByText('Meadow');
+
+    const dupBtn = within(getThemeRow('Meadow')).getByRole('button', { name: /duplicate/i });
+    fireEvent.click(dupBtn);
+    fireEvent.click(dupBtn);
+
+    await waitFor(() => {
+      expect(getThemeRow('Meadow copy')).toBeTruthy();
+    });
+    const copies = (await listThemes()).filter((th) => th.name.startsWith('Meadow copy'));
+    expect(copies).toHaveLength(1);
+  });
+
+  test('double-clicking Save theme saves once and preserves a new import typed while saving', async () => {
+    render(<Themes />);
+    await screen.findByText('Graphite');
+
+    const code = exportThemeCode(PRESETS[5]!);
+    const textarea = screen.getByRole('textbox', { name: /theme code or json/i }) as HTMLTextAreaElement;
+    fireEvent.change(textarea, { target: { value: code } });
+    fireEvent.click(screen.getByRole('button', { name: /^import$/i }));
+
+    const saveBtn = await screen.findByRole('button', { name: /save theme/i });
+
+    let resolveSet!: () => void;
+    const deferredSet = new Promise<void>((resolve) => {
+      resolveSet = resolve;
+    });
+    const origSet = browser.storage.local.set.bind(browser.storage.local);
+    const setSpy = vi.spyOn(browser.storage.local, 'set').mockImplementation(async (items) => {
+      await deferredSet;
+      return origSet(items);
+    });
+
+    fireEvent.click(saveBtn);
+    fireEvent.click(saveBtn);
+
+    // User starts typing a new import while saveTheme is still in flight
+    fireEvent.change(textarea, { target: { value: 'oc1:next-draft' } });
+
+    resolveSet();
+
+    await waitFor(() => {
+      expect(getThemeRow('Graphite (2)')).toBeTruthy();
+    });
+    expect(setSpy).toHaveBeenCalledTimes(1);
+    expect(textarea.value).toBe('oc1:next-draft');
+  });
+
+  test('double-clicking Confirm delete only deletes once', async () => {
+    await saveTheme(makeUserTheme());
+    render(<Themes />);
+    await screen.findByText('My Custom');
+
+    fireEvent.click(within(getThemeRow('My Custom')).getByRole('button', { name: /delete/i }));
+    const dialog = await screen.findByRole('alertdialog');
+    const confirmBtn = within(dialog).getByRole('button', { name: /confirm/i });
+
+    let resolveSet!: () => void;
+    const deferredSet = new Promise<void>((resolve) => {
+      resolveSet = resolve;
+    });
+    const origSet = browser.storage.local.set.bind(browser.storage.local);
+    const setSpy = vi.spyOn(browser.storage.local, 'set').mockImplementation(async (items) => {
+      await deferredSet;
+      return origSet(items);
+    });
+
+    fireEvent.click(confirmBtn);
+    fireEvent.click(confirmBtn);
+
+    resolveSet();
+
+    await waitFor(() => {
+      expect(screen.queryByText('My Custom')).toBeNull();
+    });
+    expect(setSpy).toHaveBeenCalledTimes(1);
+  });
+
+  test('stale listThemes response does not overwrite a newer theme list', async () => {
+    let resolveInitialGet!: (value: Record<string, unknown>) => void;
+    const initialGetPromise = new Promise<Record<string, unknown>>((resolve) => {
+      resolveInitialGet = resolve;
+    });
+    const origGet = browser.storage.local.get.bind(browser.storage.local);
+    let intercepted = false;
+    vi.spyOn(browser.storage.local, 'get').mockImplementation(((keys?: unknown) => {
+      if (!intercepted && keys === 'savedThemes') {
+        intercepted = true;
+        return initialGetPromise;
+      }
+      return origGet(keys as never);
+    }) as typeof browser.storage.local.get);
+
+    render(<Themes />);
+
+    // External save triggers storage.onChanged -> newer listThemes resolves immediately
+    await saveTheme(makeUserTheme({ name: 'Fresh Theme' }));
+    await screen.findByText('Fresh Theme');
+
+    // Now the stale initial listThemes resolves with no saved themes
+    resolveInitialGet({});
+    await new Promise((r) => setTimeout(r, 20));
+
+    expect(screen.getByText('Fresh Theme')).toBeTruthy();
+  });
+
+  test('delete dialog omits aria-modal and restores focus on cancel or confirm', async () => {
+    await saveTheme(makeUserTheme());
+    render(<Themes />);
+    await screen.findByText('My Custom');
+
+    const deleteBtn = within(getThemeRow('My Custom')).getByRole('button', { name: /delete/i });
+    fireEvent.click(deleteBtn);
+
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog.getAttribute('aria-modal')).toBeNull();
+
+    // Cancel restores focus to the row's Delete button
+    fireEvent.click(within(dialog).getByRole('button', { name: /cancel/i }));
+    expect(document.activeElement).toBe(deleteBtn);
+
+    // Confirm moves focus to the Themes list heading
+    fireEvent.click(deleteBtn);
+    const confirmDialog = await screen.findByRole('alertdialog');
+    fireEvent.click(within(confirmDialog).getByRole('button', { name: /confirm/i }));
+
+    await waitFor(() => {
+      expect(screen.queryByText('My Custom')).toBeNull();
+    });
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: t.themes.heading }));
+  });
+
+  test('import confirmation moves focus to Confirm import heading', async () => {
+    render(<Themes />);
+    await screen.findByText('Paper');
+
+    const textarea = screen.getByRole('textbox', { name: /theme code or json/i });
+    fireEvent.change(textarea, { target: { value: exportThemeCode(PRESETS[0]!) } });
+    fireEvent.click(screen.getByRole('button', { name: /^import$/i }));
+
+    const confirmHeading = await screen.findByRole('heading', { name: t.themes.importConfirmHeading });
+    expect(confirmHeading.tabIndex).toBe(-1);
+    expect(document.activeElement).toBe(confirmHeading);
   });
 });

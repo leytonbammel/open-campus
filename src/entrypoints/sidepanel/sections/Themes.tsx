@@ -93,13 +93,24 @@ export default function Themes({ onEdit }: ThemesProps) {
 
   const [pendingDelete, setPendingDelete] = useState<Theme | null>(null);
 
+  const [isDuplicating, setIsDuplicating] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [isSavingImport, setIsSavingImport] = useState(false);
+
   const [copiedThemeId, setCopiedThemeId] = useState<string | null>(null);
   const [copyFallback, setCopyFallback] = useState<{ themeId: string; code: string } | null>(null);
 
   const mountedRef = useRef(true);
+  const listSeqRef = useRef(0);
+  const duplicatingRef = useRef(false);
+  const deletingRef = useRef(false);
+  const savingImportRef = useRef(false);
   const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const copyFallbackInputRef = useRef<HTMLInputElement | null>(null);
   const deleteCancelBtnRef = useRef<HTMLButtonElement | null>(null);
+  const deleteBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const themesHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  const importConfirmHeadingRef = useRef<HTMLHeadingElement | null>(null);
 
   const themesHeadingId = useId();
   const importHeadingId = useId();
@@ -122,12 +133,13 @@ export default function Themes({ onEdit }: ThemesProps) {
     let hasLiveSettingsUpdate = false;
 
     const refreshThemes = () => {
+      const seq = ++listSeqRef.current;
       listThemes()
         .then((next) => {
-          if (!cancelled) setThemes(next);
+          if (!cancelled && listSeqRef.current === seq) setThemes(next);
         })
         .catch(() => {
-          if (!cancelled) setError(t.themes.loadError);
+          if (!cancelled && listSeqRef.current === seq) setError(t.themes.loadError);
         });
     };
 
@@ -178,6 +190,12 @@ export default function Themes({ onEdit }: ThemesProps) {
     }
   }, [pendingDelete]);
 
+  useEffect(() => {
+    if (pendingImport && importConfirmHeadingRef.current) {
+      importConfirmHeadingRef.current.focus();
+    }
+  }, [pendingImport]);
+
   const activeSlot = resolveSlot(settings.darkMode, settings.darkSchedule, new Date(), prefersDark);
   const activeThemeId = settings.themingEnabled
     ? activeSlot === 'dark'
@@ -186,8 +204,11 @@ export default function Themes({ onEdit }: ThemesProps) {
     : null;
 
   async function reloadThemes() {
+    const seq = ++listSeqRef.current;
     const next = await listThemes();
-    if (mountedRef.current) setThemes(next);
+    if (mountedRef.current && listSeqRef.current === seq) {
+      setThemes(next);
+    }
   }
 
   async function handleApply(themeId: string) {
@@ -200,27 +221,48 @@ export default function Themes({ onEdit }: ThemesProps) {
   }
 
   async function handleDuplicate(themeId: string) {
+    if (duplicatingRef.current) return;
+    duplicatingRef.current = true;
+    setIsDuplicating(true);
     setError(null);
     try {
       await duplicateTheme(themeId);
       await reloadThemes();
     } catch {
       if (mountedRef.current) setError(t.themes.actionError);
+    } finally {
+      duplicatingRef.current = false;
+      if (mountedRef.current) setIsDuplicating(false);
+    }
+  }
+
+  function handleCancelDelete() {
+    if (deletingRef.current) return;
+    const targetId = pendingDelete?.id;
+    setPendingDelete(null);
+    if (targetId) {
+      deleteBtnRefs.current[targetId]?.focus();
     }
   }
 
   async function handleConfirmDelete() {
-    if (!pendingDelete) return;
+    if (!pendingDelete || deletingRef.current) return;
+    deletingRef.current = true;
+    setIsDeleting(true);
     const id = pendingDelete.id;
     setError(null);
     try {
       await deleteTheme(id);
       if (mountedRef.current) {
         setPendingDelete(null);
+        themesHeadingRef.current?.focus();
       }
       await reloadThemes();
     } catch {
       if (mountedRef.current) setError(t.themes.actionError);
+    } finally {
+      deletingRef.current = false;
+      if (mountedRef.current) setIsDeleting(false);
     }
   }
 
@@ -309,18 +351,25 @@ export default function Themes({ onEdit }: ThemesProps) {
   }
 
   async function handleSaveImportedTheme() {
-    if (!pendingImport) return;
+    if (!pendingImport || savingImportRef.current) return;
+    savingImportRef.current = true;
+    setIsSavingImport(true);
+    const themeToSave = pendingImport;
+    const textAtSave = importText;
     setError(null);
     try {
-      await saveTheme(pendingImport);
+      await saveTheme(themeToSave);
       if (mountedRef.current) {
-        setPendingImport(null);
-        setImportText('');
+        setPendingImport((current) => (current === themeToSave ? null : current));
+        setImportText((current) => (current === textAtSave ? '' : current));
         setImportError(null);
       }
       await reloadThemes();
     } catch {
       if (mountedRef.current) setError(t.themes.actionError);
+    } finally {
+      savingImportRef.current = false;
+      if (mountedRef.current) setIsSavingImport(false);
     }
   }
 
@@ -328,7 +377,12 @@ export default function Themes({ onEdit }: ThemesProps) {
 
   return (
     <section aria-labelledby={themesHeadingId} className="space-y-4">
-      <h2 id={themesHeadingId} className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+      <h2
+        ref={themesHeadingRef}
+        id={themesHeadingId}
+        tabIndex={-1}
+        className="text-sm font-semibold text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 dark:text-slate-100"
+      >
         {t.themes.heading}
       </h2>
 
@@ -381,10 +435,9 @@ export default function Themes({ onEdit }: ThemesProps) {
       {pendingDelete && (
         <div
           role="alertdialog"
-          aria-modal="true"
           aria-labelledby={deleteDialogTitleId}
           onKeyDown={(e) => {
-            if (e.key === 'Escape') setPendingDelete(null);
+            if (e.key === 'Escape') handleCancelDelete();
           }}
           className="space-y-3 rounded-lg border border-red-300 bg-red-50/90 p-3 dark:border-red-800 dark:bg-red-950/70"
         >
@@ -400,15 +453,17 @@ export default function Themes({ onEdit }: ThemesProps) {
             <button
               ref={deleteCancelBtnRef}
               type="button"
-              onClick={() => setPendingDelete(null)}
-              className="cursor-pointer rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-800 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100"
+              disabled={isDeleting}
+              onClick={handleCancelDelete}
+              className="cursor-pointer rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-800 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100"
             >
               {t.themes.deleteCancel}
             </button>
             <button
               type="button"
+              disabled={isDeleting}
               onClick={() => void handleConfirmDelete()}
-              className="cursor-pointer rounded-md bg-red-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600 focus-visible:ring-offset-1 dark:focus-visible:ring-offset-slate-900"
+              className="cursor-pointer rounded-md bg-red-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 dark:focus-visible:ring-offset-slate-900"
             >
               {t.themes.deleteConfirmAction}
             </button>
@@ -464,8 +519,9 @@ export default function Themes({ onEdit }: ThemesProps) {
                 </button>
                 <button
                   type="button"
+                  disabled={isDuplicating}
                   onClick={() => void handleDuplicate(theme.id)}
-                  className="cursor-pointer rounded border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-800 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
+                  className="cursor-pointer rounded border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-800 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
                 >
                   {t.themes.duplicate}
                 </button>
@@ -480,9 +536,13 @@ export default function Themes({ onEdit }: ThemesProps) {
                 )}
                 {!preset && (
                   <button
+                    ref={(el) => {
+                      deleteBtnRefs.current[theme.id] = el;
+                    }}
                     type="button"
+                    disabled={isDeleting}
                     onClick={() => setPendingDelete(theme)}
-                    className="cursor-pointer rounded border border-red-300 bg-white px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600 dark:border-red-800 dark:bg-slate-800 dark:text-red-300 dark:hover:bg-red-950/60"
+                    className="cursor-pointer rounded border border-red-300 bg-white px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600 disabled:cursor-not-allowed disabled:opacity-50 dark:border-red-800 dark:bg-slate-800 dark:text-red-300 dark:hover:bg-red-950/60"
                   >
                     {t.themes.delete}
                   </button>
@@ -569,9 +629,13 @@ export default function Themes({ onEdit }: ThemesProps) {
 
         {pendingImport && (
           <div className="space-y-2.5 rounded-md border border-sky-300 bg-white p-2.5 dark:border-sky-700 dark:bg-slate-900">
-            <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+            <h4
+              ref={importConfirmHeadingRef}
+              tabIndex={-1}
+              className="text-xs font-semibold text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 dark:text-slate-100"
+            >
               {t.themes.importConfirmHeading}
-            </p>
+            </h4>
             <p className="text-xs font-medium text-slate-800 dark:text-slate-200">{pendingImport.name}</p>
             <ThemeSwatch theme={pendingImport} />
             {pendingImportHosts.length > 0 && (
@@ -582,15 +646,17 @@ export default function Themes({ onEdit }: ThemesProps) {
             <div className="flex items-center justify-end gap-2">
               <button
                 type="button"
+                disabled={isSavingImport}
                 onClick={() => setPendingImport(null)}
-                className="cursor-pointer rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-800 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100"
+                className="cursor-pointer rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-800 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100"
               >
                 {t.themes.importCancel}
               </button>
               <button
                 type="button"
+                disabled={isSavingImport}
                 onClick={() => void handleSaveImportedTheme()}
-                className="cursor-pointer rounded-md bg-sky-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-sky-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-1 dark:focus-visible:ring-offset-slate-900"
+                className="cursor-pointer rounded-md bg-sky-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-sky-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 dark:focus-visible:ring-offset-slate-900"
               >
                 {t.themes.importSave}
               </button>
