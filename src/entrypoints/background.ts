@@ -4,7 +4,8 @@ import { syncSiteScripts } from '../lib/sites';
 import { refreshThemeCache } from '../lib/storage/theme-cache-store';
 
 const THEME_CACHE_SOURCES: Record<string, readonly string[]> = {
-  sync: ['settings', 'cardSettings'],
+  // buildThemeCache reads only settings and saved themes; cardSettings don't feed it.
+  sync: ['settings'],
   local: ['savedThemes'],
 };
 

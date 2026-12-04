@@ -73,6 +73,38 @@ describe('refreshThemeCache', () => {
     expect(await storedCache()).toEqual(cache);
   });
 
+  test('overlapping refreshes land in call order', async () => {
+    const realGet = fakeBrowser.storage.sync.get.bind(fakeBrowser.storage.sync);
+    let releaseFirst: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    let calls = 0;
+    vi.spyOn(fakeBrowser.storage.sync, 'get').mockImplementation((async (keys: unknown) => {
+      const result = await realGet(keys as string);
+      // The first refresh reads settings, then stalls before it can write.
+      if (calls++ === 0) await gate;
+      return result;
+    }) as typeof fakeBrowser.storage.sync.get);
+
+    const first = refreshThemeCache();
+    await updateSettings({ themingEnabled: true });
+    const second = refreshThemeCache();
+    await new Promise((r) => setTimeout(r, 10));
+    releaseFirst();
+    await Promise.all([first, second]);
+
+    expect((await storedCache())?.enabled).toBe(true);
+  });
+
+  test('a failed refresh does not block later ones', async () => {
+    const spy = vi.spyOn(fakeBrowser.storage.sync, 'get').mockRejectedValueOnce(new Error('boom'));
+    await expect(refreshThemeCache()).rejects.toThrow('boom');
+    spy.mockRestore();
+    await updateSettings({ themingEnabled: true });
+    expect((await refreshThemeCache()).enabled).toBe(true);
+  });
+
   test('defaults produce the default presets', async () => {
     const cache = await refreshThemeCache();
     expect(cache.light.id).toBe(DEFAULT_LIGHT_ID);
@@ -95,9 +127,11 @@ describe('background', () => {
     await updateSettings({ themingEnabled: true });
     await vi.waitFor(async () => expect((await storedCache())?.enabled).toBe(true));
 
+    // Card settings don't feed the theme cache, so they don't rebuild it.
     await fakeBrowser.storage.local.remove('themeCache');
     await updateCardSettings({ gradient: true });
-    await vi.waitFor(async () => expect(await storedCache()).toBeDefined());
+    await new Promise((r) => setTimeout(r, 10));
+    expect(await storedCache()).toBeUndefined();
 
     await fakeBrowser.storage.local.remove('themeCache');
     await updateSettings({ lightThemeId: USER_A });

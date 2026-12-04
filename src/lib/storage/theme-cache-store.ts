@@ -13,7 +13,19 @@ function preset(id: string): Theme {
   return theme;
 }
 
-export async function refreshThemeCache(): Promise<ThemeCache> {
+let refreshChain: Promise<unknown> = Promise.resolve();
+
+/**
+ * Rebuilds the theme cache from settings and saved themes. Calls are serialized
+ * so an older run that read stale settings can never write after a newer one.
+ */
+export function refreshThemeCache(): Promise<ThemeCache> {
+  const run = refreshChain.then(refreshOnce);
+  refreshChain = run.catch(() => {});
+  return run;
+}
+
+async function refreshOnce(): Promise<ThemeCache> {
   const settings = await getSettings();
   const [light, dark] = await Promise.all([getTheme(settings.lightThemeId), getTheme(settings.darkThemeId)]);
   const cache = buildThemeCache(settings, light ?? preset(DEFAULT_LIGHT_ID), dark ?? preset(DEFAULT_DARK_ID));
