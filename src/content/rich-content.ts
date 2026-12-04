@@ -7,7 +7,7 @@ export interface Rgba {
   a: number;
 }
 
-export type RichContentFix = 'light' | 'dark' | null;
+export type RichContentFix = 'light' | 'dark' | 'black' | 'white' | null;
 
 export interface CandidateColors {
   light: Rgba;
@@ -138,7 +138,9 @@ export function createRichContentCore() {
    * Classifies whether text with `textRgb` over `bgRgbStack` (innermost-first non-transparent
    * background layers) fails WCAG 4.5:1 contrast, returning:
    * - `'light'` or `'dark'` — whichever candidate color achieves the higher contrast ratio
-   *   against the effective background
+   *   against the effective background, when that candidate reaches 4.5:1
+   * - `'black'` or `'white'` — when neither candidate reaches 4.5:1 (mid-grey backgrounds),
+   *   whichever pure color has the higher ratio
    * - `null` when contrast already meets >= 4.5:1
    */
   function classify(
@@ -161,7 +163,12 @@ export function createRichContentCore() {
 
     const lightRatio = contrastRatio(candidates.light, effectiveBg);
     const darkRatio = contrastRatio(candidates.dark, effectiveBg);
-    return lightRatio >= darkRatio ? 'light' : 'dark';
+    if (Math.max(lightRatio, darkRatio) >= MIN_RATIO) {
+      return lightRatio >= darkRatio ? 'light' : 'dark';
+    }
+    const whiteRatio = contrastRatio({ r: 255, g: 255, b: 255, a: 1 }, effectiveBg);
+    const blackRatio = contrastRatio({ r: 0, g: 0, b: 0, a: 1 }, effectiveBg);
+    return whiteRatio >= blackRatio ? 'white' : 'black';
   }
 
   function hasDirectNonEmptyText(el: Element): boolean {

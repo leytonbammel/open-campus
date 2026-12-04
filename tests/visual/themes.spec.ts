@@ -205,6 +205,10 @@ for (const presetSlug of ['midnight', 'plum', 'paper'] as const) {
             <span id="mid-orange" style="background-color:#ff9900">Mid orange highlight</span>
             <span id="mid-gray" style="background-color:#999999">Mid gray highlight</span>
             <span id="mid-darkgray" style="background-color:darkgray">Mid darkgray highlight</span>
+            <span id="mid-808080" style="background-color:#808080">Mid grey 808080 highlight</span>
+            <span id="mid-777" style="background-color:#777777">Mid grey 777 highlight</span>
+            <span id="mid-666" style="background-color:#666666;color:#464646">Mid grey 666 highlight</span>
+            <a id="mid-808080-link" href="#x" style="background-color:#808080">Mid grey link</a>
             <div id="black-box" style="background-color:#000000">
               <p id="black-box-p">Plain text on black</p>
               <a id="black-box-link" href="#x">Link on black</a>

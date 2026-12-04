@@ -62,6 +62,17 @@ describe('classify (pure WCAG 4.5:1 rich-content classifier)', () => {
     expect(classify(lightText, [rgb(169, 169, 169)])).toBe('dark'); // darkgray
   });
 
+  test('falls back to pure black or white when neither candidate reaches 4.5 (#808080, #777)', () => {
+    // Dark-preset candidates: light = Midnight text-0, dark = #1f2328.
+    const candidates = { light: rgb(238, 242, 247), dark: rgb(31, 35, 40) };
+    const lightText = rgb(230, 237, 243);
+    expect(classify(lightText, [rgb(128, 128, 128)], candidates)).toBe('black'); // #808080
+    expect(classify(lightText, [rgb(119, 119, 119)], candidates)).toBe('black'); // #777
+    // White wins on a darker grey where black falls short (weak custom light candidate).
+    const weak = { light: rgb(200, 200, 200), dark: rgb(31, 35, 40) };
+    expect(classify(rgb(70, 70, 70), [rgb(110, 110, 110)], weak)).toBe('white'); // #6e6e6e
+  });
+
   test('defaults to white background when bgRgbStack is empty', () => {
     expect(classify(rgb(240, 240, 240), [])).toBe('dark');
     expect(classify(rgb(0, 0, 0), [])).toBeNull();

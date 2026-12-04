@@ -55,3 +55,14 @@ html.oc-themed [data-oc-fix-link="light"] {
 html.oc-themed [data-oc-fix-link="dark"] {
   color: var(--oc-fix-link-dark) !important;
 }
+
+/* Fallback when neither candidate reaches 4.5:1 (mid-grey backgrounds such as #808080) */
+html.oc-themed [data-oc-fix="black"],
+html.oc-themed [data-oc-fix-link="black"] {
+  color: #000 !important;
+}
+
+html.oc-themed [data-oc-fix="white"],
+html.oc-themed [data-oc-fix-link="white"] {
+  color: #fff !important;
+}
