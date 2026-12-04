@@ -9,12 +9,8 @@ import { applyCardLook, applyDashboardLayout, computeCardLook } from './card-loo
 
 const PAST_DUE_LOOKBACK_DAYS = 14;
 
-function computeItemsFrom(now: Date, showPastDue: boolean): Date {
-  return new Date(
-    now.getFullYear(),
-    now.getMonth(),
-    now.getDate() - (showPastDue ? PAST_DUE_LOOKBACK_DAYS : 0),
-  );
+function computeItemsFrom(now: Date): Date {
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() - PAST_DUE_LOOKBACK_DAYS);
 }
 
 export function startCards(
@@ -30,8 +26,6 @@ export function startCards(
   let items: UpcomingItem[] = [];
   let scoresRequested = false;
   let itemsRequested = false;
-  let pastDueRequested = false;
-  let itemsRequestSeq = 0;
 
   const scheduleFrame = (cb: () => void): number => {
     const raf = doc.defaultView?.requestAnimationFrame ?? globalThis.requestAnimationFrame;
@@ -53,7 +47,8 @@ export function startCards(
 
     if (cs.showGrades && !scoresRequested) {
       scoresRequested = true;
-      void getCourseScores()
+      void Promise.resolve()
+        .then(() => getCourseScores())
         .then((nextScores) => {
           if (stopped) return;
           scores = nextScores;
@@ -64,16 +59,13 @@ export function startCards(
         });
     }
 
-    if (cs.showAssignments && (!itemsRequested || (cs.showPastDue && !pastDueRequested))) {
+    if (cs.showAssignments && !itemsRequested) {
       itemsRequested = true;
-      if (cs.showPastDue) {
-        pastDueRequested = true;
-      }
-      const from = computeItemsFrom(new Date(), cs.showPastDue);
-      const seq = ++itemsRequestSeq;
-      void getUpcomingItems(from)
+      const from = computeItemsFrom(new Date());
+      void Promise.resolve()
+        .then(() => getUpcomingItems(from))
         .then((nextItems) => {
-          if (stopped || seq !== itemsRequestSeq) return;
+          if (stopped) return;
           items = nextItems;
           scheduleApply();
         })

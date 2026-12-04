@@ -6,6 +6,7 @@ import { formatDue, formatScore, pickItems } from './format';
 
 const HOST_TAG = 'oc-card-extras';
 const HOST_CARD_CLASS = 'oc-card-extras-host';
+const renderedSignatures = new WeakMap<HTMLElement, string>();
 
 const SHADOW_CSS = `
 :host {
@@ -74,12 +75,15 @@ const SHADOW_CSS = `
 `;
 
 export function removeCardExtras(card: CardRef): void {
-  const existing = card.el.querySelector(HOST_TAG);
-  if (existing) existing.remove();
+  const existing = card.el.querySelector<HTMLElement>(HOST_TAG);
+  if (existing) {
+    renderedSignatures.delete(existing);
+    existing.remove();
+  }
   card.el.classList.remove(HOST_CARD_CLASS);
 }
 
-function getOrCreateRoot(card: CardRef): HTMLElement {
+function getOrCreateRoot(card: CardRef): { host: HTMLElement; container: HTMLElement } {
   const doc = card.el.ownerDocument;
   let host = card.el.querySelector<HTMLElement>(HOST_TAG);
   if (!host) {
@@ -101,7 +105,7 @@ function getOrCreateRoot(card: CardRef): HTMLElement {
     container.className = 'extras';
     shadow.appendChild(container);
   }
-  return container;
+  return { host, container };
 }
 
 export function mountCardExtras(
@@ -116,51 +120,66 @@ export function mountCardExtras(
     return;
   }
 
-  const doc = card.el.ownerDocument;
-  const container = getOrCreateRoot(card);
-  container.replaceChildren();
-
-  if (cs.showGrades) {
-    const scoreText = formatScore(score);
-    if (scoreText !== null) {
-      const badge = doc.createElement('span');
-      badge.className = cs.gradesOnHover ? 'grade hover-only' : 'grade';
-      badge.textContent = scoreText;
-      badge.setAttribute('aria-label', `${t.cards.gradeLabel}: ${scoreText}`);
-      container.appendChild(badge);
-    }
-  }
+  const scoreText = cs.showGrades ? formatScore(score) : null;
+  const hoverOnly = scoreText !== null && cs.gradesOnHover;
+  const renderedItems: Array<{ title: string; url: string; dueText: string; overdue: boolean }> = [];
 
   if (cs.showAssignments) {
     const picked = pickItems(items, card.courseId, cs, now);
-    if (picked.length > 0) {
-      const list = doc.createElement('ul');
-      list.className = 'assignments';
-
-      for (const item of picked) {
-        if (!item.dueAt) continue;
-        const due = formatDue(item.dueAt, now);
-
-        const li = doc.createElement('li');
-        const link = doc.createElement('a');
-        link.className = 'assignment-link';
-        link.href = item.url;
-        link.rel = 'noopener';
-
-        const titleSpan = doc.createElement('span');
-        titleSpan.className = 'assignment-title';
-        titleSpan.textContent = item.title;
-
-        const dueSpan = doc.createElement('span');
-        dueSpan.className = due.overdue ? 'assignment-due overdue' : 'assignment-due';
-        dueSpan.textContent = due.text;
-
-        link.append(titleSpan, dueSpan);
-        li.appendChild(link);
-        list.appendChild(li);
-      }
-
-      container.appendChild(list);
+    for (const item of picked) {
+      if (!item.dueAt) continue;
+      const due = formatDue(item.dueAt, now);
+      renderedItems.push({
+        title: item.title,
+        url: item.url,
+        dueText: due.text,
+        overdue: due.overdue,
+      });
     }
+  }
+
+  const signature = JSON.stringify([scoreText, hoverOnly, renderedItems]);
+  const { host, container } = getOrCreateRoot(card);
+  if (renderedSignatures.get(host) === signature) {
+    return;
+  }
+  renderedSignatures.set(host, signature);
+
+  const doc = card.el.ownerDocument;
+  container.replaceChildren();
+
+  if (scoreText !== null) {
+    const badge = doc.createElement('span');
+    badge.className = hoverOnly ? 'grade hover-only' : 'grade';
+    badge.textContent = scoreText;
+    badge.setAttribute('aria-label', `${t.cards.gradeLabel}: ${scoreText}`);
+    container.appendChild(badge);
+  }
+
+  if (renderedItems.length > 0) {
+    const list = doc.createElement('ul');
+    list.className = 'assignments';
+
+    for (const item of renderedItems) {
+      const li = doc.createElement('li');
+      const link = doc.createElement('a');
+      link.className = 'assignment-link';
+      link.href = item.url;
+      link.rel = 'noopener';
+
+      const titleSpan = doc.createElement('span');
+      titleSpan.className = 'assignment-title';
+      titleSpan.textContent = item.title;
+
+      const dueSpan = doc.createElement('span');
+      dueSpan.className = item.overdue ? 'assignment-due overdue' : 'assignment-due';
+      dueSpan.textContent = item.dueText;
+
+      link.append(titleSpan, dueSpan);
+      li.appendChild(link);
+      list.appendChild(li);
+    }
+
+    container.appendChild(list);
   }
 }

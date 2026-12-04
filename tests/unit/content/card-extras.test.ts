@@ -181,6 +181,38 @@ describe('mountCardExtras', () => {
     expect(card!.el.querySelector('oc-card-extras')).toBeNull();
     expect(card!.el.classList.contains('oc-card-extras-host')).toBe(false);
   });
+
+  test('skips rebuild when content is unchanged, preserving link focus', () => {
+    const [card] = findCards(document);
+    const cs: CardSettings = {
+      ...DEFAULT_CARD_SETTINGS,
+      showGrades: true,
+      showAssignments: true,
+    };
+    const score: CourseScore = { courseId: card!.courseId, score: 91, grade: 'A-' };
+    const items: UpcomingItem[] = [
+      {
+        courseId: card!.courseId,
+        title: 'Problem Set 1',
+        dueAt: new Date(2026, 11, 4, 17, 0).toISOString(),
+        url: 'https://canvas.example.edu/courses/101/assignments/5',
+        done: false,
+        missing: false,
+      },
+    ];
+
+    mountCardExtras(card!, score, items, cs, NOW);
+    const shadow = card!.el.querySelector('oc-card-extras')!.shadowRoot!;
+    const link = shadow.querySelector<HTMLAnchorElement>('a.assignment-link')!;
+    link.focus();
+    expect(shadow.activeElement).toBe(link);
+
+    mountCardExtras(card!, score, items, cs, NOW);
+
+    const linkAfter = shadow.querySelector<HTMLAnchorElement>('a.assignment-link')!;
+    expect(linkAfter).toBe(link);
+    expect(shadow.activeElement).toBe(link);
+  });
 });
 
 describe('startCards extras integration', () => {
@@ -258,10 +290,52 @@ describe('startCards extras integration', () => {
     expect(itemsSpy).toHaveBeenCalledTimes(1);
   });
 
-  test('passes local start of (today - 14 days) when showPastDue is true', async () => {
-    const itemsSpy = vi.spyOn(endpoints, 'getUpcomingItems').mockResolvedValue([]);
+  test('fetches items once with (today - 14 days) even as showPastDue toggles on/off/on', async () => {
+    const pastDue = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
+    const futureDue = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString();
+    const itemsSpy = vi.spyOn(endpoints, 'getUpcomingItems').mockResolvedValue([
+      {
+        courseId: '101',
+        title: 'Late Lab',
+        dueAt: pastDue,
+        url: 'https://canvas.example.edu/courses/101/assignments/1',
+        done: false,
+        missing: true,
+      },
+      {
+        courseId: '101',
+        title: 'Upcoming Quiz',
+        dueAt: futureDue,
+        url: 'https://canvas.example.edu/courses/101/assignments/2',
+        done: false,
+        missing: false,
+      },
+    ]);
     vi.spyOn(endpoints, 'getCourseScores').mockResolvedValue(new Map());
 
+    const today = new Date();
+    const expectedFrom = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 14);
+
+    await fakeBrowser.storage.sync.set({
+      cardSettings: {
+        ...DEFAULT_CARD_SETTINGS,
+        showAssignments: true,
+        showPastDue: false,
+      },
+    });
+
+    track(startCards(document));
+    await flushFrame();
+
+    expect(itemsSpy).toHaveBeenCalledTimes(1);
+    expect(itemsSpy.mock.calls[0]![0]!.getTime()).toBe(expectedFrom.getTime());
+
+    const [c0] = findCards(document);
+    const getText = () => c0!.el.querySelector('oc-card-extras')!.shadowRoot!.textContent ?? '';
+    expect(getText()).toContain('Upcoming Quiz');
+    expect(getText()).not.toContain('Late Lab');
+
+    // Turn showPastDue on
     await fakeBrowser.storage.sync.set({
       cardSettings: {
         ...DEFAULT_CARD_SETTINGS,
@@ -269,15 +343,38 @@ describe('startCards extras integration', () => {
         showPastDue: true,
       },
     });
-
-    const today = new Date();
-    const expectedFrom = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 14);
-
-    track(startCards(document));
     await flushFrame();
 
     expect(itemsSpy).toHaveBeenCalledTimes(1);
-    expect(itemsSpy.mock.calls[0]![0]!.getTime()).toBe(expectedFrom.getTime());
+    expect(getText()).toContain('Late Lab');
+    expect(getText()).toContain('Upcoming Quiz');
+
+    // Turn showPastDue off
+    await fakeBrowser.storage.sync.set({
+      cardSettings: {
+        ...DEFAULT_CARD_SETTINGS,
+        showAssignments: true,
+        showPastDue: false,
+      },
+    });
+    await flushFrame();
+
+    expect(itemsSpy).toHaveBeenCalledTimes(1);
+    expect(getText()).not.toContain('Late Lab');
+    expect(getText()).toContain('Upcoming Quiz');
+
+    // Turn showPastDue on again
+    await fakeBrowser.storage.sync.set({
+      cardSettings: {
+        ...DEFAULT_CARD_SETTINGS,
+        showAssignments: true,
+        showPastDue: true,
+      },
+    });
+    await flushFrame();
+
+    expect(itemsSpy).toHaveBeenCalledTimes(1);
+    expect(getText()).toContain('Late Lab');
   });
 
   test('fetches when a setting turns on later and removes hosts when both turn off', async () => {
@@ -377,6 +474,41 @@ describe('startCards extras integration', () => {
     const [c0] = findCards(document);
     const shadow = c0!.el.querySelector('oc-card-extras')!.shadowRoot!;
     expect(shadow.querySelector('.grade')!.textContent).toBe('95%');
+    expect(shadow.querySelector('.assignments')).toBeNull();
+  });
+
+  test('handles synchronous throw from getUpcomingItems without breaking grades', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(endpoints, 'getCourseScores').mockResolvedValue(
+      new Map([['101', { courseId: '101', score: 97, grade: 'A+' }]]),
+    );
+    vi.spyOn(endpoints, 'getUpcomingItems').mockImplementation(() => {
+      throw new Error('sync failure');
+    });
+
+    await fakeBrowser.storage.sync.set({
+      cardSettings: {
+        ...DEFAULT_CARD_SETTINGS,
+        showGrades: false,
+        showAssignments: false,
+      },
+    });
+
+    expect(() => track(startCards(document))).not.toThrow();
+    await flushFrame();
+
+    await fakeBrowser.storage.sync.set({
+      cardSettings: {
+        ...DEFAULT_CARD_SETTINGS,
+        showGrades: true,
+        showAssignments: true,
+      },
+    });
+    await flushFrame();
+
+    const [c0] = findCards(document);
+    const shadow = c0!.el.querySelector('oc-card-extras')!.shadowRoot!;
+    expect(shadow.querySelector('.grade')!.textContent).toBe('97%');
     expect(shadow.querySelector('.assignments')).toBeNull();
   });
 });
