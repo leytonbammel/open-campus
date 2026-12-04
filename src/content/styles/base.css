@@ -259,13 +259,13 @@ html.oc-themed :where(button, a)[class*="baseButton"]:hover > .css-1gef1vt-baseB
  * green so the subscribed state stays recognisable. */
 html.oc-themed :where(button, a)[class*="baseButton"] > .css-1b15fu7-baseButton__content {
   background-color: transparent;
-  color: #03893d;
-  border-color: #03893d;
+  color: var(--oc-success-color, #03893d);
+  border-color: var(--oc-success-color, #03893d);
 }
 
 html.oc-themed :where(button, a)[class*="baseButton"]:hover > .css-1b15fu7-baseButton__content {
   background-color: var(--oc-bg-2);
-  color: #03893d;
+  color: var(--oc-success-color, #03893d);
 }
 
 /* Secondary, icon-only with grey fill (e.g. inbox compose/reply/archive/delete/settings,
@@ -598,4 +598,21 @@ html.oc-themed #ek-modal .ek-modal-content {
   background-color: var(--oc-bg-1);
   color: var(--oc-text-0);
   border-color: var(--oc-border);
+}
+
+/* Dark-preset semantic tones. Canvas's status colors (InstUI pills, success text, the card
+ * overdue label) are tuned for white and fall to 2.4-3.8:1 on dark surfaces. Each is mixed
+ * toward --oc-text-0, which keeps its hue and reaches 4.5:1 on bg-0/1/2 of every dark preset
+ * (checked in tests/unit/themes/semantic-tones.test.ts and the visual harness). */
+html.oc-themed.oc-dark {
+  --oc-success-color: color-mix(in srgb, #03893d 50%, var(--oc-text-0));
+  /* Read by the card extras shadow root (card-extras.ts), which inherits custom properties. */
+  --oc-overdue-color: color-mix(in srgb, #c62828 60%, var(--oc-text-0));
+}
+
+/* Pill text inherits the status color InstUI sets on the pill root, and the workflow-tracker
+ * subtitle's children inherit its success color, so `currentColor` here is that status color. */
+html.oc-themed.oc-dark [class*="pill__text"],
+html.oc-themed.oc-dark [data-testid="submission-workflow-tracker-subtitle"] > * {
+  color: color-mix(in srgb, currentColor 50%, var(--oc-text-0));
 }

@@ -4,12 +4,46 @@ export interface LowContrastEntry {
   text: string;
 }
 
+export interface ContrastOptions {
+  minRatio: number;
+  /** Check only elements that match this selector or sit inside a match (shadow-including). */
+  only?: string;
+}
+
 /**
- * Runs inside the browser page via `page.evaluate(findLowContrastText, minRatio)`.
+ * Runs inside the browser page via `page.evaluate(findLowContrastText, minRatio)` or
+ * `page.evaluate(findLowContrastText, { minRatio, only })`. Text inside open shadow roots
+ * is checked too, against the backgrounds of the host's ancestors.
  * Must remain self-contained (all helpers declared inside) because Playwright
  * serializes only this function's source into the page context.
  */
-export function findLowContrastText(minRatio: number): LowContrastEntry[] {
+export function findLowContrastText(arg: number | ContrastOptions): LowContrastEntry[] {
+  const minRatio = typeof arg === 'number' ? arg : arg.minRatio;
+  const only = typeof arg === 'number' ? undefined : arg.only;
+
+  /** Parent element, stepping from a shadow root's top level out to its host. */
+  function parentOf(node: Element): Element | null {
+    if (node.parentElement) return node.parentElement;
+    const root = node.getRootNode();
+    return root instanceof ShadowRoot ? root.host : null;
+  }
+
+  function matchesOnly(el: Element): boolean {
+    if (!only) return true;
+    for (let node: Element | null = el; node; node = parentOf(node)) {
+      if (node.matches(only)) return true;
+    }
+    return false;
+  }
+
+  function allElements(root: ParentNode, out: Element[]): Element[] {
+    for (const el of root.querySelectorAll('*')) {
+      out.push(el);
+      if (el.shadowRoot) allElements(el.shadowRoot, out);
+    }
+    return out;
+  }
+
   interface Rgba {
     r: number;
     g: number;
@@ -204,7 +238,7 @@ export function findLowContrastText(minRatio: number): LowContrastEntry[] {
       if (cs.visibility === 'hidden' || cs.visibility === 'collapse') return false;
       if (Number.parseFloat(cs.opacity) === 0) return false;
       if (isClippedScreenReaderOnly(node, cs)) return false;
-      node = node.parentElement;
+      node = parentOf(node);
     }
 
     return true;
@@ -227,7 +261,7 @@ export function findLowContrastText(minRatio: number): LowContrastEntry[] {
         layers.push(bg);
         if (bg.a >= 0.999) break;
       }
-      node = node.parentElement;
+      node = parentOf(node);
     }
 
     let resolved: Rgba = { r: 255, g: 255, b: 255, a: 1 };
@@ -257,10 +291,11 @@ export function findLowContrastText(minRatio: number): LowContrastEntry[] {
   if (!document.body) return [];
 
   const failures: LowContrastEntry[] = [];
-  const elements = document.body.querySelectorAll('*');
+  const elements = allElements(document.body, []);
 
   for (const el of elements) {
     if (SKIP_TAGS.has(el.tagName)) continue;
+    if (!matchesOnly(el)) continue;
 
     let textToCheck = '';
     let isPlaceholder = false;

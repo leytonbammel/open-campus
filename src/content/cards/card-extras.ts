@@ -8,7 +8,8 @@ const HOST_TAG = 'oc-card-extras';
 const HOST_CARD_CLASS = 'oc-card-extras-host';
 const renderedSignatures = new WeakMap<HTMLElement, string>();
 
-const SHADOW_CSS = `
+/** Shadow-root styles for card extras (exported for the visual harness). */
+export const CARD_EXTRAS_CSS = `
 :host {
   display: block;
   color: inherit;
@@ -68,7 +69,8 @@ const SHADOW_CSS = `
   white-space: nowrap;
 }
 .assignment-due.overdue {
-  color: #c62828;
+  /* Dark themes set a lighter same-hue tone on html (base.css); custom properties cross the shadow boundary. */
+  color: var(--oc-overdue-color, #c62828);
   font-weight: 600;
   opacity: 1;
 }
@@ -90,7 +92,7 @@ function getOrCreateRoot(card: CardRef): { host: HTMLElement; container: HTMLEle
     host = doc.createElement(HOST_TAG);
     const shadow = host.attachShadow({ mode: 'open' });
     const style = doc.createElement('style');
-    style.textContent = SHADOW_CSS;
+    style.textContent = CARD_EXTRAS_CSS;
     const container = doc.createElement('div');
     container.className = 'extras';
     shadow.append(style, container);

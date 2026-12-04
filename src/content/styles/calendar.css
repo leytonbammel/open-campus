@@ -45,6 +45,7 @@ html.oc-themed #calendar-app .fc-content-skeleton tbody,
 html.oc-themed #calendar-app .fc-content-skeleton td,
 html.oc-themed #calendar-app .fc-day-top {
   background-color: transparent;
+  border-color: var(--oc-border);
 }
 
 html.oc-themed #calendar-app .fc-day-number {

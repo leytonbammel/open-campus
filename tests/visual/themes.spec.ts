@@ -1,7 +1,8 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { CARD_EXTRAS_CSS } from '../../src/content/cards/card-extras';
 import { createRichContentCore } from '../../src/content/rich-content';
 import type { PageType } from '../../src/lib/canvas/detect';
 import { fontFamilyCss } from '../../src/lib/themes/fonts';
@@ -131,6 +132,96 @@ function snapshotFiles(): string[] {
     .sort();
 }
 
+/**
+ * Status colors (InstUI pills, success text, card overdue labels) must reach 4.5:1 on dark
+ * presets, where Canvas's own tones were tuned for white.
+ */
+const DARK_SEMANTIC_SELECTOR =
+  '[class*="pill__text"], [data-testid="submission-workflow-tracker-subtitle"]';
+
+/** InstUI Pill fixtures for statuses the snapshots don't show (danger/missing, success). */
+async function injectPillFixtures(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const style = document.createElement('style');
+    style.textContent = `
+      .css-ocfx01-pill, .css-ocfx02-pill {
+        display: inline-flex; padding: 0 0.5rem; border: 0.0625rem solid; border-radius: 999rem;
+        background: rgb(255, 255, 255); font-size: 0.875rem; line-height: 1.375rem;
+      }
+      .css-ocfx01-pill { color: rgb(224, 6, 31); border-color: rgb(224, 6, 31); }
+      .css-ocfx02-pill { color: rgb(2, 118, 52); border-color: rgb(2, 118, 52); }
+    `;
+    document.head.appendChild(style);
+    const cell = document.querySelector('td.status') ?? document.body;
+    for (const [wrapper, pill, label] of [
+      ['submission-missing-pill', 'css-ocfx01-pill', 'missing'],
+      ['oc-fixture-success-pill', 'css-ocfx02-pill', 'complete'],
+    ] as const) {
+      const outer = document.createElement('span');
+      outer.className = wrapper;
+      outer.setAttribute('data-oc-fixture', 'pill');
+      outer.innerHTML = `<span class="css-agi0q3-view--inlineBlock"><div class="${pill}"><div class="css-ocfx00-pill__text">${label}</div></div></span>`;
+      cell.appendChild(outer);
+    }
+  });
+}
+
+/** Themes the loaded page the way theme-runtime does: classes, vars and the built stylesheet. */
+async function injectTheme(page: Page, preset: Theme, pageType: string): Promise<void> {
+  const resolved = resolveTheme(preset);
+  await page.evaluate(
+    ({ css, varsCss, isDark, hasFont, isTrayPage }) => {
+      const root = document.documentElement;
+      root.classList.add('oc-themed');
+      root.classList.toggle('oc-dark', isDark);
+      // Mirrors theme-runtime: oc-has-font iff the theme picks a font (fontHref !== null).
+      root.classList.toggle('oc-has-font', hasFont);
+
+      // In `*-tray` snapshots, clicking the floating capture button outside the tray
+      // triggers Canvas's outside-click dismiss handler (`transition--slide-left-exiting`)
+      // mid-capture, sliding the tray off-screen. Restore Canvas's own `entered` class
+      // in the test harness so the tray renders on-screen as an overlay for inspection
+      // without modifying production CSS.
+      if (isTrayPage) {
+        const exiting = document.querySelectorAll(
+          '#nav-tray-portal .transition--slide-left-exiting',
+        );
+        for (const el of exiting) {
+          el.classList.remove(
+            'transition--slide-left-exiting',
+            'transition--slide-left-transitioning',
+          );
+          el.classList.add('transition--slide-left-entered');
+          el.removeAttribute('aria-hidden');
+        }
+      }
+
+      const parent = document.head ?? root;
+
+      let varsStyle = document.getElementById('oc-vars');
+      if (!varsStyle || varsStyle.tagName.toLowerCase() !== 'style') {
+        varsStyle?.remove();
+        varsStyle = document.createElement('style');
+        varsStyle.id = 'oc-vars';
+        parent.appendChild(varsStyle);
+      }
+      varsStyle.textContent = varsCss;
+
+      const canvasStyle = document.createElement('style');
+      canvasStyle.setAttribute('data-oc-visual-css', 'true');
+      canvasStyle.textContent = css;
+      parent.appendChild(canvasStyle);
+    },
+    {
+      css: BUILT_CANVAS_CSS,
+      varsCss: resolved.varsCss,
+      isDark: preset.dark,
+      hasFont: resolved.fontHref !== null,
+      isTrayPage: pageType.endsWith('-tray'),
+    },
+  );
+}
+
 const BUILT_CANVAS_CSS = locateBuiltCanvasCss();
 mkdirSync(OUTPUT_DIR, { recursive: true });
 
@@ -252,6 +343,70 @@ for (const presetSlug of ['midnight', 'plum', 'paper'] as const) {
   });
 }
 
+const DASHBOARD_SNAPSHOT = join(PAGES_DIR, 'canvas-dashboard.html');
+
+for (const preset of PRESETS) {
+  const presetSlug = preset.id.replace(/^preset:/, '');
+
+  test(`dashboard card features keep card titles and overdue labels >= 4.5 (${presetSlug})`, async ({
+    page,
+  }) => {
+    test.skip(!existsSync(DASHBOARD_SNAPSHOT), 'no dashboard snapshot: author capture needed');
+    await page.route('**/*', (route) =>
+      route.request().url().startsWith('file:') ? route.continue() : route.abort(),
+    );
+    await page.goto(pathToFileURL(DASHBOARD_SNAPSHOT).href, { waitUntil: 'domcontentloaded' });
+    await injectTheme(page, preset, 'dashboard');
+
+    // Mirror card-look.ts with useThemePalette on (one card per palette color, cloning as
+    // needed) and card-extras.ts with an overdue assignment in each card's shadow root.
+    const cardCount = await page.evaluate(
+      ({ palette, extrasCss }) => {
+        const cards = Array.from(document.querySelectorAll<HTMLElement>('.ic-DashboardCard'));
+        const first = cards[0];
+        if (!first) return 0;
+        while (cards.length < palette.length) {
+          const clone = first.cloneNode(true) as HTMLElement;
+          first.parentElement!.appendChild(clone);
+          cards.push(clone);
+        }
+        cards.forEach((card, i) => {
+          card.style.setProperty('--oc-card-color', palette[i % palette.length]!);
+          card.classList.add('oc-card-colored', 'oc-card-extras-host');
+          const host = document.createElement('oc-card-extras');
+          const shadow = host.attachShadow({ mode: 'open' });
+          shadow.innerHTML = `<style>${extrasCss}</style><div class="extras"><ul class="assignments"><li><a class="assignment-link" href="#x"><span class="assignment-title">Fixture assignment</span><span class="assignment-due overdue">overdue</span></a></li></ul></div>`;
+          card.appendChild(host);
+        });
+        return cards.length;
+      },
+      { palette: preset.cardPalette, extrasCss: CARD_EXTRAS_CSS },
+    );
+    expect(cardCount).toBeGreaterThanOrEqual(preset.cardPalette.length);
+
+    await page.screenshot({
+      path: join(OUTPUT_DIR, `dashboard-cards-${presetSlug}.png`),
+      fullPage: true,
+    });
+
+    const titleColors = await page.evaluate(() =>
+      Array.from(document.querySelectorAll('.ic-DashboardCard__header-title span'), (el) =>
+        window.getComputedStyle(el).color,
+      ),
+    );
+    expect(titleColors.length).toBeGreaterThanOrEqual(preset.cardPalette.length);
+
+    const lowContrast = await page.evaluate(findLowContrastText, {
+      minRatio: 4.5,
+      only: '.ic-DashboardCard__header-title, oc-card-extras',
+    });
+    expect(
+      lowContrast,
+      `Card titles or overdue labels below 4.5 with card features on ${presetSlug}`,
+    ).toEqual([]);
+  });
+}
+
 test('contrast checker flags low-contrast form control values and placeholders', async ({
   page,
 }) => {
@@ -313,57 +468,7 @@ for (const pageType of discoverPageTypes()) {
         });
 
         const resolved = resolveTheme(preset);
-        await page.evaluate(
-          ({ css, varsCss, isDark, hasFont, isTrayPage }) => {
-            const root = document.documentElement;
-            root.classList.add('oc-themed');
-            root.classList.toggle('oc-dark', isDark);
-            // Mirrors theme-runtime: oc-has-font iff the theme picks a font (fontHref !== null).
-            root.classList.toggle('oc-has-font', hasFont);
-
-            // In `*-tray` snapshots, clicking the floating capture button outside the tray
-            // triggers Canvas's outside-click dismiss handler (`transition--slide-left-exiting`)
-            // mid-capture, sliding the tray off-screen. Restore Canvas's own `entered` class
-            // in the test harness so the tray renders on-screen as an overlay for inspection
-            // without modifying production CSS.
-            if (isTrayPage) {
-              const exiting = document.querySelectorAll(
-                '#nav-tray-portal .transition--slide-left-exiting',
-              );
-              for (const el of exiting) {
-                el.classList.remove(
-                  'transition--slide-left-exiting',
-                  'transition--slide-left-transitioning',
-                );
-                el.classList.add('transition--slide-left-entered');
-                el.removeAttribute('aria-hidden');
-              }
-            }
-
-            const parent = document.head ?? root;
-
-            let varsStyle = document.getElementById('oc-vars');
-            if (!varsStyle || varsStyle.tagName.toLowerCase() !== 'style') {
-              varsStyle?.remove();
-              varsStyle = document.createElement('style');
-              varsStyle.id = 'oc-vars';
-              parent.appendChild(varsStyle);
-            }
-            varsStyle.textContent = varsCss;
-
-            const canvasStyle = document.createElement('style');
-            canvasStyle.setAttribute('data-oc-visual-css', 'true');
-            canvasStyle.textContent = css;
-            parent.appendChild(canvasStyle);
-          },
-          {
-            css: BUILT_CANVAS_CSS,
-            varsCss: resolved.varsCss,
-            isDark: preset.dark,
-            hasFont: resolved.fontHref !== null,
-            isTrayPage: pageType.endsWith('-tray'),
-          },
-        );
+        await injectTheme(page, preset, pageType);
 
         await page.addScriptTag({
           content: `window.__ocRichContent = (${createRichContentCore.toString()})();`,
@@ -385,6 +490,10 @@ for (const pageType of discoverPageTypes()) {
               }),
             ),
         );
+
+        if (pageType === 'grades') {
+          await injectPillFixtures(page);
+        }
 
         const screenshotPath = join(OUTPUT_DIR, `${pageType}-${presetSlug}.png`);
         await page.screenshot({ path: screenshotPath, fullPage: true });
@@ -455,6 +564,35 @@ for (const pageType of discoverPageTypes()) {
           lowContrast,
           `Low contrast text found on ${pageType} (${presetSlug})`,
         ).toEqual([]);
+
+        if (pageType === 'calendar') {
+          // Month-grid overlay cells must not keep Canvas's light grey vertical borders.
+          const borderColors = await page.evaluate(() =>
+            Array.from(
+              document.querySelectorAll('#calendar-app .fc-content-skeleton td, #calendar-app .fc-day-top'),
+              (el) => {
+                const cs = window.getComputedStyle(el);
+                return [cs.borderLeftColor, cs.borderRightColor];
+              },
+            ).flat(),
+          );
+          expect(borderColors.length, 'calendar month grid cells in snapshot').toBeGreaterThan(0);
+          const expectedBorder = hexToRgb(preset.colors.borders);
+          for (const color of new Set(borderColors.map(normalizeRgb))) {
+            expect(color, `calendar grid cell border on ${presetSlug}`).toBe(expectedBorder);
+          }
+        }
+
+        if (preset.dark) {
+          const semanticLowContrast = await page.evaluate(findLowContrastText, {
+            minRatio: 4.5,
+            only: DARK_SEMANTIC_SELECTOR,
+          });
+          expect(
+            semanticLowContrast,
+            `Status pill/success text below 4.5 on ${pageType} (${presetSlug})`,
+          ).toEqual([]);
+        }
 
         if (coverageTargets.length > 0) {
           const evaluated = await page.evaluate((targets) => {

@@ -26,6 +26,14 @@ html.oc-themed .ic-DashboardCard__action:hover {
   color: var(--oc-link);
 }
 
+/* Theme-palette card titles. Canvas paints the title in the raw card color, which is only
+ * 3.1-5.2:1 on bg-1; mixing it toward --oc-text-0 keeps the hue and reaches 4.5:1 for every
+ * preset palette color, light and dark (tests/unit/themes/semantic-tones.test.ts). Outranks
+ * the unthemed .oc-card-colored title rule below. */
+html.oc-themed .oc-card-colored .ic-DashboardCard__header-title span {
+  color: color-mix(in srgb, var(--oc-card-color) 70%, var(--oc-text-0)) !important;
+}
+
 html.oc-themed .ic-DashboardCard__box__header {
   background: var(--oc-bg-0);
   border-bottom-color: var(--oc-border);
