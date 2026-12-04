@@ -118,6 +118,8 @@ export async function sendPreview(theme: Theme): Promise<void> {
     varsCss: resolved.varsCss,
     fontHref: resolved.fontHref,
     dark: resolved.dark,
+    cardPalette: resolved.cardPalette,
+    cardImages: resolved.cardImages,
   };
   await sendTabMessage(tabId, msg);
 }

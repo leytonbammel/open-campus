@@ -4,7 +4,7 @@ import type { OcMessage } from '../lib/messages';
 import { CSS_VARS, type CssVarName } from '../lib/themes/css-vars';
 import { nextScheduleChange, resolveSlot, type DarkMode } from '../lib/themes/dark-mode';
 import { FONTS, fontFamilyCss, fontHref } from '../lib/themes/fonts';
-import { isHexColor, isSafeImageUrl } from '../lib/themes/schema';
+import { LIST_MAX, isHexColor, isSafeImageUrl } from '../lib/themes/schema';
 import type { ResolvedTheme, ThemeCache } from '../lib/themes/theme-cache';
 
 export const LAST_APPLIED_KEY = 'oc:last';
@@ -143,6 +143,12 @@ function parseThemeCache(value: unknown): ThemeCache | null {
     light,
     dark,
   };
+}
+
+/** A copy of `value` when it is an array of at most LIST_MAX entries that all pass `isValid`. */
+function validList(value: unknown, isValid: (s: unknown) => s is string): string[] | null {
+  if (!Array.isArray(value) || value.length > LIST_MAX || !value.every(isValid)) return null;
+  return [...value];
 }
 
 function sameStringArray(a: readonly string[], b: readonly string[]): boolean {
@@ -356,20 +362,26 @@ export async function startThemeRuntime(doc: Document, win: Window): Promise<() 
   const onMessage = (message: unknown): undefined => {
     if (stopped || !isRecord(message)) return undefined;
     const msg = message as Partial<OcMessage>;
-    if (
-      msg.type === 'oc/preview' &&
-      typeof msg.varsCss === 'string' &&
-      typeof msg.dark === 'boolean' &&
-      (msg.fontHref === null || typeof msg.fontHref === 'string')
-    ) {
-      const base = current;
+    if (msg.type === 'oc/preview') {
+      // Any invalid field drops the whole preview.
+      const cardPalette = validList(msg.cardPalette, isHexColor);
+      const cardImages = validList(msg.cardImages, isSafeImageUrl);
+      if (
+        typeof msg.varsCss !== 'string' ||
+        typeof msg.dark !== 'boolean' ||
+        !(msg.fontHref === null || typeof msg.fontHref === 'string') ||
+        !cardPalette ||
+        !cardImages
+      ) {
+        return undefined;
+      }
       const preview: ResolvedTheme = {
         id: 'preview',
         dark: msg.dark,
         varsCss: msg.varsCss,
         fontHref: msg.fontHref,
-        cardPalette: base ? [...base.cardPalette] : [],
-        cardImages: base ? [...base.cardImages] : [],
+        cardPalette,
+        cardImages,
       };
       previewActive = true;
       applyResolved(doc, preview);

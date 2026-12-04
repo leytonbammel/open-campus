@@ -225,6 +225,8 @@ describe('ThemeEditor', () => {
         dark: true,
         fontHref: expect.stringContaining('Inter'),
         varsCss: expect.stringContaining('linear-gradient(#102030, #405060)'),
+        cardPalette: ['#222222', '#111111', expect.stringMatching(/^#[0-9a-fA-F]{6}$/)],
+        cardImages: ['https://cdn.example.com/bg.png'],
       }),
     );
 

@@ -191,6 +191,8 @@ describe('theme-runtime', () => {
         varsCss: previewTheme.varsCss,
         fontHref: previewTheme.fontHref,
         dark: previewTheme.dark,
+        cardPalette: ['#123456', '#abcdef'],
+        cardImages: ['https://cdn.example.com/card.png'],
       },
       {},
       () => {},
@@ -204,8 +206,8 @@ describe('theme-runtime', () => {
       dark: previewTheme.dark,
       varsCss: previewTheme.varsCss,
       fontHref: previewTheme.fontHref,
-      cardPalette: cacheLight.cardPalette,
-      cardImages: cacheLight.cardImages,
+      cardPalette: ['#123456', '#abcdef'],
+      cardImages: ['https://cdn.example.com/card.png'],
     });
     // Preview does not overwrite persisted last-applied theme.
     expect(JSON.parse(localStorage.getItem(LAST_APPLIED_KEY)!)).toEqual(cacheLight);
@@ -281,6 +283,34 @@ describe('theme-runtime', () => {
     expect(localStorage.getItem(LAST_APPLIED_KEY)).toBeNull();
     await startPromise;
     expect(JSON.parse(localStorage.getItem(LAST_APPLIED_KEY)!)).toEqual(resolveTheme(DARK_PRESET));
+  });
+
+  test.each([
+    ['non-hex palette color', { cardPalette: ['#123456', 'red;}'], cardImages: [] }],
+    ['unsafe card image', { cardPalette: [], cardImages: ['http://evil.example/x.png'] }],
+    ['missing card fields', {}],
+    ['non-array palette', { cardPalette: '#123456', cardImages: [] }],
+    ['too many palette colors', { cardPalette: Array.from({ length: 21 }, () => '#123456'), cardImages: [] }],
+  ])('drops the whole preview when card fields are invalid (%s)', async (_label, cardFields) => {
+    await seedCache({ themingEnabled: true, darkMode: 'never' });
+    await trackStart(startThemeRuntime(document, window));
+    const before = currentResolved();
+    const previewTheme = resolveTheme(PLUM_PRESET);
+
+    await fakeBrowser.runtime.onMessage.trigger(
+      {
+        type: 'oc/preview',
+        varsCss: previewTheme.varsCss,
+        fontHref: previewTheme.fontHref,
+        dark: previewTheme.dark,
+        ...cardFields,
+      },
+      {},
+      () => {},
+    );
+
+    expect(currentResolved()).toEqual(before);
+    expect(document.getElementById('oc-vars')?.textContent).toBe(resolveTheme(LIGHT_PRESET).varsCss);
   });
 
   test('preview-end without an active preview is ignored', async () => {
@@ -452,6 +482,8 @@ describe('theme-runtime', () => {
         varsCss: resolveTheme(PLUM_PRESET).varsCss,
         fontHref: null,
         dark: true,
+        cardPalette: [],
+        cardImages: [],
       },
       {},
       () => {},
@@ -516,6 +548,8 @@ describe('theme-runtime', () => {
         varsCss: previewTheme.varsCss,
         fontHref: previewTheme.fontHref,
         dark: previewTheme.dark,
+        cardPalette: previewTheme.cardPalette,
+        cardImages: previewTheme.cardImages,
       },
       {},
       () => {},

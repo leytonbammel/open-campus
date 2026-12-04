@@ -9,13 +9,14 @@ import {
   computeCardLook,
 } from '../../../src/content/cards/card-look';
 import { startCards } from '../../../src/content/cards/start-cards';
-import { applyResolved } from '../../../src/content/theme-runtime';
+import { applyResolved, startThemeRuntime } from '../../../src/content/theme-runtime';
 import {
   DEFAULT_CARD_SETTINGS,
+  DEFAULT_SETTINGS,
   type CardSettings,
 } from '../../../src/lib/storage/settings';
 import { PRESETS } from '../../../src/lib/themes/presets';
-import { resolveTheme, type ResolvedTheme } from '../../../src/lib/themes/theme-cache';
+import { buildThemeCache, resolveTheme, type ResolvedTheme } from '../../../src/lib/themes/theme-cache';
 
 const FIXTURE_PATH = resolve(process.cwd(), 'tests/fixtures/dom/dashboard-cards.html');
 const FIXTURE_HTML = readFileSync(FIXTURE_PATH, 'utf8');
@@ -394,6 +395,46 @@ describe('startCards', () => {
     const newCards = findCards(document);
     expect(newCards.map((c) => c.courseId)).toEqual(['301']);
     expect(newCards[0]!.el.style.getPropertyValue('--oc-card-color')).toBe('#22aa66');
+  });
+
+  test('cards follow a live preview palette and images, then revert on preview-end', async () => {
+    await fakeBrowser.storage.local.set({
+      themeCache: buildThemeCache(
+        { ...DEFAULT_SETTINGS, themingEnabled: true, darkMode: 'never' },
+        PRESETS[0]!,
+        PRESETS[4]!,
+      ),
+    });
+    track(await startThemeRuntime(document, window));
+    track(startCards(document));
+    await flushFrame();
+
+    const [c0, c1] = findCards(document);
+    expect(c0!.el.style.getPropertyValue('--oc-card-color')).toBe(PRESET_0.cardPalette[0]);
+
+    await fakeBrowser.runtime.onMessage.trigger(
+      {
+        type: 'oc/preview',
+        varsCss: PRESET_0.varsCss,
+        fontHref: PRESET_0.fontHref,
+        dark: false,
+        cardPalette: ['#123456', '#654321'],
+        cardImages: ['https://cdn.example.com/preview.png'],
+      },
+      {},
+      () => {},
+    );
+    await flushFrame();
+    expect(c0!.el.style.getPropertyValue('--oc-card-color')).toBe('#123456');
+    expect(c1!.el.style.getPropertyValue('--oc-card-color')).toBe('#654321');
+    expect(c0!.el.style.getPropertyValue('--oc-card-image')).toBe('url("https://cdn.example.com/preview.png")');
+
+    await fakeBrowser.runtime.onMessage.trigger({ type: 'oc/preview-end' }, {}, () => {});
+    await flushFrame();
+    expect(c0!.el.style.getPropertyValue('--oc-card-color')).toBe(PRESET_0.cardPalette[0]);
+    expect(c0!.el.style.getPropertyValue('--oc-card-image')).toBe(
+      PRESET_0.cardImages[0] ? `url("${PRESET_0.cardImages[0]}")` : '',
+    );
   });
 
   test('stop() disconnects observer and listeners', async () => {
