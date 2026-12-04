@@ -1,9 +1,224 @@
+import { useEffect, useId, useRef, useState } from 'react';
+import { browser } from 'wxt/browser';
+import {
+  DEFAULT_SETTINGS,
+  getSettings,
+  updateSettings,
+  watchSettings,
+  type DarkMode,
+  type Settings,
+} from '@/lib/storage/settings';
+import { applyTheme, listThemes } from '@/lib/storage/themes-store';
 import { t } from '@/lib/strings';
+import { resolveSlot } from '@/lib/themes/dark-mode';
+import type { Theme } from '@/lib/themes/schema';
+
+const DARK_MODE_OPTIONS: readonly DarkMode[] = ['always', 'never', 'device', 'schedule'];
+
+function readPrefersDark(): boolean {
+  return globalThis.matchMedia?.('(prefers-color-scheme: dark)')?.matches ?? false;
+}
 
 export default function App() {
+  const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
+  const [themes, setThemes] = useState<Theme[]>([]);
+  const [prefersDark, setPrefersDark] = useState<boolean>(readPrefersDark);
+  const [error, setError] = useState<string | null>(null);
+  const windowIdRef = useRef<number | undefined>(undefined);
+  const darkModeSelectId = useId();
+  const themingLabelId = useId();
+
+  useEffect(() => {
+    document.title = t.app.name;
+  }, []);
+
+  useEffect(() => {
+    const mq = globalThis.matchMedia?.('(prefers-color-scheme: dark)');
+    if (!mq?.addEventListener) return;
+    const onChange = (event: MediaQueryListEvent) => setPrefersDark(event.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    Promise.all([getSettings(), listThemes()])
+      .then(([initialSettings, availableThemes]) => {
+        if (cancelled) return;
+        setSettings(initialSettings);
+        setThemes(availableThemes);
+      })
+      .catch(() => {
+        if (!cancelled) setError(t.popup.loadError);
+      });
+
+    browser.windows
+      .getCurrent()
+      .then((win) => {
+        if (!cancelled) windowIdRef.current = win.id;
+      })
+      .catch(() => {
+        // Handled when user attempts to open the side panel.
+      });
+
+    const unsubscribe = watchSettings((nextSettings) => {
+      if (!cancelled) setSettings(nextSettings);
+    });
+
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, []);
+
+  const activeSlot = resolveSlot(settings.darkMode, settings.darkSchedule, new Date(), prefersDark);
+  const activeThemeId = settings.themingEnabled
+    ? activeSlot === 'dark'
+      ? settings.darkThemeId
+      : settings.lightThemeId
+    : null;
+
+  function handleToggleTheming() {
+    setError(null);
+    void updateSettings({ themingEnabled: !settings.themingEnabled })
+      .then((next) => setSettings(next))
+      .catch(() => setError(t.popup.saveError));
+  }
+
+  function handleApplyTheme(themeId: string) {
+    setError(null);
+    void applyTheme(themeId)
+      .then(() => getSettings())
+      .then((next) => setSettings(next))
+      .catch(() => setError(t.popup.saveError));
+  }
+
+  function handleDarkModeChange(mode: DarkMode) {
+    setError(null);
+    void updateSettings({ darkMode: mode })
+      .then((next) => setSettings(next))
+      .catch(() => setError(t.popup.saveError));
+  }
+
+  function handleOpenAllSettings() {
+    setError(null);
+    const windowId = windowIdRef.current;
+    if (windowId === undefined) {
+      setError(t.popup.openSettingsError);
+      return;
+    }
+    void browser.sidePanel
+      .open({ windowId })
+      .then(() => {
+        window.close();
+      })
+      .catch(() => {
+        setError(t.popup.openSettingsError);
+      });
+  }
+
   return (
-    <main className="p-4">
-      <h1 className="text-lg font-semibold">{t.app.name}</h1>
+    <main className="w-80 bg-white p-4 text-slate-900 dark:bg-slate-900 dark:text-slate-100">
+      <header className="flex items-center justify-between gap-3 border-b border-slate-200 pb-3 dark:border-slate-700">
+        <h1 className="text-base font-semibold tracking-tight">{t.app.name}</h1>
+        <div className="flex items-center gap-2">
+          <span id={themingLabelId} className="text-xs font-medium text-slate-600 dark:text-slate-300">
+            {t.popup.themingLabel}
+          </span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={settings.themingEnabled}
+            aria-labelledby={themingLabelId}
+            onClick={handleToggleTheming}
+            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900 ${
+              settings.themingEnabled ? 'bg-sky-600' : 'bg-slate-300 dark:bg-slate-600'
+            }`}
+          >
+            <span
+              aria-hidden="true"
+              className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                settings.themingEnabled ? 'translate-x-5' : 'translate-x-0'
+              }`}
+            />
+          </button>
+        </div>
+      </header>
+
+      {error && (
+        <p
+          role="alert"
+          className="mt-3 rounded-md border border-red-200 bg-red-50 px-2.5 py-2 text-xs text-red-700 dark:border-red-900/60 dark:bg-red-950/60 dark:text-red-300"
+        >
+          {error}
+        </p>
+      )}
+
+      <section className="mt-3" aria-label={t.popup.themesHeading}>
+        <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+          {t.popup.themesHeading}
+        </h2>
+        <div className="grid max-h-60 grid-cols-2 gap-2 overflow-y-auto p-0.5">
+          {themes.map((theme) => {
+            const isCurrent = theme.id === activeThemeId;
+            const previewColors = [
+              theme.colors.bg0,
+              theme.colors.sidebar,
+              theme.colors.links,
+              theme.cardPalette[0] ?? theme.colors.bg2,
+            ];
+            return (
+              <button
+                key={theme.id}
+                type="button"
+                aria-pressed={isCurrent}
+                onClick={() => handleApplyTheme(theme.id)}
+                className={`flex cursor-pointer flex-col gap-1.5 rounded-lg border p-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-1 dark:focus-visible:ring-offset-slate-900 ${
+                  isCurrent
+                    ? 'border-sky-600 bg-sky-50/70 ring-1 ring-sky-600 dark:border-sky-400 dark:bg-sky-950/40 dark:ring-sky-400'
+                    : 'border-slate-200 bg-slate-50/60 hover:border-slate-300 hover:bg-slate-100/80 dark:border-slate-700 dark:bg-slate-800/60 dark:hover:border-slate-600 dark:hover:bg-slate-800'
+                }`}
+              >
+                <span aria-hidden="true" className="flex h-4 w-full overflow-hidden rounded border border-black/10">
+                  {previewColors.map((color, index) => (
+                    <span key={index} className="h-full flex-1" style={{ backgroundColor: color }} />
+                  ))}
+                </span>
+                <span className="truncate text-xs font-medium">{theme.name}</span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      <div className="mt-4 flex items-center justify-between gap-3">
+        <label htmlFor={darkModeSelectId} className="text-xs font-medium text-slate-700 dark:text-slate-300">
+          {t.popup.darkModeLabel}
+        </label>
+        <select
+          id={darkModeSelectId}
+          value={settings.darkMode}
+          onChange={(e) => handleDarkModeChange(e.target.value as DarkMode)}
+          className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100"
+        >
+          {DARK_MODE_OPTIONS.map((mode) => (
+            <option key={mode} value={mode}>
+              {t.popup.darkModeOptions[mode]}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <footer className="mt-4 border-t border-slate-200 pt-3 dark:border-slate-700">
+        <button
+          type="button"
+          onClick={handleOpenAllSettings}
+          className="w-full cursor-pointer rounded-md border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-800 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-1 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700 dark:focus-visible:ring-offset-slate-900"
+        >
+          {t.popup.allSettings}
+        </button>
+      </footer>
     </main>
   );
 }
