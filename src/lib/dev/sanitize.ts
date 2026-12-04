@@ -1,4 +1,7 @@
 import type { PageType } from '../canvas/detect';
+import { type CssSanitizeOptions, sanitizeCss, scrambleText } from './sanitize-css';
+
+export { scrambleText };
 
 const GRAY_PIXEL_DATA_URI =
   'data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%221%22%20height%3D%221%22%3E%3Crect%20width%3D%221%22%20height%3D%221%22%20fill%3D%22%23888888%22%2F%3E%3C%2Fsvg%3E';
@@ -142,26 +145,8 @@ const MEDIA_EMBED_TAGS = new Set([
   'OBJECT',
 ]);
 
-const CSS_URL_RE =
-  /url\(\s*(?:"((?:[^"\\\n]|\\[\s\S])*)"|'((?:[^'\\\n]|\\[\s\S])*)'|([^\s'"()]*))\s*\)/gi;
-/** Canvas paths that serve user-uploaded files, avatars and thumbnails. */
-const USER_CONTENT_PATH_RE =
-  /^\/(?:images\/(?:thumbnails|users)(?:\/|$)|users\/|files\/|(?:courses|groups|accounts)\/[^/]+\/files(?:\/|$))/i;
-/** data: URLs longer than this are treated as images rather than small icons and dropped. */
-const MAX_DATA_URL_LENGTH = 2048;
-const CSS_CONTENT_PROP_RE = /(^|[{;\s])content\s*:/gi;
-const CSS_ESCAPE_RE = /\\(?:[0-9a-fA-F]{1,6}[ \t\n]?|[\s\S])/g;
 const INLINE_STYLE_URL_RE = /url\(\s*(?:'[^']*'|"[^"]*"|[^)]*)\s*\)/gi;
 const IMAGE_SET_START_RE = /(?:-webkit-)?image-set\(/gi;
-
-/** Scrambles letters to x/X preserving case and digits to 0; leaves all other characters intact. */
-export function scrambleText(s: string): string {
-  return s.replace(/[\p{L}\d]/gu, (ch) => {
-    if (/\d/.test(ch)) return '0';
-    if (/\p{Lu}/u.test(ch)) return 'X';
-    return 'x';
-  });
-}
 
 function getDocumentBase(doc: Document): { baseUrl: string; origin: string } {
   const locOrigin = doc.location?.origin;
@@ -189,132 +174,6 @@ function resolveUrl(href: string, baseUrl: string): string | null {
   }
 }
 
-function rewriteCssUrls(css: string, stylesheetUrl: string): string {
-  return css.replace(
-    CSS_URL_RE,
-    (match, dq: string | undefined, sq: string | undefined, bare: string | undefined) => {
-      const quote = dq !== undefined ? '"' : sq !== undefined ? "'" : '';
-      const trimmed = (dq ?? sq ?? bare ?? '').trim();
-      if (!trimmed || trimmed.startsWith('#') || /^about:/i.test(trimmed)) {
-        return match;
-      }
-      if (/^blob:/i.test(trimmed)) {
-        return 'none';
-      }
-      if (/^data:/i.test(trimmed)) {
-        return trimmed.length > MAX_DATA_URL_LENGTH ? 'none' : match;
-      }
-      const resolved = resolveUrl(trimmed, stylesheetUrl);
-      if (!resolved) {
-        return match;
-      }
-      if (USER_CONTENT_PATH_RE.test(new URL(resolved).pathname)) {
-        return 'none';
-      }
-      return `url(${quote}${resolved}${quote})`;
-    },
-  );
-}
-
-/** Removes CSS comments, leaving string contents untouched. */
-function stripCssComments(css: string): string {
-  let result = '';
-  let i = 0;
-  while (i < css.length) {
-    const ch = css[i]!;
-    if (ch === '"' || ch === "'") {
-      const end = findStringEnd(css, i);
-      result += css.slice(i, end);
-      i = end;
-    } else if (ch === '/' && css[i + 1] === '*') {
-      const close = css.indexOf('*/', i + 2);
-      i = close === -1 ? css.length : close + 2;
-    } else {
-      result += ch;
-      i++;
-    }
-  }
-  return result;
-}
-
-/** Returns the index just past the string literal that opens at `start`. */
-function findStringEnd(css: string, start: number): number {
-  const quote = css[start];
-  let i = start + 1;
-  while (i < css.length) {
-    const ch = css[i];
-    if (ch === '\\') {
-      i += 2;
-      continue;
-    }
-    i++;
-    if (ch === quote || ch === '\n') break;
-  }
-  return Math.min(i, css.length);
-}
-
-/** Scrambles a CSS string body, keeping empty, single-character and escape-only values. */
-function scrambleCssString(body: string): string {
-  if (Array.from(body).length <= 1) return body;
-  let result = '';
-  let cursor = 0;
-  CSS_ESCAPE_RE.lastIndex = 0;
-  let match: RegExpExecArray | null;
-  while ((match = CSS_ESCAPE_RE.exec(body)) !== null) {
-    result += scrambleText(body.slice(cursor, match.index)) + match[0];
-    cursor = match.index + match[0].length;
-  }
-  return result + scrambleText(body.slice(cursor));
-}
-
-/** Scrambles text in string values of `content:` declarations so labels cannot leak. */
-function scrambleContentStrings(css: string): string {
-  let result = '';
-  let cursor = 0;
-  CSS_CONTENT_PROP_RE.lastIndex = 0;
-  let match: RegExpExecArray | null;
-  while ((match = CSS_CONTENT_PROP_RE.exec(css)) !== null) {
-    const valueStart = match.index + match[0].length;
-    if (valueStart <= cursor) continue;
-
-    let value = '';
-    let i = valueStart;
-    let isDeclaration = true;
-    while (i < css.length) {
-      const ch = css[i]!;
-      if (ch === ';' || ch === '}') break;
-      if (ch === '{') {
-        isDeclaration = false;
-        break;
-      }
-      if (ch === '"' || ch === "'") {
-        const end = findStringEnd(css, i);
-        const closed = css[end - 1] === ch && end - 1 > i;
-        const body = css.slice(i + 1, closed ? end - 1 : end);
-        value += ch + scrambleCssString(body) + (closed ? ch : '');
-        i = end;
-        continue;
-      }
-      value += ch;
-      i++;
-    }
-    if (!isDeclaration) continue;
-
-    result += css.slice(cursor, valueStart) + value;
-    cursor = i;
-    CSS_CONTENT_PROP_RE.lastIndex = i;
-  }
-  return result + css.slice(cursor);
-}
-
-/**
- * Privacy-scrubs captured CSS: drops comments, resolves url()s against `stylesheetUrl`
- * (replacing user-content and large data/blob URLs with `none`), and scrambles `content:` text.
- */
-function sanitizeCss(css: string, stylesheetUrl: string): string {
-  return scrambleContentStrings(rewriteCssUrls(stripCssComments(css), stylesheetUrl));
-}
-
 /** Serializes a stylesheet's CSSOM rules, or returns null when they cannot be read. */
 function serializeSheet(sheet: CSSStyleSheet | null | undefined): string | null {
   if (!sheet) return null;
@@ -323,6 +182,18 @@ function serializeSheet(sheet: CSSStyleSheet | null | undefined): string | null 
   } catch {
     return null;
   }
+}
+
+/** Origins other than the page's that served its linked stylesheets (e.g. the Canvas CDN). */
+function collectStylesheetOrigins(doc: Document, baseUrl: string, pageOrigin: string): Set<string> {
+  const origins = new Set<string>();
+  for (const link of Array.from(doc.querySelectorAll('link[rel~="stylesheet"][href]'))) {
+    const absoluteHref = resolveUrl(link.getAttribute('href') ?? '', baseUrl);
+    if (!absoluteHref) continue;
+    const linkOrigin = new URL(absoluteHref).origin;
+    if (linkOrigin !== pageOrigin && linkOrigin !== 'null') origins.add(linkOrigin);
+  }
+  return origins;
 }
 
 /** Absolute href → serialized CSSOM rules, for linked stylesheets with readable, non-empty rules. */
@@ -522,6 +393,15 @@ export function sanitizeDocument(
 ): string {
   const clone = doc.documentElement.cloneNode(true) as HTMLElement;
   const { baseUrl, origin } = getDocumentBase(doc);
+  const stylesheetOrigins = collectStylesheetOrigins(doc, baseUrl, origin);
+  // Runtime-generated CSS (<style> CSSOM, adoptedStyleSheets) gets the URL allowlist.
+  const runtimeCss: CssSanitizeOptions = { baseUrl, strict: true, pageOrigin: origin, stylesheetOrigins };
+  const staticCssFrom = (stylesheetUrl: string): CssSanitizeOptions => ({
+    baseUrl: stylesheetUrl,
+    strict: false,
+    pageOrigin: origin,
+    stylesheetOrigins,
+  });
 
   // Clone and source <style> elements correspond by document order until anything is removed.
   // CSS-in-JS libraries (Emotion) insert rules via the CSSOM, leaving textContent empty or stale.
@@ -532,7 +412,7 @@ export function sanitizeDocument(
     const text = cloneStyle.textContent ?? '';
     const serialized = source ? serializeSheet(source.sheet) : null;
     const css = serialized !== null && serialized !== text ? serialized : text;
-    cloneStyle.textContent = sanitizeCss(css, baseUrl);
+    cloneStyle.textContent = sanitizeCss(css, runtimeCss);
   });
   const linkedSheetRules = collectLinkedSheetRules(doc, baseUrl);
 
@@ -565,7 +445,7 @@ export function sanitizeDocument(
     if (media) {
       styleEl.setAttribute('media', media);
     }
-    styleEl.textContent = sanitizeCss(css, absoluteHref);
+    styleEl.textContent = sanitizeCss(css, staticCssFrom(absoluteHref));
     link.replaceWith(styleEl);
   }
 
@@ -594,7 +474,7 @@ export function sanitizeDocument(
     if (media) {
       styleEl.setAttribute('media', media);
     }
-    styleEl.textContent = sanitizeCss(serialized, baseUrl);
+    styleEl.textContent = sanitizeCss(serialized, runtimeCss);
     head.append(styleEl);
   }
 

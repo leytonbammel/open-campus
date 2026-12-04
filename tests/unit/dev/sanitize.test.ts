@@ -520,6 +520,150 @@ describe('sanitizeDocument CSSOM capture', () => {
   });
 });
 
+describe('sanitizeDocument CSS privacy (fix round 1)', () => {
+  const fetchedCss = (css: string, href = 'https://canvas.example/dist/app.css'): string => {
+    document.documentElement.innerHTML = `<head><link rel="stylesheet" href="${href}"></head><body></body>`;
+    return sanitizeDocument(document, new Map([[href, css]]));
+  };
+  const runtimeCss = (rules: string[], head = ''): string => {
+    document.documentElement.innerHTML = `<head>${head}<style></style></head><body></body>`;
+    const sheet = (document.querySelector('style') as HTMLStyleElement).sheet!;
+    rules.forEach((rule, i) => sheet.insertRule(rule, i));
+    return sanitizeDocument(document, new Map());
+  };
+
+  test('decodes escapes in multi-character content strings before scrambling', () => {
+    const html = fetchedCss(
+      '.a::before { content: "\\4a \\61 \\6e \\65 "; } .b::before { content: "\\J\\o\\h\\n"; } .c::before { content: "\\201C"; }',
+    );
+    expect(html).toContain('.a::before { content: "Xxxx"; }');
+    expect(html).toContain('.b::before { content: "Xxxx"; }');
+    expect(html).toContain('.c::before { content: "\\201C"; }');
+    expect(html).not.toContain('\\4a');
+    expect(html).not.toContain('\\J');
+  });
+
+  test('does not scramble url() and image-set() arguments inside content', () => {
+    const svg = 'data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%2F%3E';
+    const html = runtimeCss([
+      '.arrow::after { content: url("/dist/images/arrow.svg"); }',
+      `.dot::after { content: url("${svg}"); }`,
+      '.set::after { content: image-set("/dist/images/hi.png" 2x); }',
+    ]);
+    expect(html).toContain('content: url("http://localhost:3000/dist/images/arrow.svg")');
+    expect(html).toContain(`content: url("${svg}")`);
+    expect(html).toContain('image-set("http://localhost:3000/dist/images/hi.png" 2x)');
+  });
+
+  test('runtime CSS keeps only allowlisted URLs', () => {
+    const html = runtimeCss(
+      [
+        '.g1 { background-image: url("https://secure.gravatar.com/avatar/abc123"); }',
+        '.g2 { background-image: url("https://instructure-uploads.s3.amazonaws.com/account_1/attachments/9/me.png"); }',
+        '.other { background-image: url("https://elsewhere.example/dist/x.png"); }',
+        '.page-api { background-image: url("/api/v1/courses/1/x.png"); }',
+        '.cdn { background-image: url("https://du11.cloudfront.net/dist/images/logo.svg"); }',
+        '.same { background-image: url("/dist/images/logo.svg"); }',
+        '.font { src: url("/fonts/lato.woff2"); }',
+      ],
+      '<link rel="stylesheet" href="https://du11.cloudfront.net/dist/brandable_css/app.css">',
+    );
+    for (const leaked of ['gravatar', 'amazonaws', 'elsewhere.example', '/api/v1']) {
+      expect(html).not.toContain(leaked);
+    }
+    expect(html).toContain('.g1 { background-image: none; }');
+    expect(html).toContain('.g2 { background-image: none; }');
+    expect(html).toContain('.other { background-image: none; }');
+    expect(html).toContain('.page-api { background-image: none; }');
+    expect(html).toContain('url("https://du11.cloudfront.net/dist/images/logo.svg")');
+    expect(html).toContain('url("http://localhost:3000/dist/images/logo.svg")');
+    expect(html).toContain('url("http://localhost:3000/fonts/lato.woff2")');
+  });
+
+  test('decodes CSS escapes and percent-encoding before classifying URLs', () => {
+    const html = fetchedCss(
+      [
+        '.esc { background: url(\\2f images/thumbnails/1/abc); }',
+        '.pct { background: url(/%69mages/thumbnails/5/z); }',
+        '.set { background-image: image-set("/images/thumbnails/7/x" 1x); }',
+      ].join('\n'),
+      'https://canvas.example/dist/app.css',
+    );
+    expect(html).not.toContain('thumbnails');
+    expect(html).toContain('.esc { background: none; }');
+    expect(html).toContain('.pct { background: none; }');
+    expect(html).toContain('.set { background-image: image-set(none 1x); }');
+  });
+
+  test('treats @import strings as URLs', () => {
+    const html = fetchedCss('@import "/files/3/x.css";\n@import "theme.css";\n.a { color: red; }');
+    expect(html).not.toContain('/files/3');
+    expect(html).toContain('@import none;');
+    expect(html).toContain('@import "https://canvas.example/dist/theme.css";');
+  });
+
+  test('scrambles text strings in custom properties, list-style-type and quotes but not attribute selectors', () => {
+    const html = fetchedCss(
+      [
+        ':root { --who: "Ada Lovelace"; }',
+        'ul { list-style-type: "Grace"; }',
+        'q { quotes: "Alan" "Turing"; }',
+        'a[title="Keep Me"] { font-family: "Lato Extended"; }',
+      ].join('\n'),
+    );
+    for (const leaked of ['Ada Lovelace', 'Grace', 'Alan', 'Turing']) {
+      expect(html).not.toContain(leaked);
+    }
+    expect(html).toContain('--who: "Xxx Xxxxxxxx"');
+    expect(html).toContain('list-style-type: "Xxxxx"');
+    expect(html).toContain('quotes: "Xxxx" "Xxxxxx"');
+    expect(html).toContain('a[title="Keep Me"] { font-family: "Lato Extended"; }');
+  });
+
+  test('keeps large data: URLs in fetched static stylesheets but drops them from runtime CSS', () => {
+    const big = `data:image/svg+xml,${'%3Cg%2F%3E'.repeat(400)}`;
+    const staticHtml = fetchedCss(`.logo { background: url("${big}"); }`);
+    expect(staticHtml).toContain(big);
+
+    const runtimeHtml = runtimeCss([`.logo { background: url("${big}"); }`]);
+    expect(runtimeHtml).not.toContain(big);
+    expect(runtimeHtml).toContain('.logo { background: none; }');
+  });
+
+  test('falls back to style textContent when source and clone style counts differ', () => {
+    document.documentElement.innerHTML = '<head><style>.text { display: flex; }</style></head><body></body>';
+    const style = document.querySelector('style') as HTMLStyleElement;
+    style.sheet!.insertRule('.cssom-only { display: grid; }', 1);
+    const original = document.querySelectorAll.bind(document);
+    const spy = vi
+      .spyOn(document, 'querySelectorAll')
+      .mockImplementation(((selector: string) =>
+        selector === 'style' ? original('style, title') : original(selector)) as typeof document.querySelectorAll);
+    document.head.append(document.createElement('title'));
+    try {
+      const html = sanitizeDocument(document, new Map());
+      expect(html).toContain('.text { display: flex; }');
+      expect(html).not.toContain('.cssom-only');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  test('keeps a linked stylesheet whose CSSOM throws SecurityError', () => {
+    document.documentElement.innerHTML =
+      '<head><link rel="stylesheet" href="https://other.example/x.css"></head><body></body>';
+    const sheet = {
+      get cssRules(): CSSRuleList {
+        throw new DOMException('cross-origin', 'SecurityError');
+      },
+    } as unknown as CSSStyleSheet;
+    Object.defineProperty(document.querySelector('link')!, 'sheet', { value: sheet });
+
+    const html = sanitizeDocument(document, new Map());
+    expect(html).toContain('<link rel="stylesheet" href="https://other.example/x.css">');
+  });
+});
+
 describe('captureFilename', () => {
   test('formats filename with and without tray suffix', () => {
     expect(captureFilename('dashboard', true)).toBe('canvas-dashboard-tray.html');
