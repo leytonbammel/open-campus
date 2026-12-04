@@ -1,8 +1,21 @@
+import { getCourseScores, getUpcomingItems } from '../../lib/canvas/endpoints';
+import type { CourseScore, UpcomingItem } from '../../lib/canvas/types';
 import { getCardSettings, watchSettings, type CardSettings } from '../../lib/storage/settings';
 import type { ResolvedTheme } from '../../lib/themes/theme-cache';
 import { currentResolved, onResolvedChange } from '../theme-runtime';
 import { findCards, type CardRef } from './card-dom';
+import { mountCardExtras } from './card-extras';
 import { applyCardLook, applyDashboardLayout, computeCardLook } from './card-look';
+
+const PAST_DUE_LOOKBACK_DAYS = 14;
+
+function computeItemsFrom(now: Date, showPastDue: boolean): Date {
+  return new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate() - (showPastDue ? PAST_DUE_LOOKBACK_DAYS : 0),
+  );
+}
 
 export function startCards(
   doc: Document,
@@ -12,6 +25,13 @@ export function startCards(
   let cardSettings: CardSettings | null = null;
   let theme: ResolvedTheme | null = currentResolved();
   let rafId: number | null = null;
+
+  let scores: Map<string, CourseScore> = new Map();
+  let items: UpcomingItem[] = [];
+  let scoresRequested = false;
+  let itemsRequested = false;
+  let pastDueRequested = false;
+  let itemsRequestSeq = 0;
 
   const scheduleFrame = (cb: () => void): number => {
     const raf = doc.defaultView?.requestAnimationFrame ?? globalThis.requestAnimationFrame;
@@ -28,13 +48,50 @@ export function startCards(
     }
   };
 
+  const maybeFetchExtras = (cs: CardSettings): void => {
+    if (stopped) return;
+
+    if (cs.showGrades && !scoresRequested) {
+      scoresRequested = true;
+      void getCourseScores()
+        .then((nextScores) => {
+          if (stopped) return;
+          scores = nextScores;
+          scheduleApply();
+        })
+        .catch((err: unknown) => {
+          console.error('open-canvas: failed to fetch course scores', err);
+        });
+    }
+
+    if (cs.showAssignments && (!itemsRequested || (cs.showPastDue && !pastDueRequested))) {
+      itemsRequested = true;
+      if (cs.showPastDue) {
+        pastDueRequested = true;
+      }
+      const from = computeItemsFrom(new Date(), cs.showPastDue);
+      const seq = ++itemsRequestSeq;
+      void getUpcomingItems(from)
+        .then((nextItems) => {
+          if (stopped || seq !== itemsRequestSeq) return;
+          items = nextItems;
+          scheduleApply();
+        })
+        .catch((err: unknown) => {
+          console.error('open-canvas: failed to fetch upcoming items', err);
+        });
+    }
+  };
+
   const apply = (): void => {
     if (stopped || !cardSettings) return;
     applyDashboardLayout(doc, cardSettings);
     const cards = findCards(doc);
+    const now = new Date();
     for (const card of cards) {
       const look = computeCardLook(card, cardSettings, theme);
       applyCardLook(card, look, cardSettings);
+      mountCardExtras(card, scores.get(card.courseId), items, cardSettings, now);
     }
     onCards?.(cards);
   };
@@ -60,6 +117,7 @@ export function startCards(
   const stopSettings = watchSettings((_s, nextCs) => {
     if (stopped) return;
     cardSettings = nextCs;
+    maybeFetchExtras(nextCs);
     scheduleApply();
   });
 
@@ -75,6 +133,7 @@ export function startCards(
       if (!cardSettings) {
         cardSettings = initialCs;
       }
+      maybeFetchExtras(cardSettings);
       scheduleApply();
     })
     .catch((err: unknown) => {

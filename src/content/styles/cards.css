@@ -108,3 +108,13 @@ html.oc-dashboard-full .ic-Layout-contentMain {
 html.oc-dashboard-full #right-side-wrapper {
   display: none;
 }
+
+.oc-card-extras-host {
+  position: relative;
+  --oc-grade-hover-opacity: 0;
+}
+
+.oc-card-extras-host:hover,
+.oc-card-extras-host:focus-within {
+  --oc-grade-hover-opacity: 1;
+}
