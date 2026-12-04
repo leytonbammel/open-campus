@@ -142,7 +142,15 @@ const MEDIA_EMBED_TAGS = new Set([
   'OBJECT',
 ]);
 
-const CSS_URL_RE = /url\(\s*(['"]?)([^'")]+?)\1\s*\)/gi;
+const CSS_URL_RE =
+  /url\(\s*(?:"((?:[^"\\\n]|\\[\s\S])*)"|'((?:[^'\\\n]|\\[\s\S])*)'|([^\s'"()]*))\s*\)/gi;
+/** Canvas paths that serve user-uploaded files, avatars and thumbnails. */
+const USER_CONTENT_PATH_RE =
+  /^\/(?:images\/(?:thumbnails|users)(?:\/|$)|users\/|files\/|(?:courses|groups|accounts)\/[^/]+\/files(?:\/|$))/i;
+/** data: URLs longer than this are treated as images rather than small icons and dropped. */
+const MAX_DATA_URL_LENGTH = 2048;
+const CSS_CONTENT_PROP_RE = /(^|[{;\s])content\s*:/gi;
+const CSS_ESCAPE_RE = /\\(?:[0-9a-fA-F]{1,6}[ \t\n]?|[\s\S])/g;
 const INLINE_STYLE_URL_RE = /url\(\s*(?:'[^']*'|"[^"]*"|[^)]*)\s*\)/gi;
 const IMAGE_SET_START_RE = /(?:-webkit-)?image-set\(/gi;
 
@@ -182,21 +190,154 @@ function resolveUrl(href: string, baseUrl: string): string | null {
 }
 
 function rewriteCssUrls(css: string, stylesheetUrl: string): string {
-  return css.replace(CSS_URL_RE, (match, quote: string, rawUrl: string) => {
-    const trimmed = rawUrl.trim();
-    if (
-      !trimmed ||
-      trimmed.startsWith('#') ||
-      /^(?:data|blob|about):/i.test(trimmed)
-    ) {
-      return match;
+  return css.replace(
+    CSS_URL_RE,
+    (match, dq: string | undefined, sq: string | undefined, bare: string | undefined) => {
+      const quote = dq !== undefined ? '"' : sq !== undefined ? "'" : '';
+      const trimmed = (dq ?? sq ?? bare ?? '').trim();
+      if (!trimmed || trimmed.startsWith('#') || /^about:/i.test(trimmed)) {
+        return match;
+      }
+      if (/^blob:/i.test(trimmed)) {
+        return 'none';
+      }
+      if (/^data:/i.test(trimmed)) {
+        return trimmed.length > MAX_DATA_URL_LENGTH ? 'none' : match;
+      }
+      const resolved = resolveUrl(trimmed, stylesheetUrl);
+      if (!resolved) {
+        return match;
+      }
+      if (USER_CONTENT_PATH_RE.test(new URL(resolved).pathname)) {
+        return 'none';
+      }
+      return `url(${quote}${resolved}${quote})`;
+    },
+  );
+}
+
+/** Removes CSS comments, leaving string contents untouched. */
+function stripCssComments(css: string): string {
+  let result = '';
+  let i = 0;
+  while (i < css.length) {
+    const ch = css[i]!;
+    if (ch === '"' || ch === "'") {
+      const end = findStringEnd(css, i);
+      result += css.slice(i, end);
+      i = end;
+    } else if (ch === '/' && css[i + 1] === '*') {
+      const close = css.indexOf('*/', i + 2);
+      i = close === -1 ? css.length : close + 2;
+    } else {
+      result += ch;
+      i++;
     }
-    const resolved = resolveUrl(trimmed, stylesheetUrl);
-    if (!resolved) {
-      return match;
+  }
+  return result;
+}
+
+/** Returns the index just past the string literal that opens at `start`. */
+function findStringEnd(css: string, start: number): number {
+  const quote = css[start];
+  let i = start + 1;
+  while (i < css.length) {
+    const ch = css[i];
+    if (ch === '\\') {
+      i += 2;
+      continue;
     }
-    return `url(${quote}${resolved}${quote})`;
-  });
+    i++;
+    if (ch === quote || ch === '\n') break;
+  }
+  return Math.min(i, css.length);
+}
+
+/** Scrambles a CSS string body, keeping empty, single-character and escape-only values. */
+function scrambleCssString(body: string): string {
+  if (Array.from(body).length <= 1) return body;
+  let result = '';
+  let cursor = 0;
+  CSS_ESCAPE_RE.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = CSS_ESCAPE_RE.exec(body)) !== null) {
+    result += scrambleText(body.slice(cursor, match.index)) + match[0];
+    cursor = match.index + match[0].length;
+  }
+  return result + scrambleText(body.slice(cursor));
+}
+
+/** Scrambles text in string values of `content:` declarations so labels cannot leak. */
+function scrambleContentStrings(css: string): string {
+  let result = '';
+  let cursor = 0;
+  CSS_CONTENT_PROP_RE.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = CSS_CONTENT_PROP_RE.exec(css)) !== null) {
+    const valueStart = match.index + match[0].length;
+    if (valueStart <= cursor) continue;
+
+    let value = '';
+    let i = valueStart;
+    let isDeclaration = true;
+    while (i < css.length) {
+      const ch = css[i]!;
+      if (ch === ';' || ch === '}') break;
+      if (ch === '{') {
+        isDeclaration = false;
+        break;
+      }
+      if (ch === '"' || ch === "'") {
+        const end = findStringEnd(css, i);
+        const closed = css[end - 1] === ch && end - 1 > i;
+        const body = css.slice(i + 1, closed ? end - 1 : end);
+        value += ch + scrambleCssString(body) + (closed ? ch : '');
+        i = end;
+        continue;
+      }
+      value += ch;
+      i++;
+    }
+    if (!isDeclaration) continue;
+
+    result += css.slice(cursor, valueStart) + value;
+    cursor = i;
+    CSS_CONTENT_PROP_RE.lastIndex = i;
+  }
+  return result + css.slice(cursor);
+}
+
+/**
+ * Privacy-scrubs captured CSS: drops comments, resolves url()s against `stylesheetUrl`
+ * (replacing user-content and large data/blob URLs with `none`), and scrambles `content:` text.
+ */
+function sanitizeCss(css: string, stylesheetUrl: string): string {
+  return scrambleContentStrings(rewriteCssUrls(stripCssComments(css), stylesheetUrl));
+}
+
+/** Serializes a stylesheet's CSSOM rules, or returns null when they cannot be read. */
+function serializeSheet(sheet: CSSStyleSheet | null | undefined): string | null {
+  if (!sheet) return null;
+  try {
+    return Array.from(sheet.cssRules, (rule) => rule.cssText).join('\n');
+  } catch {
+    return null;
+  }
+}
+
+/** Absolute href → serialized CSSOM rules, for linked stylesheets with readable, non-empty rules. */
+function collectLinkedSheetRules(doc: Document, baseUrl: string): Map<string, string> {
+  const rulesByHref = new Map<string, string>();
+  for (const link of Array.from(doc.querySelectorAll<HTMLLinkElement>('link[rel~="stylesheet"]'))) {
+    const href = link.getAttribute('href');
+    const absoluteHref = href ? resolveUrl(href, baseUrl) : null;
+    if (!absoluteHref || rulesByHref.has(absoluteHref)) continue;
+    const serialized = serializeSheet(link.sheet);
+    if (serialized) {
+      rulesByHref.set(absoluteHref, serialized);
+    }
+  }
+  return rulesByHref;
 }
 
 function stripImageSet(style: string): string {
@@ -382,6 +523,19 @@ export function sanitizeDocument(
   const clone = doc.documentElement.cloneNode(true) as HTMLElement;
   const { baseUrl, origin } = getDocumentBase(doc);
 
+  // Clone and source <style> elements correspond by document order until anything is removed.
+  // CSS-in-JS libraries (Emotion) insert rules via the CSSOM, leaving textContent empty or stale.
+  const sourceStyles = Array.from(doc.querySelectorAll('style'));
+  const cloneStyles = Array.from(clone.querySelectorAll('style'));
+  cloneStyles.forEach((cloneStyle, i) => {
+    const source = sourceStyles.length === cloneStyles.length ? sourceStyles[i] : undefined;
+    const text = cloneStyle.textContent ?? '';
+    const serialized = source ? serializeSheet(source.sheet) : null;
+    const css = serialized !== null && serialized !== text ? serialized : text;
+    cloneStyle.textContent = sanitizeCss(css, baseUrl);
+  });
+  const linkedSheetRules = collectLinkedSheetRules(doc, baseUrl);
+
   for (const el of Array.from(clone.querySelectorAll(REMOVE_SELECTOR))) {
     el.remove();
   }
@@ -402,14 +556,16 @@ export function sanitizeDocument(
     const href = link.getAttribute('href');
     if (!href) continue;
     const absoluteHref = resolveUrl(href, baseUrl);
-    if (!absoluteHref || !cssByHref.has(absoluteHref)) continue;
+    if (!absoluteHref) continue;
+    const css = cssByHref.get(absoluteHref) ?? linkedSheetRules.get(absoluteHref);
+    if (css === undefined) continue;
 
     const styleEl = doc.createElement('style');
     const media = link.getAttribute('media');
     if (media) {
       styleEl.setAttribute('media', media);
     }
-    styleEl.textContent = rewriteCssUrls(cssByHref.get(absoluteHref)!, absoluteHref);
+    styleEl.textContent = sanitizeCss(css, absoluteHref);
     link.replaceWith(styleEl);
   }
 
@@ -429,6 +585,18 @@ export function sanitizeDocument(
   const baseEl = doc.createElement('base');
   baseEl.setAttribute('href', `${origin}/`);
   head.prepend(baseEl);
+
+  for (const sheet of doc.adoptedStyleSheets ?? []) {
+    const serialized = serializeSheet(sheet);
+    if (!serialized) continue;
+    const styleEl = doc.createElement('style');
+    const media = sheet.media?.mediaText;
+    if (media) {
+      styleEl.setAttribute('media', media);
+    }
+    styleEl.textContent = sanitizeCss(serialized, baseUrl);
+    head.append(styleEl);
+  }
 
   walkAndSanitizeNodes(clone);
 

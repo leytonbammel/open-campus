@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
 import { browser } from 'wxt/browser';
 import { mountDevCaptureButton } from '../../../src/content/dev-capture';
 import {
@@ -384,6 +384,139 @@ describe('sanitizeDocument', () => {
     expect(html).toMatch(/<base href="[^"]+\/">/);
     expect(html).not.toContain('data-oc-dev-capture');
     expect(html).not.toContain('Save page for testing');
+  });
+});
+
+describe('sanitizeDocument CSSOM capture', () => {
+  afterEach(() => {
+    (document as unknown as { adoptedStyleSheets: CSSStyleSheet[] }).adoptedStyleSheets = [];
+  });
+
+  test('captures rules inserted through the CSSOM into an empty style element', () => {
+    document.documentElement.innerHTML = `<head>
+      <style data-emotion="css" media="screen"></style>
+      <style>.static { display: flex; }</style>
+    </head><body><button class="css-11xkk0o-baseButton">Go</button></body>`;
+    const emotion = document.querySelector('style') as HTMLStyleElement;
+    emotion.sheet!.insertRule('.css-11xkk0o-baseButton { display: inline-block; }', 0);
+    emotion.sheet!.insertRule('.css-13d9bqs-view { position: absolute; }', 1);
+
+    const html = sanitizeDocument(document, new Map());
+    expect(html).toContain('.css-11xkk0o-baseButton { display: inline-block; }');
+    expect(html).toContain('.css-13d9bqs-view { position: absolute; }');
+    expect(html).toMatch(/<style[^>]*media="screen"[^>]*>\.css-11xkk0o-baseButton/);
+    expect(html).toContain('.static { display: flex; }');
+    expect(emotion.textContent).toBe('');
+  });
+
+  test('captures document.adoptedStyleSheets as style elements appended to head in order', () => {
+    document.documentElement.innerHTML =
+      '<head><style>.first { color: red; }</style></head><body></body>';
+    const a = new CSSStyleSheet();
+    a.replaceSync('.adopted-a { color: blue; }');
+    const b = new CSSStyleSheet();
+    b.replaceSync('.adopted-b { color: green; }');
+    (document as unknown as { adoptedStyleSheets: CSSStyleSheet[] }).adoptedStyleSheets = [a, b];
+
+    const html = sanitizeDocument(document, new Map());
+    const head = html.slice(0, html.indexOf('</head>'));
+    const first = head.indexOf('.first { color: red; }');
+    const adoptedA = head.indexOf('<style>.adopted-a { color: blue; }</style>');
+    const adoptedB = head.indexOf('<style>.adopted-b { color: green; }</style>');
+    expect(first).toBeGreaterThan(-1);
+    expect(adoptedA).toBeGreaterThan(first);
+    expect(adoptedB).toBeGreaterThan(adoptedA);
+  });
+
+  test('falls back to CSSOM rules for linked stylesheets whose fetch failed', () => {
+    document.documentElement.innerHTML = `<head>
+      <link rel="stylesheet" media="screen" href="https://cdn.example/dist/unfetched.css">
+    </head><body></body>`;
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync('.from-cssom { background: url("img/bg.svg"); }');
+    Object.defineProperty(document.querySelector('link')!, 'sheet', { value: sheet });
+
+    const html = sanitizeDocument(document, new Map());
+    expect(html).toContain(
+      '<style media="screen">.from-cssom { background: url("https://cdn.example/dist/img/bg.svg"); }</style>',
+    );
+    expect(html).not.toContain('unfetched.css');
+  });
+
+  test('drops user-content and oversized data/blob urls from captured CSS', () => {
+    const bigData = `data:image/png;base64,${'A'.repeat(5000)}`;
+    document.documentElement.innerHTML = '<head><style></style></head><body></body>';
+    const sheet = (document.querySelector('style') as HTMLStyleElement).sheet!;
+    const rules = [
+      '.thumb { background-image: url("/images/thumbnails/123/abc"); }',
+      '.avatar { background-image: url("/images/users/42-abc"); }',
+      '.user { background-image: url("/users/42/avatar.png"); }',
+      '.file { background-image: url("/files/9/download"); }',
+      '.course-file { background-image: url("/courses/7/files/9/preview"); }',
+      `.big { background-image: url("${bigData}"); }`,
+      '.blob { background-image: url("blob:https://canvas.example/1234"); }',
+      '.icon { background-image: url("data:image/svg+xml,%3Csvg%3E%3C/svg%3E"); }',
+      '.static { background-image: url("/dist/images/logo.svg"); }',
+    ];
+    rules.forEach((rule, i) => sheet.insertRule(rule, i));
+
+    const html = sanitizeDocument(document, new Map());
+    for (const leaked of [
+      'thumbnails',
+      '/images/users',
+      '/users/42',
+      '/files/9',
+      'blob:',
+      'AAAAAAAAAA',
+    ]) {
+      expect(html).not.toContain(leaked);
+    }
+    expect(html).toContain('.thumb { background-image: none; }');
+    expect(html).toContain('.big { background-image: none; }');
+    expect(html).toContain('url("data:image/svg+xml,%3Csvg%3E%3C/svg%3E")');
+    expect(html).toContain('url("http://localhost:3000/dist/images/logo.svg")');
+  });
+
+  test('scrambles content strings except empty, single-character, and escape values', () => {
+    document.documentElement.innerHTML = `<head><style>
+      /* Owner: Jane Doe */
+      .label::before { content: "Jane Doe"; }
+      .empty::after { content: ""; }
+      .bullet::before { content: "•"; }
+      .icon::before { content: "\\f101"; }
+      .quoted::before { content: 'Grade: 93%' attr(title); }
+      .layout { align-content: center; justify-content: space-between; }
+    </style></head><body></body>`;
+
+    const html = sanitizeDocument(document, new Map());
+    expect(html).not.toContain('Jane Doe');
+    expect(html).not.toContain('Owner');
+    expect(html).not.toContain('/*');
+    expect(html).not.toContain('Grade: 93%');
+    expect(html).toContain('content: "Xxxx Xxx"');
+    expect(html).toContain('content: ""');
+    expect(html).toContain('content: "•"');
+    expect(html).toContain('content: "\\f101"');
+    expect(html).toContain("content: 'Xxxxx: 00%' attr(title)");
+    expect(html).toContain('align-content: center; justify-content: space-between;');
+  });
+
+  test('sanitizes fetched linked stylesheet text the same way', () => {
+    document.documentElement.innerHTML =
+      '<head><link rel="stylesheet" href="https://canvas.example/dist/app.css"></head><body></body>';
+    const html = sanitizeDocument(
+      document,
+      new Map([
+        [
+          'https://canvas.example/dist/app.css',
+          '/* build 1 */ .x { content: "Jane Doe"; background: url(../../images/thumbnails/5/z); }',
+        ],
+      ]),
+    );
+    expect(html).not.toContain('Jane Doe');
+    expect(html).not.toContain('build 1');
+    expect(html).not.toContain('thumbnails');
+    expect(html).toContain('.x { content: "Xxxx Xxx"; background: none; }');
   });
 });
 
