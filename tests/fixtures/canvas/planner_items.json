@@ -1,0 +1,159 @@
+[
+  {
+    "context_type": "Course",
+    "course_id": 101,
+    "plannable_id": 5001,
+    "plannable_type": "assignment",
+    "plannable_date": "2026-12-05T23:59:00Z",
+    "submissions": {
+      "submitted": false,
+      "graded": false,
+      "missing": false
+    },
+    "plannable": {
+      "id": 5001,
+      "title": "Problem Set 4",
+      "due_at": "2026-12-05T23:59:00Z"
+    },
+    "html_url": "/courses/101/assignments/5001",
+    "planner_override": null
+  },
+  {
+    "context_type": "Course",
+    "course_id": 101,
+    "plannable_id": 5002,
+    "plannable_type": "assignment",
+    "plannable_date": "2026-12-06T23:59:00Z",
+    "submissions": {
+      "submitted": true,
+      "graded": false,
+      "missing": false
+    },
+    "plannable": {
+      "id": 5002,
+      "title": "Submitted essay"
+    },
+    "html_url": "/courses/101/assignments/5002",
+    "planner_override": null
+  },
+  {
+    "context_type": "Course",
+    "course_id": 101,
+    "plannable_id": 5003,
+    "plannable_type": "quiz",
+    "plannable_date": "2026-12-07T18:00:00Z",
+    "submissions": {
+      "submitted": false,
+      "graded": true,
+      "missing": false
+    },
+    "plannable": {
+      "id": 5003,
+      "title": "Graded quiz"
+    },
+    "html_url": "/courses/101/quizzes/5003",
+    "planner_override": null
+  },
+  {
+    "context_type": "Course",
+    "course_id": 102,
+    "plannable_id": 5004,
+    "plannable_type": "assignment",
+    "plannable_date": "2026-12-04T23:59:00Z",
+    "submissions": {
+      "submitted": false,
+      "graded": false,
+      "missing": true
+    },
+    "plannable": {
+      "id": 5004,
+      "title": "Missing lab"
+    },
+    "html_url": "/courses/102/assignments/5004",
+    "planner_override": null
+  },
+  {
+    "context_type": "Course",
+    "course_id": 102,
+    "plannable_id": 5005,
+    "plannable_type": "discussion_topic",
+    "plannable_date": "2026-12-08T12:00:00Z",
+    "submissions": false,
+    "plannable": {
+      "id": 5005,
+      "title": "Marked complete reading"
+    },
+    "html_url": "/courses/102/discussion_topics/5005",
+    "planner_override": {
+      "id": 91,
+      "marked_complete": true
+    }
+  },
+  {
+    "context_type": "Course",
+    "course_id": 101,
+    "plannable_id": 5006,
+    "plannable_type": "announcement",
+    "plannable_date": "2026-12-03T15:00:00Z",
+    "submissions": false,
+    "plannable": {
+      "id": 5006,
+      "title": "Welcome announcement"
+    },
+    "html_url": "/courses/101/discussion_topics/5006",
+    "planner_override": null
+  },
+  {
+    "context_type": "User",
+    "course_id": null,
+    "plannable_id": 5007,
+    "plannable_type": "calendar_event",
+    "plannable_date": "2026-12-09T16:00:00Z",
+    "submissions": false,
+    "plannable": {
+      "id": 5007,
+      "title": "Office hours"
+    },
+    "html_url": "/calendar?event_id=5007",
+    "planner_override": null
+  },
+  {
+    "context_type": "Course",
+    "course_id": 101,
+    "plannable_id": 5008,
+    "plannable_type": "assignment",
+    "plannable_date": null,
+    "submissions": false,
+    "plannable": {
+      "id": 5008,
+      "title": "External phishing link"
+    },
+    "html_url": "https://evil.example/steal",
+    "planner_override": null
+  },
+  {
+    "context_type": "Course",
+    "course_id": 101,
+    "plannable_id": 5009,
+    "plannable_type": "assignment",
+    "plannable_date": "2026-12-10T00:00:00Z",
+    "submissions": false,
+    "plannable": {
+      "id": 5009
+    },
+    "html_url": "/courses/101/assignments/5009",
+    "planner_override": null
+  },
+  {
+    "context_type": "Course",
+    "course_id": 101,
+    "plannable_type": "assignment",
+    "plannable_date": "2026-12-10T00:00:00Z",
+    "submissions": false,
+    "plannable": {
+      "title": "Missing ID item"
+    },
+    "html_url": "/courses/101/assignments/missing",
+    "planner_override": null
+  }
+]

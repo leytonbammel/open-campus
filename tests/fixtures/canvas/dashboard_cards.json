@@ -1,0 +1,35 @@
+[
+  {
+    "id": 101,
+    "shortName": "Intro to CS",
+    "originalName": "CS 101: Introduction to Computer Science",
+    "courseCode": "CS 101",
+    "assetString": "course_101",
+    "href": "/courses/101",
+    "term": "Fall 2026",
+    "image": "https://canvas.example.edu/files/42/download",
+    "position": 1
+  },
+  {
+    "id": "102",
+    "shortName": "Calculus II",
+    "originalName": "MATH 202: Calculus II",
+    "courseCode": "MATH 202",
+    "assetString": "course_102",
+    "href": "/courses/102",
+    "term": "Fall 2026",
+    "image": null,
+    "position": 2
+  },
+  {
+    "shortName": "Missing ID Course",
+    "courseCode": "BAD 1",
+    "href": "/courses/bad"
+  },
+  {
+    "id": 103,
+    "shortName": "",
+    "courseCode": "BAD 2",
+    "href": "/courses/103"
+  }
+]

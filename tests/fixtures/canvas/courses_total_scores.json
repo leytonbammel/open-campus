@@ -1,0 +1,96 @@
+[
+  {
+    "id": 101,
+    "name": "Intro to CS",
+    "course_code": "CS 101",
+    "hide_final_grades": false,
+    "enrollments": [
+      {
+        "type": "ta",
+        "role": "TaEnrollment",
+        "enrollment_state": "active",
+        "computed_current_score": 100,
+        "computed_current_grade": "A+"
+      },
+      {
+        "type": "student",
+        "role": "StudentEnrollment",
+        "enrollment_state": "active",
+        "computed_current_score": 93.4,
+        "computed_current_grade": "A"
+      }
+    ]
+  },
+  {
+    "id": 202,
+    "name": "Hidden Grades Seminar",
+    "course_code": "HUM 202",
+    "hide_final_grades": true,
+    "enrollments": [
+      {
+        "type": "student",
+        "role": "StudentEnrollment",
+        "enrollment_state": "active",
+        "computed_current_score": 87.5,
+        "computed_current_grade": "B+"
+      }
+    ]
+  },
+  {
+    "id": 303,
+    "name": "Pass/Fail Colloquium",
+    "course_code": "COL 303",
+    "hide_final_grades": false,
+    "enrollments": [
+      {
+        "type": "student",
+        "role": "StudentEnrollment",
+        "enrollment_state": "active",
+        "computed_current_score": null,
+        "computed_current_grade": "P"
+      }
+    ]
+  },
+  {
+    "id": 404,
+    "name": "No Enrollment Grades",
+    "course_code": "GEN 404",
+    "hide_final_grades": false,
+    "enrollments": []
+  },
+  {
+    "id": "505",
+    "name": "Weird Score Types",
+    "course_code": "GEN 505",
+    "hide_final_grades": false,
+    "enrollments": [
+      {
+        "type": "student",
+        "role": "StudentEnrollment",
+        "enrollment_state": "active",
+        "computed_current_score": "N/A",
+        "computed_current_grade": ""
+      }
+    ]
+  },
+  {
+    "id": 606,
+    "name": "Zero Score Course",
+    "course_code": "GEN 606",
+    "hide_final_grades": false,
+    "enrollments": [
+      {
+        "type": "student",
+        "role": "StudentEnrollment",
+        "enrollment_state": "active",
+        "computed_current_score": 0,
+        "computed_current_grade": "F"
+      }
+    ]
+  },
+  {
+    "name": "Malformed Missing ID",
+    "hide_final_grades": false,
+    "enrollments": []
+  }
+]
