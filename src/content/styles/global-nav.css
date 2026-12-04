@@ -93,7 +93,8 @@ html.oc-themed #header .ic-app-header__menu-list-item--active .menu-item__badge 
   color: var(--oc-bg-0);
 }
 
-/* Global nav slide-out tray */
+/* Global nav slide-out tray (preserve Canvas fixed overlay layout and transitions) */
+html.oc-themed #nav-tray-portal [class*="-tray"],
 html.oc-themed #nav-tray-portal [role="dialog"],
 html.oc-themed #nav-tray-portal [class*="tray__content"],
 html.oc-themed #global-nav-tray-container,
@@ -113,6 +114,11 @@ html.oc-themed .navigation-tray-container hr {
   border-color: var(--oc-border);
 }
 
+html.oc-themed #global-nav-tray-container li,
+html.oc-themed .navigation-tray-container li {
+  color: var(--oc-text-0);
+}
+
 html.oc-themed #global-nav-tray-container a,
 html.oc-themed .navigation-tray-container a {
   color: var(--oc-link);
@@ -126,4 +132,14 @@ html.oc-themed .navigation-tray-container a [class*="-text"] {
 html.oc-themed #global-nav-tray-container li > [class*="-text"],
 html.oc-themed .navigation-tray-container li > [class*="-text"] {
   color: var(--oc-text-1);
+}
+
+html.oc-themed #nav-tray-portal [class*="closeButton"] button[class*="baseButton"] > [class*="baseButton__content"] {
+  background-color: transparent;
+  color: var(--oc-text-0);
+}
+
+html.oc-themed #nav-tray-portal [class*="closeButton"] button[class*="baseButton"]:hover > [class*="baseButton__content"] {
+  background-color: var(--oc-bg-2);
+  color: var(--oc-text-0);
 }

@@ -1,7 +1,8 @@
 /* Dashboard header, tabs, course cards, and right sidebar / to-do (scoped under html.oc-themed) */
 
 /* Widget dashboard root and header */
-html.oc-themed [data-widget-dashboard-dark-root] {
+html.oc-themed [data-widget-dashboard-dark-root],
+html.oc-themed [data-widget-dashboard-dark-root] > [class*="-view"] {
   background-color: var(--oc-bg-0);
   color: var(--oc-text-0);
 }
@@ -11,8 +12,9 @@ html.oc-themed [data-testid="dashboard-heading"] {
   color: var(--oc-text-0);
 }
 
-html.oc-themed [data-testid="dashboard-tabs"] [role="tablist"] {
-  border-bottom: 1px solid var(--oc-border);
+html.oc-themed [data-testid="dashboard-tabs"] [class*="tabs__container"] {
+  background-color: var(--oc-bg-0);
+  color: var(--oc-text-0);
 }
 
 html.oc-themed [data-testid="dashboard-tabs"] [role="tab"] {
@@ -22,12 +24,17 @@ html.oc-themed [data-testid="dashboard-tabs"] [role="tab"] {
 
 html.oc-themed [data-testid="dashboard-tabs"] [role="tab"][aria-selected="true"] {
   color: var(--oc-text-0);
-  border-bottom-color: var(--oc-link);
 }
 
-html.oc-themed [data-testid="dashboard-tabs"] [role="tabpanel"] {
+html.oc-themed [data-testid="dashboard-tabs"] [role="tab"][aria-selected="true"]::after {
+  background-color: var(--oc-link);
+}
+
+html.oc-themed [data-testid="dashboard-tabs"] [role="tabpanel"],
+html.oc-themed [data-testid="dashboard-tabs"] [role="tabpanel"] [class*="panel__content"] {
   background-color: var(--oc-bg-0);
   color: var(--oc-text-0);
+  border-top-color: var(--oc-border);
 }
 
 /* Classic Canvas dashboard header */

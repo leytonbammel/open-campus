@@ -141,10 +141,29 @@ for (const pageType of discoverPageTypes()) {
 
         const resolved = resolveTheme(preset);
         await page.evaluate(
-          ({ css, varsCss, isDark }) => {
+          ({ css, varsCss, isDark, isTrayPage }) => {
             const root = document.documentElement;
             root.classList.add('oc-themed');
             root.classList.toggle('oc-dark', isDark);
+
+            // In `*-tray` snapshots, clicking the floating capture button outside the tray
+            // triggers Canvas's outside-click dismiss handler (`transition--slide-left-exiting`)
+            // mid-capture, sliding the tray off-screen. Restore Canvas's own `entered` class
+            // in the test harness so the tray renders on-screen as an overlay for inspection
+            // without modifying production CSS.
+            if (isTrayPage) {
+              const exiting = document.querySelectorAll(
+                '#nav-tray-portal .transition--slide-left-exiting',
+              );
+              for (const el of exiting) {
+                el.classList.remove(
+                  'transition--slide-left-exiting',
+                  'transition--slide-left-transitioning',
+                );
+                el.classList.add('transition--slide-left-entered');
+                el.removeAttribute('aria-hidden');
+              }
+            }
 
             const parent = document.head ?? root;
 
@@ -162,7 +181,12 @@ for (const pageType of discoverPageTypes()) {
             canvasStyle.textContent = css;
             parent.appendChild(canvasStyle);
           },
-          { css: BUILT_CANVAS_CSS, varsCss: resolved.varsCss, isDark: preset.dark },
+          {
+            css: BUILT_CANVAS_CSS,
+            varsCss: resolved.varsCss,
+            isDark: preset.dark,
+            isTrayPage: pageType.endsWith('-tray'),
+          },
         );
 
         await page.evaluate(
@@ -190,7 +214,9 @@ for (const pageType of discoverPageTypes()) {
           const evaluated = await page.evaluate((targets) => {
             function isRendered(el: Element): boolean {
               const rect = el.getBoundingClientRect();
-              if (rect.width <= 0 || rect.height <= 0) return false;
+              if (rect.width <= 0 || rect.height <= 0 || rect.right <= 0 || rect.bottom <= 0) {
+                return false;
+              }
               let node: Element | null = el;
               while (node) {
                 const cs = window.getComputedStyle(node);
