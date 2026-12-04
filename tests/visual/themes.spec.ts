@@ -7,7 +7,12 @@ import { PRESETS } from '../../src/lib/themes/presets';
 import type { Theme } from '../../src/lib/themes/schema';
 import { resolveTheme } from '../../src/lib/themes/theme-cache';
 import { findLowContrastText } from './contrast';
-import { COVERAGE } from './coverage';
+import {
+  COVERAGE,
+  type CoverageEntry,
+  type CoverageSurface,
+  type CoverageTarget,
+} from './coverage';
 
 const VISUAL_DIR = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(VISUAL_DIR, '../..');
@@ -73,36 +78,33 @@ function normalizeRgb(value: string): string {
   return value.trim().replace(/\s*,\s*/g, ', ').replace(/\s+/g, ' ');
 }
 
+function normalizeCoverageEntry(entry: CoverageEntry): CoverageTarget {
+  return typeof entry === 'string' ? { selector: entry, surface: 'bg' } : entry;
+}
+
 function matchesThemeBackground(
   backgroundColor: string,
   backgroundImage: string,
+  surface: CoverageSurface,
   theme: Theme,
 ): boolean {
-  const allowedColors = new Set([
+  if (surface === 'sidebar') {
+    if (theme.sidebarStyle.kind === 'gradient') {
+      const expected = `linear-gradient(${hexToRgb(theme.sidebarStyle.from)}, ${hexToRgb(theme.sidebarStyle.to)})`;
+      return normalizeRgb(backgroundImage) === expected;
+    }
+    if (theme.sidebarStyle.kind === 'solid') {
+      return normalizeRgb(backgroundColor) === hexToRgb(theme.colors.sidebar);
+    }
+    return false;
+  }
+
+  const allowedBg = new Set([
     hexToRgb(theme.colors.bg0),
     hexToRgb(theme.colors.bg1),
     hexToRgb(theme.colors.bg2),
-    hexToRgb(theme.colors.sidebar),
   ]);
-
-  if (allowedColors.has(normalizeRgb(backgroundColor))) {
-    return true;
-  }
-
-  if (theme.sidebarStyle.kind === 'gradient') {
-    const fromRgb = hexToRgb(theme.sidebarStyle.from);
-    const toRgb = hexToRgb(theme.sidebarStyle.to);
-    const normalizedImage = normalizeRgb(backgroundImage);
-    if (
-      normalizedImage.includes('linear-gradient(') &&
-      normalizedImage.includes(fromRgb) &&
-      normalizedImage.includes(toRgb)
-    ) {
-      return true;
-    }
-  }
-
-  return false;
+  return allowedBg.has(normalizeRgb(backgroundColor));
 }
 
 const BUILT_CANVAS_CSS = locateBuiltCanvasCss();
@@ -119,7 +121,9 @@ for (const pageType of discoverPageTypes()) {
       return;
     }
 
-    const coverageSelectors = COVERAGE[pageType as keyof typeof COVERAGE] ?? [];
+    const coverageTargets = (COVERAGE[pageType as keyof typeof COVERAGE] ?? []).map(
+      normalizeCoverageEntry,
+    );
 
     for (const preset of PRESETS) {
       const presetSlug = preset.id.replace(/^preset:/, '');
@@ -182,34 +186,94 @@ for (const pageType of discoverPageTypes()) {
           `Low contrast text found on ${pageType} (${presetSlug})`,
         ).toEqual([]);
 
-        if (coverageSelectors.length > 0) {
-          const actualBackgrounds = await page.evaluate((selectors) => {
-            const results: {
-              selector: string;
-              backgroundColor: string;
-              backgroundImage: string;
-            }[] = [];
-            for (const selector of selectors) {
-              const matches = document.querySelectorAll(selector);
-              for (const el of matches) {
-                const cs = window.getComputedStyle(el);
-                results.push({
-                  selector,
-                  backgroundColor: cs.backgroundColor,
-                  backgroundImage: cs.backgroundImage,
+        if (coverageTargets.length > 0) {
+          const evaluated = await page.evaluate((targets) => {
+            function isRendered(el: Element): boolean {
+              const rect = el.getBoundingClientRect();
+              if (rect.width <= 0 || rect.height <= 0) return false;
+              let node: Element | null = el;
+              while (node) {
+                const cs = window.getComputedStyle(node);
+                if (
+                  cs.display === 'none' ||
+                  cs.visibility === 'hidden' ||
+                  cs.visibility === 'collapse'
+                ) {
+                  return false;
+                }
+                node = node.parentElement;
+              }
+              return true;
+            }
+
+            return targets.map((target) => {
+              const matches = Array.from(document.querySelectorAll(target.selector));
+              const rendered = matches
+                .filter(isRendered)
+                .map((el) => {
+                  const cs = window.getComputedStyle(el);
+                  return {
+                    backgroundColor: cs.backgroundColor,
+                    backgroundImage: cs.backgroundImage,
+                  };
+                });
+              return {
+                selector: target.selector,
+                surface: target.surface,
+                totalMatches: matches.length,
+                rendered,
+              };
+            });
+          }, coverageTargets);
+
+          const coverageFailures: {
+            selector: string;
+            surface: CoverageSurface;
+            reason: string;
+            backgroundColor?: string;
+            backgroundImage?: string;
+          }[] = [];
+
+          for (const entry of evaluated) {
+            if (entry.totalMatches === 0) {
+              coverageFailures.push({
+                selector: entry.selector,
+                surface: entry.surface,
+                reason: 'selector matched 0 elements in snapshot',
+              });
+              continue;
+            }
+            if (entry.rendered.length === 0) {
+              coverageFailures.push({
+                selector: entry.selector,
+                surface: entry.surface,
+                reason: `all ${entry.totalMatches} matching element(s) are hidden or have a 0x0 box`,
+              });
+              continue;
+            }
+            for (const match of entry.rendered) {
+              if (
+                !matchesThemeBackground(
+                  match.backgroundColor,
+                  match.backgroundImage,
+                  entry.surface,
+                  preset,
+                )
+              ) {
+                coverageFailures.push({
+                  selector: entry.selector,
+                  surface: entry.surface,
+                  reason: `background does not match theme ${entry.surface} surface`,
+                  backgroundColor: match.backgroundColor,
+                  backgroundImage: match.backgroundImage,
                 });
               }
             }
-            return results;
-          }, coverageSelectors);
-
-          const coverageFailures = actualBackgrounds.filter(
-            (entry) => !matchesThemeBackground(entry.backgroundColor, entry.backgroundImage, preset),
-          );
+          }
 
           expect(
             coverageFailures,
-            `Unthemed coverage elements on ${pageType} (${presetSlug})`,
+            `Coverage check failed on ${pageType} (${presetSlug})`,
           ).toEqual([]);
         }
       });

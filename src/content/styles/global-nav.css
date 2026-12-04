@@ -61,8 +61,15 @@ html.oc-themed .ic-app-header__menu-list-link--nav-toggle {
 
 /* Active global nav item */
 html.oc-themed .ic-app-header__menu-list-item.ic-app-header__menu-list-item--active .ic-app-header__menu-list-link {
-  background: var(--oc-bg-0) !important;
+  background: color-mix(in srgb, var(--oc-link) 16%, var(--oc-bg-2)) !important;
+  box-shadow: inset 4px 0 0 var(--oc-link);
   color: var(--oc-text-0);
+}
+
+html.oc-themed .ic-app-header__menu-list-item.ic-app-header__menu-list-item--active .ic-app-header__menu-list-link:focus {
+  box-shadow:
+    inset 4px 0 0 var(--oc-link),
+    inset 0 0 0 2px var(--oc-text-0);
 }
 
 html.oc-themed .ic-app-header__menu-list-item.ic-app-header__menu-list-item--active .ic-app-header__menu-list-link .menu-item__text {

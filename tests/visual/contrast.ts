@@ -17,6 +17,11 @@ export function findLowContrastText(minRatio: number): LowContrastEntry[] {
     a: number;
   }
 
+  type BackgroundResult =
+    | { kind: 'color'; color: Rgba }
+    | { kind: 'skip-bg-image' }
+    | { kind: 'parse-error'; raw: string };
+
   const SKIP_TAGS = new Set([
     'SCRIPT',
     'STYLE',
@@ -29,9 +34,21 @@ export function findLowContrastText(minRatio: number): LowContrastEntry[] {
     'OPTION',
   ]);
 
+  let canvasCtx: CanvasRenderingContext2D | null | undefined;
+
+  function getColorCanvasContext(): CanvasRenderingContext2D | null {
+    if (canvasCtx !== undefined) return canvasCtx;
+    const canvas = document.createElement('canvas');
+    canvas.width = 1;
+    canvas.height = 1;
+    canvasCtx = canvas.getContext('2d', { willReadFrequently: true });
+    return canvasCtx;
+  }
+
   function parseCssColor(value: string): Rgba | null {
     const trimmed = value.trim().toLowerCase();
-    if (!trimmed || trimmed === 'transparent') {
+    if (!trimmed) return null;
+    if (trimmed === 'transparent') {
       return { r: 0, g: 0, b: 0, a: 0 };
     }
 
@@ -59,6 +76,25 @@ export function findLowContrastText(minRatio: number): LowContrastEntry[] {
       const a = parts[3] !== undefined ? Number.parseFloat(parts[3]) : 1;
       if ([r, g, b, a].some(Number.isNaN)) return null;
       return { r, g, b, a: Math.min(1, Math.max(0, a)) };
+    }
+
+    // Fallback: normalize any other valid CSS color (e.g. oklch, lab, display-p3, color-mix)
+    // through a 1x1 2D canvas after verifying validity with CSS.supports so invalid strings
+    // never silently fall through.
+    if (typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('color', value)) {
+      const ctx = getColorCanvasContext();
+      if (ctx) {
+        ctx.clearRect(0, 0, 1, 1);
+        ctx.fillStyle = value;
+        ctx.fillRect(0, 0, 1, 1);
+        const data = ctx.getImageData(0, 0, 1, 1).data;
+        return {
+          r: data[0]!,
+          g: data[1]!,
+          b: data[2]!,
+          a: data[3]! / 255,
+        };
+      }
     }
 
     return null;
@@ -91,6 +127,20 @@ export function findLowContrastText(minRatio: number): LowContrastEntry[] {
     };
   }
 
+  function isZeroAreaPolygon(clipPath: string): boolean {
+    const match = /^polygon\(\s*([^)]+)\s*\)$/i.exec(clipPath.trim());
+    if (!match) return false;
+    const rawParts = match[1]!.split(',').map((p) => p.trim()).filter(Boolean);
+    if (rawParts.length === 0) return false;
+    const vertices =
+      rawParts[0] === 'nonzero' || rawParts[0] === 'evenodd' ? rawParts.slice(1) : rawParts;
+    if (vertices.length === 0) return false;
+    // Only skip degenerate zero-point polygons like MediaElement's `.mejs-offscreen`
+    // (`polygon(0px 0px, 0px 0px, 0px 0px, 0px 0px)`), never visible polygons that merely
+    // start at the origin.
+    return vertices.every((v) => /^0(?:px|%|em|rem)?\s+0(?:px|%|em|rem)?$/i.test(v));
+  }
+
   function isClippedScreenReaderOnly(el: Element, cs: CSSStyleDeclaration): boolean {
     if (cs.clip) {
       const clipMatch = /^rect\(\s*([-\d.]+)px,?\s*([-\d.]+)px,?\s*([-\d.]+)px,?\s*([-\d.]+)px\s*\)$/.exec(
@@ -109,15 +159,19 @@ export function findLowContrastText(minRatio: number): LowContrastEntry[] {
       cs.clipPath &&
       (cs.clipPath.startsWith('inset(50%)') ||
         cs.clipPath.startsWith('inset(100%)') ||
-        cs.clipPath.startsWith('polygon(0px 0'))
+        isZeroAreaPolygon(cs.clipPath))
     ) {
       return true;
     }
 
     const overflowHidden = cs.overflow === 'hidden' || cs.overflowX === 'hidden';
     if (overflowHidden) {
+      // Standard 1x1 visually-hidden / screenreader-only box (e.g. `.screenreader-only`).
       const rect = el.getBoundingClientRect();
       if (rect.width <= 1 && rect.height <= 1) return true;
+
+      // Off-screen text-indent image-replacement / screenreader hiding pattern
+      // (e.g. Canvas `.hide-text`, which sets `text-indent: -119988px; overflow: hidden`).
       const textIndent = Number.parseFloat(cs.textIndent);
       if (!Number.isNaN(textIndent) && Math.abs(textIndent) >= 999) return true;
     }
@@ -130,6 +184,7 @@ export function findLowContrastText(minRatio: number): LowContrastEntry[] {
     if (selfRect.width <= 0 || selfRect.height <= 0) return false;
 
     const selfStyle = window.getComputedStyle(el);
+    // Skip zero-pixel text (rendered at 0px height/width for whitespace or icon-only controls).
     if (Number.parseFloat(selfStyle.fontSize) <= 0) return false;
 
     let node: Element | null = el;
@@ -145,17 +200,20 @@ export function findLowContrastText(minRatio: number): LowContrastEntry[] {
     return true;
   }
 
-  function resolveBackground(el: Element): Rgba | 'skip-bg-image' {
+  function resolveBackground(el: Element): BackgroundResult {
     const layers: Rgba[] = [];
     let node: Element | null = el;
 
     while (node) {
       const cs = window.getComputedStyle(node);
       if (cs.backgroundImage && cs.backgroundImage !== 'none') {
-        return 'skip-bg-image';
+        return { kind: 'skip-bg-image' };
       }
       const bg = parseCssColor(cs.backgroundColor);
-      if (bg && bg.a > 0) {
+      if (!bg) {
+        return { kind: 'parse-error', raw: cs.backgroundColor };
+      }
+      if (bg.a > 0) {
         layers.push(bg);
         if (bg.a >= 0.999) break;
       }
@@ -166,7 +224,7 @@ export function findLowContrastText(minRatio: number): LowContrastEntry[] {
     for (let i = layers.length - 1; i >= 0; i--) {
       resolved = blendOver(layers[i]!, resolved);
     }
-    return resolved;
+    return { kind: 'color', color: resolved };
   }
 
   function shortSelector(el: Element): string {
@@ -205,14 +263,30 @@ export function findLowContrastText(minRatio: number): LowContrastEntry[] {
 
     if (!isVisible(el)) continue;
 
-    const bg = resolveBackground(el);
-    if (bg === 'skip-bg-image') continue;
+    const bgResult = resolveBackground(el);
+    if (bgResult.kind === 'skip-bg-image') continue;
+    if (bgResult.kind === 'parse-error') {
+      failures.push({
+        selector: shortSelector(el),
+        ratio: 0,
+        text: `[unparseable background color: ${bgResult.raw}] ${trimmed.slice(0, 40)}`,
+      });
+      continue;
+    }
 
-    const fgRaw = parseCssColor(window.getComputedStyle(el).color);
-    if (!fgRaw || fgRaw.a === 0) continue;
+    const fgColorStr = window.getComputedStyle(el).color;
+    const fgRaw = parseCssColor(fgColorStr);
+    if (!fgRaw) {
+      failures.push({
+        selector: shortSelector(el),
+        ratio: 0,
+        text: `[unparseable text color: ${fgColorStr}] ${trimmed.slice(0, 40)}`,
+      });
+      continue;
+    }
 
-    const fg = fgRaw.a < 1 ? blendOver(fgRaw, bg) : fgRaw;
-    const ratio = contrastRatio(fg, bg);
+    const fg = fgRaw.a < 1 ? blendOver(fgRaw, bgResult.color) : fgRaw;
+    const ratio = contrastRatio(fg, bgResult.color);
 
     if (ratio < minRatio) {
       failures.push({
