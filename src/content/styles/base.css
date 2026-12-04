@@ -46,7 +46,8 @@ html.oc-themed.oc-has-font :is(
     h1, h2, h3, h4, h5, h6,
     input, textarea, select, button,
     [class*="-view"], [class*="-text"], [class*="-heading"], [class*="-tab"], [class*="-panel"],
-    [class*="-listItem"], [class*="-select"], [class*="baseButton"]
+    [class*="-listItem"], [class*="-select"], [class*="baseButton"],
+    [class*="colHeader"], [class*="radioInput__label"]
   ):not([class*="icon"]):not([class^="icon-"]):not(i):not(svg):not(code):not(pre) {
   font-family: var(--oc-font);
 }
@@ -88,6 +89,29 @@ html.oc-themed .muted,
 html.oc-themed .secondary-text,
 html.oc-themed .text-muted {
   color: var(--oc-text-2);
+}
+
+/* Rich user-authored content (course home, syllabus, assignment descriptions) */
+html.oc-themed .user_content,
+html.oc-themed .show-content {
+  color: var(--oc-text-0);
+}
+
+html.oc-themed.oc-dark .user_content [style*="color"],
+html.oc-themed.oc-dark .show-content [style*="color"] {
+  color: var(--oc-text-0) !important;
+}
+
+html.oc-themed.oc-dark .user_content a[style*="color"],
+html.oc-themed.oc-dark .show-content a[style*="color"] {
+  color: var(--oc-link) !important;
+}
+
+/* InstUI ToggleDetails summary headings */
+html.oc-themed button[class*="toggleDetails__toggle"],
+html.oc-themed [class*="toggleDetails__summaryText"],
+html.oc-themed [class*="toggleDetails__summaryText"] [class*="-text"] {
+  color: var(--oc-text-0);
 }
 
 /* Links */
@@ -309,10 +333,16 @@ html.oc-themed input[type="time"],
 html.oc-themed input[type="datetime-local"],
 html.oc-themed textarea,
 html.oc-themed select,
-html.oc-themed .ic-Input {
+html.oc-themed .ic-Input,
+html.oc-themed [class*="textInput__facade"] {
   background-color: var(--oc-bg-2);
   color: var(--oc-text-0);
   border-color: var(--oc-border);
+}
+
+html.oc-themed input[class*="textInput"] {
+  background-color: transparent;
+  color: var(--oc-text-0);
 }
 
 html.oc-themed input::placeholder,
@@ -365,6 +395,28 @@ html.oc-themed .ic-Table.ic-Table--striped tbody tr:nth-child(even) {
 
 html.oc-themed .ic-Table.ic-Table--hover-row tbody tr:hover {
   background-color: var(--oc-bg-2);
+}
+
+/* InstUI Table */
+html.oc-themed table[class*="view-table"],
+html.oc-themed thead[class*="-head"],
+html.oc-themed tbody[class*="view-body"],
+html.oc-themed tr[class*="view-row"] {
+  background-color: var(--oc-bg-1);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+html.oc-themed th[class*="colHeader"] {
+  background-color: var(--oc-bg-2);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+html.oc-themed td[class*="view-cell"] {
+  background-color: var(--oc-bg-1);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
 }
 
 /* Menus, popovers, dialogs, modals, tabs */

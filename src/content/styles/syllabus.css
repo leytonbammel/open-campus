@@ -1,0 +1,89 @@
+/* Syllabus page, course summary table, and sidebar mini calendar (scoped under html.oc-themed) */
+
+html.oc-themed #course_syllabus,
+html.oc-themed #syllabusContainer {
+  background-color: var(--oc-bg-0);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+html.oc-themed #syllabus,
+html.oc-themed table#syllabus {
+  background-color: var(--oc-bg-1);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+html.oc-themed #syllabus thead th {
+  background-color: var(--oc-bg-2);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+html.oc-themed #syllabus tbody tr.date,
+html.oc-themed #syllabus tbody th.day_date,
+html.oc-themed #syllabus tbody td.name,
+html.oc-themed #syllabus tbody td.dates {
+  background-color: var(--oc-bg-1);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+html.oc-themed #syllabus tbody tr.date_passed th.day_date,
+html.oc-themed #syllabus tbody tr.date_passed td.name,
+html.oc-themed #syllabus tbody tr.date_passed td.dates {
+  background-color: var(--oc-bg-2);
+  color: var(--oc-text-1);
+}
+
+html.oc-themed #syllabus td.dates button {
+  background-color: transparent;
+  color: var(--oc-text-1);
+}
+
+/* Sidebar mini calendar */
+html.oc-themed .mini_month,
+html.oc-themed .mini-cal-header,
+html.oc-themed .mini-cal-month-and-year {
+  background-color: var(--oc-bg-0);
+  color: var(--oc-text-0);
+}
+
+html.oc-themed table.mini_calendar {
+  background-color: var(--oc-bg-1);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+html.oc-themed table.mini_calendar th {
+  background-color: var(--oc-bg-2);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+html.oc-themed table.mini_calendar td {
+  background-color: var(--oc-bg-1);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+html.oc-themed table.mini_calendar .day_number {
+  color: var(--oc-text-1);
+}
+
+html.oc-themed table.mini_calendar td.has_event {
+  background-color: var(--oc-bg-2);
+}
+
+html.oc-themed table.mini_calendar td.has_event .day_number {
+  color: var(--oc-text-0);
+}
+
+html.oc-themed table.mini_calendar td.today {
+  background-color: var(--oc-link);
+  border-color: var(--oc-link);
+}
+
+html.oc-themed table.mini_calendar td.today .day_number {
+  color: var(--oc-bg-0);
+}
