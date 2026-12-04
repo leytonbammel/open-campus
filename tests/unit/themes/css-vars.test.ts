@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { contrastRatio } from '../../../src/lib/color';
 import { CSS_VARS, themeToVars, varsToCss } from '../../../src/lib/themes/css-vars';
@@ -67,6 +69,23 @@ describe('themeToVars', () => {
     expect(known['--oc-font']).toBe('"Inter", sans-serif');
     const unknown = themeToVars({ ...sample, font: 'x"; } *{' });
     expect(unknown['--oc-font']).toBe('inherit');
+  });
+});
+
+describe('--oc-sidebar-color', () => {
+  test.each([
+    ['solid', { kind: 'solid' as const }],
+    ['gradient', { kind: 'gradient' as const, from: '#112233', to: '#445566' }],
+    ['image', { kind: 'image' as const, url: 'https://i.example/a.png' }],
+  ])('is the plain sidebar color for a %s sidebar', (_label, sidebarStyle) => {
+    const v = themeToVars({ ...sample, sidebarStyle });
+    expect(v['--oc-sidebar-color']).toBe(sample.colors.sidebar);
+  });
+
+  test('Canvas nav brand variable gets the solid color, not the gradient/image value', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/content/styles/global-nav.css'), 'utf8');
+    const decl = /--ic-brand-global-nav-bgd:\s*([^;]+);/.exec(css)?.[1]?.trim();
+    expect(decl).toBe('var(--oc-sidebar-color)');
   });
 });
 

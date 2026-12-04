@@ -64,6 +64,7 @@ function isValidCssVarValue(name: CssVarName, val: string): boolean {
     case '--oc-text-2':
     case '--oc-link':
     case '--oc-border':
+    case '--oc-sidebar-color':
     case '--oc-sidebar-text':
       return isHexColor(val);
   }

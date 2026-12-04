@@ -11,6 +11,7 @@ export const CSS_VARS = [
   '--oc-link',
   '--oc-border',
   '--oc-sidebar-bg',
+  '--oc-sidebar-color',
   '--oc-sidebar-text',
   '--oc-font',
 ] as const;
@@ -40,6 +41,8 @@ export function themeToVars(theme: Theme): Record<CssVarName, string> {
     '--oc-link': colors.links,
     '--oc-border': colors.borders,
     '--oc-sidebar-bg': sidebarBgCss(sidebarStyle, colors.sidebar),
+    // Always a plain color: Canvas uses its nav brand variable where gradients and url() are invalid.
+    '--oc-sidebar-color': colors.sidebar,
     '--oc-sidebar-text': colors.sidebarText,
     '--oc-font': font ? fontFamilyCss(font) : 'inherit',
   };

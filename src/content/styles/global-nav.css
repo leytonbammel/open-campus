@@ -1,7 +1,9 @@
 /* Global navigation sidebar and slide-out nav tray (scoped under html.oc-themed) */
 
 html.oc-themed {
-  --ic-brand-global-nav-bgd: var(--oc-sidebar-bg);
+  /* Canvas uses this in background-color/box-shadow, so it must be a plain color;
+     gradients and images are painted on the nav itself below. */
+  --ic-brand-global-nav-bgd: var(--oc-sidebar-color);
   --ic-brand-global-nav-logo-bgd: transparent;
   --ic-brand-global-nav-ic-icon-svg-fill: var(--oc-sidebar-text);
   --ic-brand-global-nav-ic-icon-svg-fill--active: var(--oc-text-0);
@@ -26,6 +28,8 @@ html.oc-themed #header,
 html.oc-themed .ic-app-header,
 html.oc-themed #mobile-header {
   background: var(--oc-sidebar-bg) !important;
+  /* Shown under a gradient/image sidebar while the image loads, or if it fails. */
+  background-color: var(--oc-sidebar-color) !important;
   color: var(--oc-sidebar-text);
 }
 
