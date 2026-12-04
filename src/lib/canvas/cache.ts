@@ -17,8 +17,8 @@ function isEntry(value: unknown): value is CacheEntry {
 
 /**
  * Returns `load()`'s result, cached in local storage per origin, Canvas user and `name`
- * for `ttlMs`.
- * When the current user cannot be determined the cache is neither read nor written.
+ * for `ttlMs`. When the current user cannot be determined, or storage cannot be read, the result
+ * comes straight from `load()`; a failed write is ignored.
  */
 export async function cached<T>(
   name: string,
@@ -34,12 +34,21 @@ export async function cached<T>(
   }
 
   const key = `${PREFIX}${location.origin}|${userId}|${name}`;
-  const entry: unknown = (await browser.storage.local.get(key))[key];
+  let entry: unknown;
+  try {
+    entry = (await browser.storage.local.get(key))[key];
+  } catch {
+    return load();
+  }
   const time = now();
   if (isEntry(entry) && entry.at <= time && time - entry.at < ttlMs) return entry.data as T;
 
   const data = await load();
-  await browser.storage.local.set({ [key]: { at: now(), data } satisfies CacheEntry });
+  try {
+    await browser.storage.local.set({ [key]: { at: now(), data } satisfies CacheEntry });
+  } catch {
+    // Storage unavailable (e.g. extension context invalidated): the data is still good.
+  }
   return data;
 }
 

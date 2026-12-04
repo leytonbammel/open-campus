@@ -2,7 +2,6 @@ import '../../content/styles/index.css';
 import { startThemeRuntime } from '../../content/theme-runtime';
 import { pruneCache } from '../../lib/canvas/cache';
 import { isLockdownBrowser, isQuizTakingUrl } from '../../lib/canvas/detect';
-import { clearSelfIfLoginPage } from '../../lib/canvas/self';
 
 export default defineContentScript({
   matches: ['https://*.instructure.com/*'],
@@ -17,7 +16,6 @@ export default defineContentScript({
     }
 
     void startThemeRuntime(document, window);
-    clearSelfIfLoginPage(new URL(window.location.href));
     void pruneCache().catch(() => undefined);
 
     if (import.meta.env.MODE === 'development') {
