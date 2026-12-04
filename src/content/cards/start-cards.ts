@@ -1,7 +1,7 @@
 import { getCardSettings, watchSettings, type CardSettings } from '../../lib/storage/settings';
 import type { ResolvedTheme } from '../../lib/themes/theme-cache';
 import { currentResolved, onResolvedChange } from '../theme-runtime';
-import { findCards, findDashboardContainer, type CardRef } from './card-dom';
+import { findCards, type CardRef } from './card-dom';
 import { applyCardLook, applyDashboardLayout, computeCardLook } from './card-look';
 
 export function startCards(
@@ -12,8 +12,6 @@ export function startCards(
   let cardSettings: CardSettings | null = null;
   let theme: ResolvedTheme | null = currentResolved();
   let rafId: number | null = null;
-  let observedTarget: Node | null = null;
-  let watchingContainer = false;
 
   const scheduleFrame = (cb: () => void): number => {
     const raf = doc.defaultView?.requestAnimationFrame ?? globalThis.requestAnimationFrame;
@@ -51,32 +49,13 @@ export function startCards(
 
   const observer = new MutationObserver(() => {
     if (stopped) return;
-    if (!watchingContainer || !observedTarget?.isConnected) {
-      attachObserver();
-    }
     scheduleApply();
   });
 
-  const attachObserver = (): void => {
-    if (stopped) return;
-    const container = findDashboardContainer(doc);
-    if (container) {
-      if (observedTarget === container && watchingContainer) return;
-      observer.disconnect();
-      observer.observe(container, { childList: true, subtree: true });
-      observedTarget = container;
-      watchingContainer = true;
-      return;
-    }
-    const fallback = doc.body ?? doc.documentElement;
-    if (!fallback || (observedTarget === fallback && !watchingContainer)) return;
-    observer.disconnect();
-    observer.observe(fallback, { childList: true, subtree: true });
-    observedTarget = fallback;
-    watchingContainer = false;
-  };
-
-  attachObserver();
+  const observeTarget = doc.body ?? doc.documentElement;
+  if (observeTarget) {
+    observer.observe(observeTarget, { childList: true, subtree: true });
+  }
 
   const stopSettings = watchSettings((_s, nextCs) => {
     if (stopped) return;
@@ -110,8 +89,6 @@ export function startCards(
       rafId = null;
     }
     observer.disconnect();
-    observedTarget = null;
-    watchingContainer = false;
     stopSettings();
     stopTheme();
   };

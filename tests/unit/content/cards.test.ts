@@ -235,6 +235,32 @@ describe('applyCardLook & applyDashboardLayout', () => {
     expect(c0!.el.classList.contains('oc-card-has-image')).toBe(false);
   });
 
+  test('card with Canvas header_image gets oc-card-colored without oc-card-has-image when only colored', () => {
+    const [c0] = findCards(document);
+    expect(c0!.el.querySelector('.ic-DashboardCard__header_image')).not.toBeNull();
+
+    applyCardLook(c0!, { color: '#336699', image: null }, DEFAULT_CARD_SETTINGS);
+    expect(c0!.el.classList.contains('oc-card-colored')).toBe(true);
+    expect(c0!.el.classList.contains('oc-card-has-image')).toBe(false);
+    expect(c0!.el.style.getPropertyValue('--oc-card-color')).toBe('#336699');
+
+    applyCardLook(
+      c0!,
+      { color: '#336699', image: 'https://example.com/banner.jpg' },
+      { ...DEFAULT_CARD_SETTINGS, hideOverlay: false },
+    );
+    expect(c0!.el.classList.contains('oc-card-colored')).toBe(true);
+    expect(c0!.el.classList.contains('oc-card-has-image')).toBe(true);
+    expect(c0!.el.classList.contains('oc-card-no-overlay')).toBe(false);
+
+    applyCardLook(
+      c0!,
+      { color: '#336699', image: 'https://example.com/banner.jpg' },
+      { ...DEFAULT_CARD_SETTINGS, hideOverlay: true },
+    );
+    expect(c0!.el.classList.contains('oc-card-no-overlay')).toBe(true);
+  });
+
   test('applyDashboardLayout toggles html classes', () => {
     applyDashboardLayout(document, {
       ...DEFAULT_CARD_SETTINGS,
@@ -334,6 +360,42 @@ describe('startCards', () => {
     expect(cards[0]!.el.style.getPropertyValue('--oc-card-color')).toBe(PRESET_0.cardPalette[0]);
   });
 
+  test('picks up cards when entire .ic-DashboardCard__box is removed and replaced', async () => {
+    applyResolved(document, PRESET_0);
+    await fakeBrowser.storage.sync.set({
+      cardSettings: {
+        ...DEFAULT_CARD_SETTINGS,
+        perCardColors: { '301': '#22aa66' },
+      },
+    });
+
+    track(startCards(document));
+    await flushFrame();
+
+    const oldBox = document.querySelector('.ic-DashboardCard__box')!;
+    oldBox.remove();
+
+    const freshBox = document.createElement('div');
+    freshBox.className = 'ic-DashboardCard__box';
+    freshBox.innerHTML = `
+      <div class="ic-DashboardCard__box__container">
+        <div class="ic-DashboardCard">
+          <div class="ic-DashboardCard__header">
+            <div class="ic-DashboardCard__header_hero"></div>
+            <a href="/courses/301" class="ic-DashboardCard__link">Course 301</a>
+          </div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(freshBox);
+
+    await flushFrame();
+
+    const newCards = findCards(document);
+    expect(newCards.map((c) => c.courseId)).toEqual(['301']);
+    expect(newCards[0]!.el.style.getPropertyValue('--oc-card-color')).toBe('#22aa66');
+  });
+
   test('stop() disconnects observer and listeners', async () => {
     applyResolved(document, PRESET_0);
     const stop = startCards(document);
@@ -370,5 +432,17 @@ describe('cards.css scoping', () => {
         expect(selector).toMatch(allowedPrefix);
       }
     }
+  });
+
+  test('colored cards without user image hide Canvas header image and show hero at full opacity', () => {
+    const cssPath = resolve(process.cwd(), 'src/content/styles/cards.css');
+    const css = readFileSync(cssPath, 'utf8');
+
+    expect(css).toMatch(
+      /\.oc-card-colored:not\(\.oc-card-has-image\)\s+\.ic-DashboardCard__header_image\s*\{[^}]*background-image:\s*none\s*!important;/,
+    );
+    expect(css).toMatch(
+      /\.oc-card-colored:not\(\.oc-card-has-image\)\s+\.ic-DashboardCard__header_hero\s*\{[^}]*opacity:\s*1\s*!important;/,
+    );
   });
 });

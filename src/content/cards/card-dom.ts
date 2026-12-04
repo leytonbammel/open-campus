@@ -8,8 +8,6 @@ const CARD_SELECTOR = '.ic-DashboardCard';
 const PRIMARY_LINK_SELECTOR = 'a.ic-DashboardCard__link[href]';
 const FALLBACK_LINK_SELECTOR = 'a[href*="/courses/"]';
 const COURSE_ID_RE = /\/courses\/([^/?#]+)/;
-const CONTAINER_SELECTOR =
-  '.ic-DashboardCard__box, .ic-DashboardCard__box__container, #DashboardCard_Container';
 
 function extractCourseId(card: HTMLElement): string | null {
   const link =
@@ -29,8 +27,4 @@ export function findCards(root: ParentNode): CardRef[] {
     cards.push({ courseId, el, index: cards.length });
   }
   return cards;
-}
-
-export function findDashboardContainer(root: ParentNode): HTMLElement | null {
-  return root.querySelector<HTMLElement>(CONTAINER_SELECTOR);
 }
