@@ -1,22 +1,39 @@
 import '../../content/styles/index.css';
+import { startCards } from '../../content/cards/start-cards';
 import { startThemeRuntime } from '../../content/theme-runtime';
 import { pruneCache } from '../../lib/canvas/cache';
-import { isLockdownBrowser, isQuizTakingUrl } from '../../lib/canvas/detect';
+import {
+  classifyPage,
+  isCanvasDocument,
+  isLockdownBrowser,
+  isQuizTakingUrl,
+} from '../../lib/canvas/detect';
 
 export default defineContentScript({
   matches: ['https://*.instructure.com/*'],
   excludeGlobs: ['*://*quiz-lti*', '*://*canvadocs*'],
   runAt: 'document_start',
   main() {
-    if (
-      isQuizTakingUrl(new URL(window.location.href)) ||
-      isLockdownBrowser(navigator.userAgent)
-    ) {
+    const url = new URL(window.location.href);
+    if (isQuizTakingUrl(url) || isLockdownBrowser(navigator.userAgent)) {
       return;
     }
 
     void startThemeRuntime(document, window);
     void pruneCache().catch(() => undefined);
+
+    if (classifyPage(url) === 'dashboard') {
+      const initCards = () => {
+        if (isCanvasDocument(document)) {
+          startCards(document);
+        }
+      };
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initCards, { once: true });
+      } else {
+        initCards();
+      }
+    }
 
     if (import.meta.env.MODE === 'development') {
       const mount = () => {
