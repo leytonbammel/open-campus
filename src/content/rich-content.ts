@@ -9,6 +9,11 @@ export interface Rgba {
 
 export type RichContentFix = 'light' | 'dark' | null;
 
+export interface CandidateColors {
+  light: Rgba;
+  dark: Rgba;
+}
+
 export const RICH_CONTENT_CONTAINERS =
   '.user_content, .show-content, .syllabus_content, #course_syllabus, .ic-announcement-row__content, .ic-discussion-row__content';
 
@@ -38,11 +43,39 @@ export function createRichContentCore() {
     'OPTION',
   ]);
 
+  const DEFAULT_TEXT_CANDIDATES: CandidateColors = {
+    light: { r: 245, g: 247, b: 250, a: 1 }, // #f5f7fa
+    dark: { r: 31, g: 35, b: 40, a: 1 }, // #1f2328
+  };
+  const DEFAULT_LINK_CANDIDATES: CandidateColors = {
+    light: { r: 138, g: 180, b: 248, a: 1 }, // #8ab4f8
+    dark: { r: 11, g: 92, b: 173, a: 1 }, // #0b5cad
+  };
+
   function parseCssColor(value: string): Rgba | null {
     const trimmed = value.trim().toLowerCase();
     if (!trimmed) return null;
     if (trimmed === 'transparent') {
       return { r: 0, g: 0, b: 0, a: 0 };
+    }
+
+    const hexMatch = /^#([0-9a-f]{3}|[0-9a-f]{6})$/.exec(trimmed);
+    if (hexMatch) {
+      const hex = hexMatch[1]!;
+      if (hex.length === 3) {
+        return {
+          r: Number.parseInt(hex[0]! + hex[0]!, 16),
+          g: Number.parseInt(hex[1]! + hex[1]!, 16),
+          b: Number.parseInt(hex[2]! + hex[2]!, 16),
+          a: 1,
+        };
+      }
+      return {
+        r: Number.parseInt(hex.slice(0, 2), 16),
+        g: Number.parseInt(hex.slice(2, 4), 16),
+        b: Number.parseInt(hex.slice(4, 6), 16),
+        a: 1,
+      };
     }
 
     const rgbMatch = /^rgba?\(\s*([^)]+)\s*\)$/.exec(trimmed);
@@ -104,16 +137,21 @@ export function createRichContentCore() {
   /**
    * Classifies whether text with `textRgb` over `bgRgbStack` (innermost-first non-transparent
    * background layers) fails WCAG 4.5:1 contrast, returning:
-   * - `'light'` when effective background is dark (luminance < 0.5)
-   * - `'dark'` when effective background is light (luminance >= 0.5)
+   * - `'light'` or `'dark'` — whichever candidate color achieves the higher contrast ratio
+   *   against the effective background
    * - `null` when contrast already meets >= 4.5:1
    */
-  function classify(textRgb: Rgba, bgRgbStack: readonly Rgba[]): RichContentFix {
+  function classify(
+    textRgb: Rgba,
+    bgRgbStack: readonly Rgba[],
+    candidates: CandidateColors = DEFAULT_TEXT_CANDIDATES,
+  ): RichContentFix {
     let effectiveBg: Rgba = { r: 255, g: 255, b: 255, a: 1 };
     for (let i = bgRgbStack.length - 1; i >= 0; i--) {
       const layer = bgRgbStack[i]!;
       if (layer.a <= 0) continue;
-      effectiveBg = layer.a >= 0.999 ? { r: layer.r, g: layer.g, b: layer.b, a: 1 } : blendOver(layer, effectiveBg);
+      effectiveBg =
+        layer.a >= 0.999 ? { r: layer.r, g: layer.g, b: layer.b, a: 1 } : blendOver(layer, effectiveBg);
     }
 
     const effectiveFg = textRgb.a < 1 ? blendOver(textRgb, effectiveBg) : textRgb;
@@ -121,7 +159,9 @@ export function createRichContentCore() {
       return null;
     }
 
-    return relativeLuminance(effectiveBg.r, effectiveBg.g, effectiveBg.b) < 0.5 ? 'light' : 'dark';
+    const lightRatio = contrastRatio(candidates.light, effectiveBg);
+    const darkRatio = contrastRatio(candidates.dark, effectiveBg);
+    return lightRatio >= darkRatio ? 'light' : 'dark';
   }
 
   function hasDirectNonEmptyText(el: Element): boolean {
@@ -157,8 +197,21 @@ export function createRichContentCore() {
     // are measured against their natural/author colors after a theme change.
     clearRichContent(doc);
 
+    const rootStyle = view.getComputedStyle(root);
+    const readVarColor = (name: string, fallback: Rgba): Rgba => {
+      if (typeof rootStyle.getPropertyValue !== 'function') return fallback;
+      return parseCssColor(rootStyle.getPropertyValue(name)) ?? fallback;
+    };
+    const textCandidates: CandidateColors = {
+      light: readVarColor('--oc-fix-light', DEFAULT_TEXT_CANDIDATES.light),
+      dark: readVarColor('--oc-fix-dark', DEFAULT_TEXT_CANDIDATES.dark),
+    };
+    const linkCandidates: CandidateColors = {
+      light: readVarColor('--oc-fix-link-light', DEFAULT_LINK_CANDIDATES.light),
+      dark: readVarColor('--oc-fix-link-dark', DEFAULT_LINK_CANDIDATES.dark),
+    };
+
     const visited = new Set<Element>();
-    const pending: { el: Element; attr: string; value: 'light' | 'dark' }[] = [];
 
     const inspect = (el: Element): void => {
       if (visited.has(el)) return;
@@ -188,10 +241,12 @@ export function createRichContentCore() {
         node = node.parentElement;
       }
 
-      const fix = classify(textRgb, bgStack);
+      const isLink = el.tagName === 'A' || el.closest('a') !== null;
+      const fix = classify(textRgb, bgStack, isLink ? linkCandidates : textCandidates);
       if (fix !== null) {
-        const isLink = el.tagName === 'A' || el.closest('a') !== null;
-        pending.push({ el, attr: isLink ? FIX_LINK_ATTR : FIX_ATTR, value: fix });
+        // Apply immediately in document order so descendants see the inherited fix color
+        // when their own getComputedStyle() is measured.
+        el.setAttribute(isLink ? FIX_LINK_ATTR : FIX_ATTR, fix);
       }
     };
 
@@ -200,10 +255,6 @@ export function createRichContentCore() {
       for (const el of container.querySelectorAll('*')) {
         inspect(el);
       }
-    }
-
-    for (const item of pending) {
-      item.el.setAttribute(item.attr, item.value);
     }
   }
 

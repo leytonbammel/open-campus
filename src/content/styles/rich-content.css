@@ -1,5 +1,18 @@
 /* Teacher- and user-written rich HTML content across Canvas (scoped under html.oc-themed) */
 
+/* Candidate colors for rich-content contrast fixes: genuinely light/dark on every preset */
+html.oc-themed {
+  --oc-fix-light: #f5f7fa;
+  --oc-fix-dark: #1f2328;
+  --oc-fix-link-light: #8ab4f8;
+  --oc-fix-link-dark: #0b5cad;
+}
+
+html.oc-themed.oc-dark {
+  --oc-fix-light: var(--oc-text-0);
+  --oc-fix-link-light: var(--oc-link);
+}
+
 html.oc-themed .user_content,
 html.oc-themed .show-content,
 html.oc-themed .syllabus_content,
@@ -28,17 +41,17 @@ html.oc-themed :is(.user_content, .show-content, .syllabus_content, #course_syll
 
 /* Per-element contrast fixes applied by src/content/rich-content.ts only when WCAG ratio < 4.5 */
 html.oc-themed [data-oc-fix="light"] {
-  color: var(--oc-text-0) !important;
+  color: var(--oc-fix-light) !important;
 }
 
 html.oc-themed [data-oc-fix="dark"] {
-  color: #1f2328 !important;
+  color: var(--oc-fix-dark) !important;
 }
 
 html.oc-themed [data-oc-fix-link="light"] {
-  color: var(--oc-link) !important;
+  color: var(--oc-fix-link-light) !important;
 }
 
 html.oc-themed [data-oc-fix-link="dark"] {
-  color: #0b5cad !important;
+  color: var(--oc-fix-link-dark) !important;
 }

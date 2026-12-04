@@ -192,6 +192,23 @@ for (const presetSlug of ['midnight', 'plum', 'paper'] as const) {
             <span id="transparent-bg-dark" style="color:#000000;background-color:transparent">Google Docs pasted black text</span>
             <span id="passing-coral" style="color:#ff6b6b">Passing coral text</span>
             <font id="legacy-font" color="#000">Legacy font tag text</font>
+            <p id="nested-p" style="color:#000000">Dark parent text <span id="nested-p-hl" style="background-color:#ffff00">yellow child</span></p>
+            <p id="nested-rce" style="color:#000000">RCE outer <span>nested <span id="nested-rce-hl" style="background-color:#ffff00">rce yellow</span></span></p>
+            <font id="nested-font" color="#000">Font parent <span id="nested-font-hl" style="background-color:#ffff00">font yellow</span></font>
+            <table>
+              <tbody>
+                <tr>
+                  <td id="nested-td" style="color:#000">Cell parent <span id="nested-td-hl" style="background:#d9ead3">cell green</span></td>
+                </tr>
+              </tbody>
+            </table>
+            <span id="mid-orange" style="background-color:#ff9900">Mid orange highlight</span>
+            <span id="mid-gray" style="background-color:#999999">Mid gray highlight</span>
+            <span id="mid-darkgray" style="background-color:darkgray">Mid darkgray highlight</span>
+            <div id="black-box" style="background-color:#000000">
+              <p id="black-box-p">Plain text on black</p>
+              <a id="black-box-link" href="#x">Link on black</a>
+            </div>
             <img id="rc-img" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" width="10" height="10" alt="sample" />
           </div>
         </body>

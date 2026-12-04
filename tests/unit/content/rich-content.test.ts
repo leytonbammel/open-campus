@@ -49,9 +49,17 @@ describe('classify (pure WCAG 4.5:1 rich-content classifier)', () => {
   });
 
   test('composites semi-transparent background layers over outer layers', () => {
-    // 50% white over black = rgb(127.5, 127.5, 127.5), luminance ~0.21 (< 0.5)
-    // Dark text on mid-grey fails 4.5:1 -> needs 'light'
-    expect(classify(rgb(40, 40, 40), [rgb(255, 255, 255, 0.5), rgb(0, 0, 0)])).toBe('light');
+    // 25% white over black = rgb(64, 64, 64) -> dark composite, light candidate wins
+    expect(classify(rgb(40, 40, 40), [rgb(255, 255, 255, 0.25), rgb(0, 0, 0)])).toBe('light');
+    // 75% white over black = rgb(191, 191, 191) -> light composite, dark candidate wins
+    expect(classify(rgb(230, 237, 243), [rgb(255, 255, 255, 0.75), rgb(0, 0, 0)])).toBe('dark');
+  });
+
+  test('picks higher-contrast candidate on mid-tone backgrounds (#ff9900, #999999, darkgray)', () => {
+    const lightText = rgb(230, 237, 243);
+    expect(classify(lightText, [rgb(255, 153, 0)])).toBe('dark'); // #ff9900
+    expect(classify(lightText, [rgb(153, 153, 153)])).toBe('dark'); // #999999
+    expect(classify(lightText, [rgb(169, 169, 169)])).toBe('dark'); // darkgray
   });
 
   test('defaults to white background when bgRgbStack is empty', () => {
@@ -120,6 +128,37 @@ describe('scanRichContent and startRichContent (DOM pass)', () => {
     document.documentElement.classList.remove('oc-themed');
     scanRichContent(document);
     expect(document.querySelectorAll('[data-oc-fix], [data-oc-fix-link]').length).toBe(0);
+  });
+
+  test('applies ancestor marker before measuring descendants so inherited color is re-classified', () => {
+    document.documentElement.classList.add('oc-themed', 'oc-dark');
+    document.body.innerHTML = `
+      <div class="user_content">
+        <p id="parent">Dark parent <span id="child">Yellow highlight</span></p>
+      </div>
+    `;
+    const parent = document.getElementById('parent')!;
+    const child = document.getElementById('child')!;
+
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((el: Element) => {
+      if (el === document.body) {
+        return { color: 'rgb(230, 237, 243)', backgroundColor: 'rgb(13, 17, 23)', display: 'block', visibility: 'visible' } as CSSStyleDeclaration;
+      }
+      if (el === parent) {
+        return { color: 'rgb(0, 0, 0)', backgroundColor: 'rgba(0, 0, 0, 0)', display: 'block', visibility: 'visible' } as CSSStyleDeclaration;
+      }
+      if (el === child) {
+        // Simulates browser inheritance: once parent gets data-oc-fix="light", child inherits light text.
+        const inherited = parent.getAttribute('data-oc-fix') === 'light' ? 'rgb(230, 237, 243)' : 'rgb(0, 0, 0)';
+        return { color: inherited, backgroundColor: 'rgb(255, 255, 0)', display: 'inline', visibility: 'visible' } as CSSStyleDeclaration;
+      }
+      return { color: 'rgb(230, 237, 243)', backgroundColor: 'rgba(0, 0, 0, 0)', display: 'block', visibility: 'visible' } as CSSStyleDeclaration;
+    });
+
+    scanRichContent(document);
+
+    expect(parent.getAttribute('data-oc-fix')).toBe('light');
+    expect(child.getAttribute('data-oc-fix')).toBe('dark');
   });
 
   test('startRichContent re-runs on theme changes and container mutations without looping', async () => {
