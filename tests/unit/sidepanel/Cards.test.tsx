@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { browser } from 'wxt/browser';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import CardsSection from '../../../src/entrypoints/sidepanel/sections/Cards';
+import { readKnownCourses } from '../../../src/lib/storage/known-courses';
 import * as settingsStore from '../../../src/lib/storage/settings';
 import { SettingsTooLargeError } from '../../../src/lib/storage/settings';
 import { t } from '../../../src/lib/strings';
@@ -34,7 +35,6 @@ describe('Side panel Cards section', () => {
       'fullWidth',
     ];
 
-    // Wait for initial load
     await screen.findByRole('switch', { name: t.cards.toggles.useThemePalette });
 
     for (const key of toggleKeys) {
@@ -57,25 +57,63 @@ describe('Side panel Cards section', () => {
     });
   });
 
-  test('assignment count clamps to 1-10 and saves', async () => {
+  test('clicking one switch 4 times quickly settles on the 4th click in storage and UI', async () => {
+    render(<CardsSection />);
+
+    const toggle = await screen.findByRole('switch', { name: t.cards.toggles.condensed });
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+
+    // 4 rapid clicks: true -> false -> true -> false
+    fireEvent.click(toggle);
+    fireEvent.click(toggle);
+    fireEvent.click(toggle);
+    fireEvent.click(toggle);
+
+    await waitFor(async () => {
+      expect((await settingsStore.getCardSettings()).condensed).toBe(false);
+      expect(toggle.getAttribute('aria-checked')).toBe('false');
+    });
+
+    // 3 rapid clicks: true -> false -> true
+    fireEvent.click(toggle);
+    fireEvent.click(toggle);
+    fireEvent.click(toggle);
+
+    await waitFor(async () => {
+      expect((await settingsStore.getCardSettings()).condensed).toBe(true);
+      expect(toggle.getAttribute('aria-checked')).toBe('true');
+    });
+  });
+
+  test('assignment count debounces, clamps to 1-10, and flushes on blur', async () => {
     render(<CardsSection />);
 
     const countInput = (await screen.findByLabelText(t.cards.assignmentCountLabel)) as HTMLInputElement;
+    vi.useFakeTimers();
+
     fireEvent.change(countInput, { target: { value: '7' } });
+    expect((await settingsStore.getCardSettings()).assignmentCount).toBe(3);
 
-    await waitFor(async () => {
-      expect((await settingsStore.getCardSettings()).assignmentCount).toBe(7);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(450);
     });
+    expect((await settingsStore.getCardSettings()).assignmentCount).toBe(7);
 
+    // Clamp > 10 and flush on blur
     fireEvent.change(countInput, { target: { value: '25' } });
-    await waitFor(async () => {
-      expect((await settingsStore.getCardSettings()).assignmentCount).toBe(10);
+    await act(async () => {
+      fireEvent.blur(countInput);
+      await Promise.resolve();
     });
+    expect((await settingsStore.getCardSettings()).assignmentCount).toBe(10);
 
+    // Clamp < 1 and flush on blur
     fireEvent.change(countInput, { target: { value: '0' } });
-    await waitFor(async () => {
-      expect((await settingsStore.getCardSettings()).assignmentCount).toBe(1);
+    await act(async () => {
+      fireEvent.blur(countInput);
+      await Promise.resolve();
     });
+    expect((await settingsStore.getCardSettings()).assignmentCount).toBe(1);
   });
 
   test('shows empty state when no knownCourses exist', async () => {
@@ -92,8 +130,8 @@ describe('Side panel Cards section', () => {
     });
 
     const { unmount } = render(<CardsSection />);
-    expect(await screen.findByText('Organic Chemistry')).toBeTruthy();
-    expect(screen.getByText('World History')).toBeTruthy();
+    expect(await screen.findByRole('listitem', { name: 'Organic Chemistry' })).toBeTruthy();
+    expect(screen.getByRole('listitem', { name: 'World History' })).toBeTruthy();
     expect(screen.queryByText('school.instructure.com')).toBeNull();
     unmount();
 
@@ -104,7 +142,7 @@ describe('Side panel Cards section', () => {
     render(<CardsSection />);
     expect(await screen.findByText('school.instructure.com')).toBeTruthy();
     expect(screen.getByText('other.instructure.com')).toBeTruthy();
-    expect(screen.getByText('Art Studio')).toBeTruthy();
+    expect(screen.getByRole('listitem', { name: 'Art Studio' })).toBeTruthy();
   });
 
   test('per-card color saves for that course (debounced and flushed on blur)', async () => {
@@ -113,8 +151,7 @@ describe('Side panel Cards section', () => {
     });
 
     render(<CardsSection />);
-    const courseTitle = await screen.findByText('Organic Chemistry');
-    const row = courseTitle.closest('li')!;
+    const row = await screen.findByRole('listitem', { name: 'Organic Chemistry' });
 
     vi.useFakeTimers();
     const colorInput = within(row).getByLabelText(/color picker/i) as HTMLInputElement;
@@ -140,6 +177,51 @@ describe('Side panel Cards section', () => {
     expect((await settingsStore.getCardSettings()).perCardColors['7']).toBe('#123456');
   });
 
+  test('quick color edits on course A then course B both save without clobbering', async () => {
+    await browser.storage.local.set({
+      'knownCourses:https://school.instructure.com': [
+        { id: '7', name: 'Organic Chemistry' },
+        { id: '8', name: 'World History' },
+      ],
+    });
+
+    render(<CardsSection />);
+    const rowA = await screen.findByRole('listitem', { name: 'Organic Chemistry' });
+    const rowB = screen.getByRole('listitem', { name: 'World History' });
+
+    const hexA = within(rowA).getByLabelText(t.cards.courseColorLabel);
+    const hexB = within(rowB).getByLabelText(t.cards.courseColorLabel);
+
+    fireEvent.change(hexA, { target: { value: '#112233' } });
+    fireEvent.blur(hexA);
+    fireEvent.change(hexB, { target: { value: '#445566' } });
+    fireEvent.blur(hexB);
+
+    await waitFor(async () => {
+      const saved = await settingsStore.getCardSettings();
+      expect(saved.perCardColors['7']).toBe('#112233');
+      expect(saved.perCardColors['8']).toBe('#445566');
+    });
+  });
+
+  test('unmounting flushes pending debounced edits', async () => {
+    await browser.storage.local.set({
+      'knownCourses:https://school.instructure.com': [{ id: '7', name: 'Organic Chemistry' }],
+    });
+
+    const { unmount } = render(<CardsSection />);
+    const row = await screen.findByRole('listitem', { name: 'Organic Chemistry' });
+    const hexInput = within(row).getByLabelText(t.cards.courseColorLabel);
+
+    fireEvent.change(hexInput, { target: { value: '#654321' } });
+    // Unmount before 400ms debounce timer fires and without blurring
+    unmount();
+
+    await waitFor(async () => {
+      expect((await settingsStore.getCardSettings()).perCardColors['7']).toBe('#654321');
+    });
+  });
+
   test('per-card image URL validates with isSafeImageUrl, clears when empty, and reset clears both', async () => {
     await browser.storage.local.set({
       'knownCourses:https://school.instructure.com': [{ id: '7', name: 'Organic Chemistry' }],
@@ -149,8 +231,7 @@ describe('Side panel Cards section', () => {
     });
 
     render(<CardsSection />);
-    const courseTitle = await screen.findByText('Organic Chemistry');
-    const row = courseTitle.closest('li')!;
+    const row = await screen.findByRole('listitem', { name: 'Organic Chemistry' });
     const imageInput = within(row).getByLabelText(t.cards.courseImageLabel) as HTMLInputElement;
 
     // Invalid URL shows inline error and is not saved
@@ -170,8 +251,10 @@ describe('Side panel Cards section', () => {
       );
     });
 
-    // Reset removes both color and image overrides for that course
-    const resetBtn = within(row).getByRole('button', { name: t.cards.resetCourse });
+    // Reset button has accessible name including course name and removes both overrides
+    const resetBtn = screen.getByRole('button', {
+      name: `${t.cards.resetCourse} Organic Chemistry`,
+    });
     fireEvent.click(resetBtn);
 
     await waitFor(async () => {
@@ -192,6 +275,24 @@ describe('Side panel Cards section', () => {
     await waitFor(async () => {
       expect((await settingsStore.getCardSettings()).perCardImages['7']).toBeUndefined();
     });
+  });
+
+  test('readKnownCourses uses storage.local.getKeys when available to avoid reading unrelated keys', async () => {
+    await browser.storage.local.set({
+      savedThemes: { 'user:1': { name: 'Huge Theme' } },
+      'knownCourses:https://school.instructure.com': [{ id: '7', name: 'Organic Chemistry' }],
+    });
+
+    const getKeysSpy = vi
+      .spyOn(browser.storage.local, 'getKeys')
+      .mockResolvedValue(['savedThemes', 'knownCourses:https://school.instructure.com'] as never);
+    const getSpy = vi.spyOn(browser.storage.local, 'get');
+
+    const groups = await readKnownCourses();
+    expect(getKeysSpy).toHaveBeenCalledTimes(1);
+    expect(getSpy).toHaveBeenCalledWith(['knownCourses:https://school.instructure.com']);
+    expect(groups).toHaveLength(1);
+    expect(groups[0]!.courses).toEqual([{ id: '7', name: 'Organic Chemistry' }]);
   });
 
   test('too-large error shown', async () => {

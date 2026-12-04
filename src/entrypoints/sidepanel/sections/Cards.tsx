@@ -1,6 +1,12 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { browser } from 'wxt/browser';
 import {
+  KNOWN_COURSES_PREFIX,
+  readKnownCourses,
+  type KnownCourse,
+  type OriginCourseGroup,
+} from '@/lib/storage/known-courses';
+import {
   DEFAULT_CARD_SETTINGS,
   getCardSettings,
   SettingsTooLargeError,
@@ -11,81 +17,48 @@ import {
 import { t } from '@/lib/strings';
 import { isHexColor, isSafeImageUrl } from '@/lib/themes/schema';
 
-const KNOWN_COURSES_PREFIX = 'knownCourses:';
 const DEBOUNCE_MS = 400;
 const ASSIGNMENT_COUNT_MIN = 1;
 const ASSIGNMENT_COUNT_MAX = 10;
 
-interface KnownCourse {
-  id: string;
-  name: string;
-}
-
-interface OriginCourseGroup {
-  origin: string;
-  hostname: string;
-  courses: KnownCourse[];
-}
-
 type BooleanCardKey = keyof typeof t.cards.toggles;
+type CourseField = 'color' | 'image';
 
-const APPEARANCE_TOGGLES: readonly BooleanCardKey[] = [
-  'useThemePalette',
-  'useThemeImages',
-  'gradient',
-  'hideOverlay',
+interface ToggleGroup {
+  id: string;
+  heading: string;
+  keys: readonly BooleanCardKey[];
+  includeAssignmentCount?: boolean;
+}
+
+const TOGGLE_GROUPS: readonly ToggleGroup[] = [
+  {
+    id: 'appearance',
+    heading: t.cards.appearanceHeading,
+    keys: ['useThemePalette', 'useThemeImages', 'gradient', 'hideOverlay'],
+  },
+  {
+    id: 'extras',
+    heading: t.cards.extrasHeading,
+    keys: ['showGrades', 'gradesOnHover', 'showAssignments', 'showPastDue'],
+    includeAssignmentCount: true,
+  },
+  {
+    id: 'layout',
+    heading: t.cards.layoutHeading,
+    keys: ['condensed', 'fullWidth'],
+  },
 ];
-
-const EXTRAS_TOGGLES: readonly BooleanCardKey[] = [
-  'showGrades',
-  'gradesOnHover',
-  'showAssignments',
-  'showPastDue',
-];
-
-const LAYOUT_TOGGLES: readonly BooleanCardKey[] = ['condensed', 'fullWidth'];
 
 function clampAssignmentCount(value: number): number {
   return Math.min(ASSIGNMENT_COUNT_MAX, Math.max(ASSIGNMENT_COUNT_MIN, Math.round(value)));
 }
 
-function parseHostname(origin: string): string {
-  try {
-    return new URL(origin).hostname || origin;
-  } catch {
-    return origin;
-  }
-}
-
-function parseCourseList(raw: unknown): KnownCourse[] {
-  if (!Array.isArray(raw)) return [];
-  const out: KnownCourse[] = [];
-  const seen = new Set<string>();
-  for (const item of raw) {
-    if (typeof item !== 'object' || item === null) continue;
-    const record = item as Record<string, unknown>;
-    const id = typeof record.id === 'string' && record.id.length > 0 ? record.id : null;
-    const name = typeof record.name === 'string' && record.name.trim().length > 0 ? record.name.trim() : null;
-    if (!id || !name || seen.has(id)) continue;
-    seen.add(id);
-    out.push({ id, name });
-  }
-  return out;
-}
-
-async function readKnownCourses(): Promise<OriginCourseGroup[]> {
-  const all = await browser.storage.local.get(null);
-  const groups: OriginCourseGroup[] = [];
-  for (const [key, value] of Object.entries(all)) {
-    if (!key.startsWith(KNOWN_COURSES_PREFIX)) continue;
-    const origin = key.slice(KNOWN_COURSES_PREFIX.length);
-    if (!origin) continue;
-    const courses = parseCourseList(value);
-    if (courses.length === 0) continue;
-    groups.push({ origin, hostname: parseHostname(origin), courses });
-  }
-  groups.sort((a, b) => a.hostname.localeCompare(b.hostname) || a.origin.localeCompare(b.origin));
-  return groups;
+function omitKey<T>(record: Record<string, T>, key: string): Record<string, T> {
+  if (!(key in record)) return record;
+  const next = { ...record };
+  delete next[key];
+  return next;
 }
 
 interface ToggleRowProps {
@@ -133,17 +106,134 @@ export default function CardsSection() {
   const [error, setError] = useState<string | null>(null);
 
   const cardSettingsRef = useRef<CardSettings>(DEFAULT_CARD_SETTINGS);
+  const inFlightWritesRef = useRef(0);
   const hasLiveOrLocalUpdateRef = useRef(false);
   const writeSeqRef = useRef(0);
   const coursesSeqRef = useRef(0);
   const mountedRef = useRef(true);
   const pendingColorsRef = useRef<Map<string, string | null>>(new Map());
   const pendingImagesRef = useRef<Map<string, string | null>>(new Map());
+  const pendingCountRef = useRef<number | null>(null);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const baseId = useId();
   const headingId = `${baseId}-heading`;
   const countInputId = `${baseId}-assignment-count`;
+
+  function clearDebounceTimer() {
+    if (debounceTimerRef.current !== null) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+  }
+
+  function commitCardPatch(patch: Partial<CardSettings>, onSuccess?: () => void) {
+    if (mountedRef.current) setError(null);
+    hasLiveOrLocalUpdateRef.current = true;
+    const seq = ++writeSeqRef.current;
+    inFlightWritesRef.current += 1;
+    const next: CardSettings = { ...cardSettingsRef.current, ...patch };
+    cardSettingsRef.current = next;
+    if (mountedRef.current) setCardSettings(next);
+
+    void updateCardSettings(patch)
+      .then((persisted) => {
+        inFlightWritesRef.current = Math.max(0, inFlightWritesRef.current - 1);
+        if (!mountedRef.current) return;
+        onSuccess?.();
+        if (inFlightWritesRef.current === 0 && writeSeqRef.current === seq) {
+          cardSettingsRef.current = persisted;
+          setCardSettings(persisted);
+        }
+      })
+      .catch((err: unknown) => {
+        inFlightWritesRef.current = Math.max(0, inFlightWritesRef.current - 1);
+        if (!mountedRef.current) return;
+        setError(err instanceof SettingsTooLargeError ? t.cards.tooLarge : t.cards.saveError);
+        if (inFlightWritesRef.current > 0 || writeSeqRef.current !== seq) return;
+        void getCardSettings()
+          .then((persisted) => {
+            if (!mountedRef.current || inFlightWritesRef.current > 0 || writeSeqRef.current !== seq) {
+              return;
+            }
+            cardSettingsRef.current = persisted;
+            setCardSettings(persisted);
+          })
+          .catch(() => {});
+      });
+  }
+
+  function flushPendingEdits() {
+    clearDebounceTimer();
+    const hasColors = pendingColorsRef.current.size > 0;
+    const hasImages = pendingImagesRef.current.size > 0;
+    const pendingCount = pendingCountRef.current;
+    if (!hasColors && !hasImages && pendingCount === null) return;
+
+    const patch: Partial<CardSettings> = {};
+    const flushedColors = new Map(pendingColorsRef.current);
+    const flushedImages = new Map(pendingImagesRef.current);
+
+    if (hasColors) {
+      const nextColors = { ...cardSettingsRef.current.perCardColors };
+      for (const [courseId, val] of flushedColors) {
+        if (val === null) delete nextColors[courseId];
+        else nextColors[courseId] = val;
+      }
+      patch.perCardColors = nextColors;
+      pendingColorsRef.current.clear();
+    }
+
+    if (hasImages) {
+      const nextImages = { ...cardSettingsRef.current.perCardImages };
+      for (const [courseId, val] of flushedImages) {
+        if (val === null) delete nextImages[courseId];
+        else nextImages[courseId] = val;
+      }
+      patch.perCardImages = nextImages;
+      pendingImagesRef.current.clear();
+    }
+
+    if (pendingCount !== null) {
+      patch.assignmentCount = pendingCount;
+      pendingCountRef.current = null;
+    }
+
+    commitCardPatch(patch, () => {
+      if (flushedColors.size > 0) {
+        setColorDrafts((prev) => {
+          let next = prev;
+          for (const [courseId, val] of flushedColors) {
+            if (next[courseId] === (val ?? '')) next = omitKey(next, courseId);
+          }
+          return next;
+        });
+      }
+      if (flushedImages.size > 0) {
+        setImageDrafts((prev) => {
+          let next = prev;
+          for (const [courseId, val] of flushedImages) {
+            if (next[courseId] === (val ?? '')) next = omitKey(next, courseId);
+          }
+          return next;
+        });
+      }
+      if (pendingCount !== null) {
+        setCountDraft((prev) => (prev === String(pendingCount) ? null : prev));
+      }
+    });
+  }
+
+  function scheduleDebouncedFlush() {
+    clearDebounceTimer();
+    debounceTimerRef.current = setTimeout(() => {
+      debounceTimerRef.current = null;
+      flushPendingEdits();
+    }, DEBOUNCE_MS);
+  }
+
+  const flushOnUnmountRef = useRef(flushPendingEdits);
+  flushOnUnmountRef.current = flushPendingEdits;
 
   useEffect(() => {
     mountedRef.current = true;
@@ -161,7 +251,7 @@ export default function CardsSection() {
     };
 
     const unsubscribeSettings = watchSettings((_s, nextCardSettings) => {
-      if (cancelled) return;
+      if (cancelled || inFlightWritesRef.current > 0) return;
       hasLiveOrLocalUpdateRef.current = true;
       writeSeqRef.current += 1;
       cardSettingsRef.current = nextCardSettings;
@@ -193,37 +283,9 @@ export default function CardsSection() {
       mountedRef.current = false;
       unsubscribeSettings();
       browser.storage.onChanged.removeListener(onLocalStorageChanged);
-      if (debounceTimerRef.current !== null) {
-        clearTimeout(debounceTimerRef.current);
-        debounceTimerRef.current = null;
-      }
+      flushOnUnmountRef.current();
     };
   }, []);
-
-  function commitCardPatch(patch: Partial<CardSettings>, onSuccess?: () => void) {
-    setError(null);
-    hasLiveOrLocalUpdateRef.current = true;
-    const seq = ++writeSeqRef.current;
-    const next: CardSettings = { ...cardSettingsRef.current, ...patch };
-    cardSettingsRef.current = next;
-    setCardSettings(next);
-
-    void updateCardSettings(patch)
-      .then(() => {
-        if (mountedRef.current) onSuccess?.();
-      })
-      .catch((err: unknown) => {
-        if (!mountedRef.current) return;
-        setError(err instanceof SettingsTooLargeError ? t.cards.tooLarge : t.cards.saveError);
-        void getCardSettings()
-          .then((persisted) => {
-            if (!mountedRef.current || writeSeqRef.current !== seq) return;
-            cardSettingsRef.current = persisted;
-            setCardSettings(persisted);
-          })
-          .catch(() => {});
-      });
-  }
 
   function handleToggle(key: BooleanCardKey) {
     const nextValue = !cardSettingsRef.current[key];
@@ -233,115 +295,39 @@ export default function CardsSection() {
   function handleAssignmentCountChange(raw: string) {
     if (raw === '') {
       setCountDraft('');
+      pendingCountRef.current = null;
       return;
     }
     const parsed = Number.parseInt(raw, 10);
     if (!Number.isFinite(parsed)) return;
     const clamped = clampAssignmentCount(parsed);
+    setCountDraft(String(clamped));
+    pendingCountRef.current = clamped;
+    scheduleDebouncedFlush();
+  }
+
+  function handleAssignmentCountBlur() {
+    flushPendingEdits();
     setCountDraft(null);
-    commitCardPatch({ assignmentCount: clamped });
   }
 
-  function clearDebounceTimer() {
-    if (debounceTimerRef.current !== null) {
-      clearTimeout(debounceTimerRef.current);
-      debounceTimerRef.current = null;
-    }
-  }
+  function handleCourseFieldChange(field: CourseField, courseId: string, raw: string) {
+    const isColor = field === 'color';
+    const setDrafts = isColor ? setColorDrafts : setImageDrafts;
+    const setErrors = isColor ? setColorErrors : setImageErrors;
+    const pendingMap = isColor ? pendingColorsRef.current : pendingImagesRef.current;
+    const isValid = isColor ? isHexColor : isSafeImageUrl;
+    const errorMessage = isColor ? t.cards.invalidColor : t.cards.invalidImageUrl;
 
-  function flushPendingPerCard() {
-    clearDebounceTimer();
-    const hasColors = pendingColorsRef.current.size > 0;
-    const hasImages = pendingImagesRef.current.size > 0;
-    if (!hasColors && !hasImages) return;
+    setDrafts((prev) => ({ ...prev, [courseId]: raw }));
 
-    const patch: Partial<CardSettings> = {};
-    const flushedColors = new Map(pendingColorsRef.current);
-    const flushedImages = new Map(pendingImagesRef.current);
-
-    if (hasColors) {
-      const nextColors = { ...cardSettingsRef.current.perCardColors };
-      for (const [courseId, val] of flushedColors) {
-        if (val === null) delete nextColors[courseId];
-        else nextColors[courseId] = val;
-      }
-      patch.perCardColors = nextColors;
-      pendingColorsRef.current.clear();
-    }
-
-    if (hasImages) {
-      const nextImages = { ...cardSettingsRef.current.perCardImages };
-      for (const [courseId, val] of flushedImages) {
-        if (val === null) delete nextImages[courseId];
-        else nextImages[courseId] = val;
-      }
-      patch.perCardImages = nextImages;
-      pendingImagesRef.current.clear();
-    }
-
-    commitCardPatch(patch, () => {
-      if (flushedColors.size > 0) {
-        setColorDrafts((prev) => {
-          const next = { ...prev };
-          for (const [courseId, val] of flushedColors) {
-            if (next[courseId] === (val ?? '')) delete next[courseId];
-          }
-          return next;
-        });
-      }
-      if (flushedImages.size > 0) {
-        setImageDrafts((prev) => {
-          const next = { ...prev };
-          for (const [courseId, val] of flushedImages) {
-            if (next[courseId] === (val ?? '')) delete next[courseId];
-          }
-          return next;
-        });
-      }
-    });
-  }
-
-  function schedulePerCardFlush() {
-    clearDebounceTimer();
-    debounceTimerRef.current = setTimeout(() => {
-      debounceTimerRef.current = null;
-      flushPendingPerCard();
-    }, DEBOUNCE_MS);
-  }
-
-  function handleCourseColorChange(courseId: string, raw: string) {
-    setColorDrafts((prev) => ({ ...prev, [courseId]: raw }));
-
-    if (raw === '' || isHexColor(raw)) {
-      setColorErrors((prev) => {
-        if (!(courseId in prev)) return prev;
-        const next = { ...prev };
-        delete next[courseId];
-        return next;
-      });
-      pendingColorsRef.current.set(courseId, raw === '' ? null : raw);
-      schedulePerCardFlush();
+    if (raw === '' || isValid(raw)) {
+      setErrors((prev) => omitKey(prev, courseId));
+      pendingMap.set(courseId, raw === '' ? null : raw);
+      scheduleDebouncedFlush();
     } else {
-      pendingColorsRef.current.delete(courseId);
-      setColorErrors((prev) => ({ ...prev, [courseId]: t.cards.invalidColor }));
-    }
-  }
-
-  function handleCourseImageChange(courseId: string, raw: string) {
-    setImageDrafts((prev) => ({ ...prev, [courseId]: raw }));
-
-    if (raw === '' || isSafeImageUrl(raw)) {
-      setImageErrors((prev) => {
-        if (!(courseId in prev)) return prev;
-        const next = { ...prev };
-        delete next[courseId];
-        return next;
-      });
-      pendingImagesRef.current.set(courseId, raw === '' ? null : raw);
-      schedulePerCardFlush();
-    } else {
-      pendingImagesRef.current.delete(courseId);
-      setImageErrors((prev) => ({ ...prev, [courseId]: t.cards.invalidImageUrl }));
+      pendingMap.delete(courseId);
+      setErrors((prev) => ({ ...prev, [courseId]: errorMessage }));
     }
   }
 
@@ -349,37 +335,15 @@ export default function CardsSection() {
     pendingColorsRef.current.delete(courseId);
     pendingImagesRef.current.delete(courseId);
 
-    setColorDrafts((prev) => {
-      if (!(courseId in prev)) return prev;
-      const next = { ...prev };
-      delete next[courseId];
-      return next;
-    });
-    setImageDrafts((prev) => {
-      if (!(courseId in prev)) return prev;
-      const next = { ...prev };
-      delete next[courseId];
-      return next;
-    });
-    setColorErrors((prev) => {
-      if (!(courseId in prev)) return prev;
-      const next = { ...prev };
-      delete next[courseId];
-      return next;
-    });
-    setImageErrors((prev) => {
-      if (!(courseId in prev)) return prev;
-      const next = { ...prev };
-      delete next[courseId];
-      return next;
-    });
+    setColorDrafts((prev) => omitKey(prev, courseId));
+    setImageDrafts((prev) => omitKey(prev, courseId));
+    setColorErrors((prev) => omitKey(prev, courseId));
+    setImageErrors((prev) => omitKey(prev, courseId));
 
-    const nextColors = { ...cardSettingsRef.current.perCardColors };
-    const nextImages = { ...cardSettingsRef.current.perCardImages };
-    delete nextColors[courseId];
-    delete nextImages[courseId];
-
-    commitCardPatch({ perCardColors: nextColors, perCardImages: nextImages });
+    commitCardPatch({
+      perCardColors: omitKey(cardSettingsRef.current.perCardColors, courseId),
+      perCardImages: omitKey(cardSettingsRef.current.perCardImages, courseId),
+    });
   }
 
   function renderCourseRow(course: KnownCourse, rowKey: string) {
@@ -390,6 +354,7 @@ export default function CardsSection() {
     const colorErr = colorErrors[course.id];
     const imageErr = imageErrors[course.id];
 
+    const courseNameId = `${baseId}-course-name-${rowKey}`;
     const colorInputId = `${baseId}-color-${rowKey}`;
     const colorErrorId = `${colorInputId}-error`;
     const imageInputId = `${baseId}-image-${rowKey}`;
@@ -398,14 +363,19 @@ export default function CardsSection() {
     return (
       <li
         key={rowKey}
+        aria-labelledby={courseNameId}
         className="space-y-2 rounded-md border border-slate-200 bg-white p-2.5 dark:border-slate-700 dark:bg-slate-900/60"
       >
         <div className="flex items-center justify-between gap-2">
-          <span className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
+          <span
+            id={courseNameId}
+            className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100"
+          >
             {course.name}
           </span>
           <button
             type="button"
+            aria-label={`${t.cards.resetCourse} ${course.name}`}
             onClick={() => handleResetCourse(course.id)}
             className="shrink-0 cursor-pointer rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
           >
@@ -426,8 +396,8 @@ export default function CardsSection() {
                 type="color"
                 aria-label={`${course.name} ${t.cards.colorPickerSuffix}`}
                 value={isHexColor(colorValue) ? colorValue : '#64748b'}
-                onChange={(e) => handleCourseColorChange(course.id, e.target.value)}
-                onBlur={flushPendingPerCard}
+                onChange={(e) => handleCourseFieldChange('color', course.id, e.target.value)}
+                onBlur={flushPendingEdits}
                 className="h-6 w-7 cursor-pointer rounded border border-slate-300 bg-transparent p-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 dark:border-slate-600"
               />
               <input
@@ -435,8 +405,8 @@ export default function CardsSection() {
                 type="text"
                 value={colorValue}
                 placeholder={t.cards.courseColorPlaceholder}
-                onChange={(e) => handleCourseColorChange(course.id, e.target.value)}
-                onBlur={flushPendingPerCard}
+                onChange={(e) => handleCourseFieldChange('color', course.id, e.target.value)}
+                onBlur={flushPendingEdits}
                 aria-invalid={colorErr ? 'true' : undefined}
                 aria-describedby={colorErr ? colorErrorId : undefined}
                 className={`w-24 rounded border bg-white px-1.5 py-0.5 font-mono text-xs text-slate-900 placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 dark:bg-slate-900 dark:text-slate-100 ${
@@ -464,8 +434,8 @@ export default function CardsSection() {
             type="url"
             value={imageValue}
             placeholder={t.cards.courseImagePlaceholder}
-            onChange={(e) => handleCourseImageChange(course.id, e.target.value)}
-            onBlur={flushPendingPerCard}
+            onChange={(e) => handleCourseFieldChange('image', course.id, e.target.value)}
+            onBlur={flushPendingEdits}
             aria-invalid={imageErr ? 'true' : undefined}
             aria-describedby={imageErr ? imageErrorId : undefined}
             className={`w-full rounded border bg-white px-2 py-1 text-xs text-slate-900 placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 dark:bg-slate-900 dark:text-slate-100 ${
@@ -497,68 +467,43 @@ export default function CardsSection() {
         </p>
       )}
 
-      <div className="space-y-2.5 rounded-lg border border-slate-200 bg-slate-50/50 p-3 dark:border-slate-700 dark:bg-slate-800/50">
-        <h3 className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-          {t.cards.appearanceHeading}
-        </h3>
-        {APPEARANCE_TOGGLES.map((key) => (
-          <ToggleRow
-            key={key}
-            id={`${baseId}-toggle-${key}`}
-            label={t.cards.toggles[key]}
-            checked={cardSettings[key]}
-            onToggle={() => handleToggle(key)}
-          />
-        ))}
-      </div>
-
-      <div className="space-y-2.5 rounded-lg border border-slate-200 bg-slate-50/50 p-3 dark:border-slate-700 dark:bg-slate-800/50">
-        <h3 className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-          {t.cards.extrasHeading}
-        </h3>
-        {EXTRAS_TOGGLES.map((key) => (
-          <ToggleRow
-            key={key}
-            id={`${baseId}-toggle-${key}`}
-            label={t.cards.toggles[key]}
-            checked={cardSettings[key]}
-            onToggle={() => handleToggle(key)}
-          />
-        ))}
-        <div className="flex items-center justify-between gap-3 pt-1">
-          <label
-            htmlFor={countInputId}
-            className="text-xs font-medium text-slate-700 dark:text-slate-300"
-          >
-            {t.cards.assignmentCountLabel}
-          </label>
-          <input
-            id={countInputId}
-            type="number"
-            min={ASSIGNMENT_COUNT_MIN}
-            max={ASSIGNMENT_COUNT_MAX}
-            value={countDraft ?? String(cardSettings.assignmentCount)}
-            onChange={(e) => handleAssignmentCountChange(e.target.value)}
-            onBlur={() => setCountDraft(null)}
-            className="w-16 rounded-md border border-slate-300 bg-white px-2 py-1 text-right text-xs text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
-          />
+      {TOGGLE_GROUPS.map((group) => (
+        <div
+          key={group.id}
+          className="space-y-2.5 rounded-lg border border-slate-200 bg-slate-50/50 p-3 dark:border-slate-700 dark:bg-slate-800/50"
+        >
+          <h3 className="text-xs font-semibold text-slate-800 dark:text-slate-200">{group.heading}</h3>
+          {group.keys.map((key) => (
+            <ToggleRow
+              key={key}
+              id={`${baseId}-toggle-${key}`}
+              label={t.cards.toggles[key]}
+              checked={cardSettings[key]}
+              onToggle={() => handleToggle(key)}
+            />
+          ))}
+          {group.includeAssignmentCount && (
+            <div className="flex items-center justify-between gap-3 pt-1">
+              <label
+                htmlFor={countInputId}
+                className="text-xs font-medium text-slate-700 dark:text-slate-300"
+              >
+                {t.cards.assignmentCountLabel}
+              </label>
+              <input
+                id={countInputId}
+                type="number"
+                min={ASSIGNMENT_COUNT_MIN}
+                max={ASSIGNMENT_COUNT_MAX}
+                value={countDraft ?? String(cardSettings.assignmentCount)}
+                onChange={(e) => handleAssignmentCountChange(e.target.value)}
+                onBlur={handleAssignmentCountBlur}
+                className="w-16 rounded-md border border-slate-300 bg-white px-2 py-1 text-right text-xs text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
+              />
+            </div>
+          )}
         </div>
-      </div>
-
-      <div className="space-y-2.5 rounded-lg border border-slate-200 bg-slate-50/50 p-3 dark:border-slate-700 dark:bg-slate-800/50">
-        <h3 className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-          {t.cards.layoutHeading}
-        </h3>
-        {LAYOUT_TOGGLES.map((key) => (
-          <ToggleRow
-            key={key}
-            id={`${baseId}-toggle-${key}`}
-            label={t.cards.toggles[key]}
-            checked={cardSettings[key]}
-            onToggle={() => handleToggle(key)}
-          />
-        ))}
-      </div>
+      ))}
 
       <div className="space-y-2.5 rounded-lg border border-slate-200 bg-slate-50/50 p-3 dark:border-slate-700 dark:bg-slate-800/50">
         <h3 className="text-xs font-semibold text-slate-800 dark:text-slate-200">

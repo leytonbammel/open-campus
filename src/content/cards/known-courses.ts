@@ -1,18 +1,14 @@
 import { browser } from 'wxt/browser';
 import { getDashboardCards } from '../../lib/canvas/endpoints';
+import {
+  KNOWN_COURSES_PREFIX,
+  knownCoursesKey,
+  type KnownCourse,
+} from '../../lib/storage/known-courses';
 
-export const KNOWN_COURSES_PREFIX = 'knownCourses:';
-
-export interface KnownCourse {
-  id: string;
-  name: string;
-}
+export { KNOWN_COURSES_PREFIX, knownCoursesKey, type KnownCourse };
 
 const lastWrittenByOrigin = new Map<string, string>();
-
-export function knownCoursesKey(origin: string): string {
-  return `${KNOWN_COURSES_PREFIX}${origin}`;
-}
 
 export function resetKnownCoursesState(): void {
   lastWrittenByOrigin.clear();
