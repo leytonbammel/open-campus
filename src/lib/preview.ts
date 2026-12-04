@@ -1,22 +1,45 @@
 import { browser } from 'wxt/browser';
-import type { OcMessage } from './messages';
+import { PREVIEW_PORT_NAME, type OcMessage } from './messages';
 import { validateTheme, type Theme } from './themes/schema';
 import { resolveTheme } from './themes/theme-cache';
 
-export const PREVIEW_PORT_NAME = 'oc-preview';
+const KEEPALIVE_INTERVAL_MS = 20_000;
 
 type PreviewPort = ReturnType<typeof browser.runtime.connect>;
 
 const previewedTabIds = new Set<number>();
 let port: PreviewPort | null = null;
+let keepaliveTimer: ReturnType<typeof setInterval> | null = null;
 let seq = 0;
+
+function stopKeepalive(): void {
+  if (keepaliveTimer !== null) {
+    clearInterval(keepaliveTimer);
+    keepaliveTimer = null;
+  }
+}
+
+function startKeepalive(): void {
+  if (keepaliveTimer !== null) return;
+  keepaliveTimer = setInterval(() => {
+    if (previewedTabIds.size === 0) {
+      stopKeepalive();
+      return;
+    }
+    syncPortTabs();
+  }, KEEPALIVE_INTERVAL_MS);
+}
 
 function ensurePort(): PreviewPort | null {
   if (port) return port;
   try {
     const next = browser.runtime.connect({ name: PREVIEW_PORT_NAME });
     next.onDisconnect.addListener(() => {
-      if (port === next) port = null;
+      if (port !== next) return;
+      port = null;
+      if (previewedTabIds.size > 0) {
+        syncPortTabs();
+      }
     });
     port = next;
     return port;
@@ -71,6 +94,7 @@ export async function sendPreview(theme: Theme): Promise<void> {
 
   previewedTabIds.add(tabId);
   syncPortTabs();
+  startKeepalive();
 
   const resolved = resolveTheme(result.theme);
   const msg: OcMessage = {
@@ -86,6 +110,7 @@ export async function endPreview(): Promise<void> {
   seq++;
   const tabIds = [...previewedTabIds];
   previewedTabIds.clear();
+  stopKeepalive();
 
   if (port) {
     const activePort = port;

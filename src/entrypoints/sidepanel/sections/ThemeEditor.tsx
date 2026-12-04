@@ -1,13 +1,15 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { endPreview, sendPreview } from '@/lib/preview';
 import { getSettings } from '@/lib/storage/settings';
-import { getTheme, listThemes, saveTheme } from '@/lib/storage/themes-store';
+import { copyName, getTheme, listThemes, saveTheme } from '@/lib/storage/themes-store';
 import { t } from '@/lib/strings';
 import { resolveSlot } from '@/lib/themes/dark-mode';
 import { FONTS } from '@/lib/themes/fonts';
 import { DEFAULT_DARK_ID, DEFAULT_LIGHT_ID, PRESETS } from '@/lib/themes/presets';
 import {
   isHexColor,
+  LIST_MAX,
+  NAME_MAX,
   validateTheme,
   type SidebarStyle,
   type Theme,
@@ -21,8 +23,6 @@ export interface ThemeEditorProps {
 }
 
 const PREVIEW_DEBOUNCE_MS = 150;
-const NAME_MAX = 40;
-const LIST_MAX = 20;
 
 const COLOR_KEYS: readonly (keyof ThemeColors)[] = [
   'bg0',
@@ -36,14 +36,6 @@ const COLOR_KEYS: readonly (keyof ThemeColors)[] = [
   'sidebar',
   'sidebarText',
 ];
-
-function copyName(base: string, taken: Set<string>): string {
-  for (let n = 1; ; n++) {
-    const suffix = n === 1 ? ' copy' : ` copy ${n}`;
-    const name = base.slice(0, NAME_MAX - suffix.length).trimEnd() + suffix;
-    if (!taken.has(name.toLowerCase())) return name;
-  }
-}
 
 export async function createNewThemeDraft(
   now: Date = new Date(),
@@ -168,6 +160,7 @@ export default function ThemeEditor({ initialTheme, isNew = false, onClose }: Th
   }
 
   function updateDraft(updater: (prev: Theme) => Theme) {
+    if (savingRef.current) return;
     dirtyRef.current = true;
     setSaveError(null);
     setDraft(updater);
@@ -368,6 +361,7 @@ export default function ThemeEditor({ initialTheme, isNew = false, onClose }: Th
         </p>
       )}
 
+      <fieldset disabled={isSaving} className="space-y-4">
       {/* Name */}
       <div className="space-y-1">
         <label htmlFor={nameId} className="block text-xs font-medium text-slate-700 dark:text-slate-300">
@@ -702,6 +696,7 @@ export default function ThemeEditor({ initialTheme, isNew = false, onClose }: Th
         >
           {t.editor.addImage}
         </button>
+      </fieldset>
       </fieldset>
     </form>
   );

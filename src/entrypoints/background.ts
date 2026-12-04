@@ -1,6 +1,5 @@
 import { browser } from 'wxt/browser';
-import type { OcMessage } from '../lib/messages';
-import { PREVIEW_PORT_NAME } from '../lib/preview';
+import { PREVIEW_PORT_NAME, type OcMessage } from '../lib/messages';
 import { refreshThemeCache } from '../lib/storage/theme-cache-store';
 
 const THEME_CACHE_SOURCES: Record<string, readonly string[]> = {
@@ -36,11 +35,13 @@ export default defineBackground(() => {
   });
 
   browser.runtime.onConnect.addListener((port) => {
-    if (port.name !== PREVIEW_PORT_NAME) return;
+    if (port.name !== PREVIEW_PORT_NAME || port.sender?.tab) return;
     let tabIds: number[] = [];
     port.onMessage.addListener((msg: unknown) => {
       if (typeof msg === 'object' && msg !== null && Array.isArray((msg as { tabIds?: unknown }).tabIds)) {
-        tabIds = (msg as { tabIds: unknown[] }).tabIds.filter((id): id is number => typeof id === 'number');
+        tabIds = (msg as { tabIds: unknown[] }).tabIds.filter(
+          (id): id is number => typeof id === 'number' && Number.isInteger(id) && id >= 0,
+        );
       }
     });
     port.onDisconnect.addListener(() => {

@@ -1,3 +1,5 @@
+export const PREVIEW_PORT_NAME = 'oc-preview';
+
 export type OcMessage =
   | { type: 'oc/preview'; varsCss: string; fontHref: string | null; dark: boolean }
   | { type: 'oc/preview-end' }

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { browser } from 'wxt/browser';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import background from '../../src/entrypoints/background';
-import { PREVIEW_PORT_NAME } from '../../src/lib/preview';
+import { PREVIEW_PORT_NAME } from '../../src/lib/messages';
 import { updateCardSettings, updateSettings } from '../../src/lib/storage/settings';
 import { refreshThemeCache } from '../../src/lib/storage/theme-cache-store';
 import { saveTheme } from '../../src/lib/storage/themes-store';
@@ -90,11 +90,12 @@ describe('background', () => {
     background.main();
     const sendMessage = vi.spyOn(browser.tabs, 'sendMessage').mockResolvedValue(undefined);
 
-    const makeMockPort = (name: string) => {
+    const makeMockPort = (name: string, sender?: { tab?: { id: number } }) => {
       const messageListeners: Array<(msg: unknown) => void> = [];
       const disconnectListeners: Array<() => void> = [];
       return {
         name,
+        sender,
         onMessage: { addListener: (fn: (msg: unknown) => void) => messageListeners.push(fn) },
         onDisconnect: { addListener: (fn: () => void) => disconnectListeners.push(fn) },
         emitMessage: (msg: unknown) => messageListeners.forEach((fn) => fn(msg)),
@@ -109,15 +110,24 @@ describe('background', () => {
     otherPort.emitDisconnect();
     expect(sendMessage).not.toHaveBeenCalled();
 
-    // Preview port sends preview-end only to the latest recorded tab ids on disconnect
+    // Content-script sender (has sender.tab) is ignored
+    const contentPort = makeMockPort(PREVIEW_PORT_NAME, { tab: { id: 99 } });
+    onConnectListeners.forEach((fn) => fn(contentPort));
+    contentPort.emitMessage({ tabIds: [99] });
+    contentPort.emitDisconnect();
+    expect(sendMessage).not.toHaveBeenCalled();
+
+    // Preview port sends preview-end only to valid non-negative integer tab ids on disconnect
     const previewPort = makeMockPort(PREVIEW_PORT_NAME);
     onConnectListeners.forEach((fn) => fn(previewPort));
     previewPort.emitMessage({ tabIds: [10] });
-    previewPort.emitMessage({ tabIds: [20, 30] });
+    previewPort.emitMessage({ tabIds: 'not-an-array' });
+    previewPort.emitMessage(null);
+    previewPort.emitMessage({ tabIds: [20, -1, 1.5, Number.NaN, '30', null, 0] });
     previewPort.emitDisconnect();
 
     expect(sendMessage).toHaveBeenCalledTimes(2);
     expect(sendMessage).toHaveBeenNthCalledWith(1, 20, { type: 'oc/preview-end' });
-    expect(sendMessage).toHaveBeenNthCalledWith(2, 30, { type: 'oc/preview-end' });
+    expect(sendMessage).toHaveBeenNthCalledWith(2, 0, { type: 'oc/preview-end' });
   });
 });

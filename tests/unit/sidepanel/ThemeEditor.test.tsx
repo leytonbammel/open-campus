@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { browser } from 'wxt/browser';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import ThemeEditor from '../../../src/entrypoints/sidepanel/sections/ThemeEditor';
-import { endPreview, PREVIEW_PORT_NAME, sendPreview } from '../../../src/lib/preview';
+import { PREVIEW_PORT_NAME } from '../../../src/lib/messages';
+import { endPreview, sendPreview } from '../../../src/lib/preview';
 import { getTheme, saveTheme } from '../../../src/lib/storage/themes-store';
 import { PRESETS } from '../../../src/lib/themes/presets';
 import type { Theme } from '../../../src/lib/themes/schema';
@@ -241,6 +242,75 @@ describe('ThemeEditor', () => {
     expect(saved?.cardImages).toEqual(['https://cdn.example.com/bg.png']);
   });
 
+  test('unmount alone cancels a pending debounced preview without sending preview after preview-end', async () => {
+    vi.useFakeTimers();
+    mockActiveTab(42);
+    const sendMessage = vi.spyOn(browser.tabs, 'sendMessage').mockResolvedValue(undefined);
+
+    const { unmount } = render(<ThemeEditor initialTheme={makeDraft()} onClose={vi.fn()} />);
+
+    const bg0Input = screen.getByRole('textbox', { name: /page background/i });
+    // First edit fires preview so tab 42 is actively previewed
+    fireEvent.change(bg0Input, { target: { value: '#111111' } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(150);
+    });
+    expect(sendMessage).toHaveBeenCalledTimes(1);
+
+    // Second edit is pending when component unmounts (no Cancel click)
+    fireEvent.change(bg0Input, { target: { value: '#222222' } });
+    unmount();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+
+    expect(sendMessage).toHaveBeenCalledTimes(2);
+    expect(sendMessage.mock.calls[1]).toEqual([42, { type: 'oc/preview-end' }]);
+  });
+
+  test('save clears a pending debounced preview and disables fields while saving', async () => {
+    vi.useFakeTimers();
+    mockActiveTab(42);
+    const sendMessage = vi.spyOn(browser.tabs, 'sendMessage').mockResolvedValue(undefined);
+    const onClose = vi.fn();
+    let resolveSet!: () => void;
+    const origSet = browser.storage.local.set.bind(browser.storage.local);
+    vi.spyOn(browser.storage.local, 'set').mockImplementation(
+      (items) =>
+        new Promise<void>((resolve) => {
+          resolveSet = () => {
+            void origSet(items).then(resolve);
+          };
+        }),
+    );
+
+    render(<ThemeEditor initialTheme={makeDraft()} onClose={onClose} />);
+
+    const nameInput = screen.getByRole('textbox', { name: /^name$/i }) as HTMLInputElement;
+    fireEvent.change(nameInput, { target: { value: 'Quick Save' } });
+
+    // Click Save before the 150ms preview debounce fires
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+
+    // While save is in flight, the form's fieldset is disabled and edits are ignored
+    expect((nameInput.closest('fieldset') as HTMLFieldSetElement).disabled).toBe(true);
+    fireEvent.change(nameInput, { target: { value: 'Ignored Edit' } });
+    expect(nameInput.value).toBe('Quick Save');
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+    expect(sendMessage).not.toHaveBeenCalled();
+
+    await act(async () => {
+      resolveSet();
+      await Promise.resolve();
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+
   test('disables Add buttons at the schema list limit of 20', () => {
     const draft = makeDraft({
       cardPalette: Array.from({ length: 20 }, () => '#112233'),
@@ -303,5 +373,77 @@ describe('preview helper', () => {
     expect(postMessage).toHaveBeenCalledWith({ tabIds: [] });
     expect(disconnect).toHaveBeenCalledTimes(1);
     expect(sendMessage).toHaveBeenCalledTimes(2);
+  });
+
+  test('reconnects port on unexpected disconnect, sends keepalive, and stops both on endPreview', async () => {
+    vi.useFakeTimers();
+    mockActiveTab(55);
+    vi.spyOn(browser.tabs, 'sendMessage').mockResolvedValue(undefined);
+
+    const ports: Array<{
+      postMessage: ReturnType<typeof vi.fn>;
+      disconnect: ReturnType<typeof vi.fn>;
+      emitDisconnect: () => void;
+    }> = [];
+
+    const connect = vi.spyOn(browser.runtime, 'connect').mockImplementation(() => {
+      const disconnectListeners: Array<() => void> = [];
+      const mockPort = {
+        name: PREVIEW_PORT_NAME,
+        postMessage: vi.fn(),
+        disconnect: vi.fn(),
+        onDisconnect: {
+          addListener: (fn: () => void) => disconnectListeners.push(fn),
+          removeListener: vi.fn(),
+        },
+        onMessage: { addListener: vi.fn(), removeListener: vi.fn() },
+        emitDisconnect: () => disconnectListeners.forEach((fn) => fn()),
+      };
+      ports.push(mockPort);
+      return mockPort as never;
+    });
+
+    await sendPreview(makeDraft());
+    expect(connect).toHaveBeenCalledTimes(1);
+    expect(ports[0]!.postMessage).toHaveBeenCalledWith({ tabIds: [55] });
+
+    // Keepalive posts after 20s while preview is active
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(ports[0]!.postMessage).toHaveBeenCalledTimes(2);
+    expect(ports[0]!.postMessage).toHaveBeenLastCalledWith({ tabIds: [55] });
+
+    // Unexpected disconnect (e.g. MV3 service worker idle stop) reconnects and re-posts tabIds
+    ports[0]!.emitDisconnect();
+    expect(connect).toHaveBeenCalledTimes(2);
+    expect(ports[1]!.postMessage).toHaveBeenCalledWith({ tabIds: [55] });
+
+    // After endPreview, disconnect does not reconnect and keepalive timer is cleared
+    await endPreview();
+    expect(ports[1]!.postMessage).toHaveBeenLastCalledWith({ tabIds: [] });
+    expect(ports[1]!.disconnect).toHaveBeenCalledTimes(1);
+
+    const postCountAfterEnd = ports[1]!.postMessage.mock.calls.length;
+    ports[1]!.emitDisconnect();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(connect).toHaveBeenCalledTimes(2);
+    expect(ports[1]!.postMessage).toHaveBeenCalledTimes(postCountAfterEnd);
+  });
+
+  test('endPreview during a pending tabs.query prevents the late preview', async () => {
+    let resolveQuery!: (tabs: Array<{ id: number }>) => void;
+    vi.spyOn(browser.tabs, 'query').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveQuery = resolve as (tabs: Array<{ id: number }>) => void;
+        }) as never,
+    );
+    const sendMessage = vi.spyOn(browser.tabs, 'sendMessage').mockResolvedValue(undefined);
+
+    const pendingPreview = sendPreview(makeDraft());
+    await endPreview();
+    resolveQuery([{ id: 88 }]);
+    await pendingPreview;
+
+    expect(sendMessage).not.toHaveBeenCalled();
   });
 });

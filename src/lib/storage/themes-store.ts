@@ -1,13 +1,12 @@
 import { browser } from 'wxt/browser';
 import { resolveSlot } from '../themes/dark-mode';
 import { DEFAULT_DARK_ID, DEFAULT_LIGHT_ID, PRESETS } from '../themes/presets';
-import { validateTheme, type Theme } from '../themes/schema';
+import { NAME_MAX, validateTheme, type Theme } from '../themes/schema';
 import { withStorageLock } from './lock';
 import { getSettings, updateSettingsUnlocked, type Settings } from './settings';
 
 const SAVED_THEMES_KEY = 'savedThemes';
 const PRESET_PREFIX = 'preset:';
-const NAME_MAX = 40;
 
 function isPresetId(id: string): boolean {
   return id.startsWith(PRESET_PREFIX);
@@ -77,7 +76,7 @@ export function deleteTheme(id: string): Promise<void> {
   });
 }
 
-function copyName(base: string, taken: Set<string>): string {
+export function copyName(base: string, taken: Set<string>): string {
   for (let n = 1; ; n++) {
     const suffix = n === 1 ? ' copy' : ` copy ${n}`;
     const name = base.slice(0, NAME_MAX - suffix.length).trimEnd() + suffix;
