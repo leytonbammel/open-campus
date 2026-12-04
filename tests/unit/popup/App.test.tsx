@@ -180,4 +180,78 @@ describe('Popup App', () => {
       expect(document.title).toBe(t.app.name);
     });
   });
+
+  test('two quick toggle clicks return themingEnabled to its original value', async () => {
+    render(<App />);
+    const toggle = await screen.findByRole('switch');
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+
+    // Wait for both queued writes to settle and verify storage + UI agree.
+    await new Promise((r) => setTimeout(r, 20));
+    expect(await getSettings()).toMatchObject({ themingEnabled: false });
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+  });
+
+  test('clicking a swatch then toggling quickly keeps storage and UI in agreement', async () => {
+    render(<App />);
+    const meadowBtn = await screen.findByRole('button', { name: 'Meadow' });
+    const toggle = screen.getByRole('switch');
+
+    fireEvent.click(meadowBtn);
+    fireEvent.click(toggle);
+
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+
+    await waitFor(async () => {
+      expect(await getSettings()).toMatchObject({
+        lightThemeId: 'preset:meadow',
+        themingEnabled: false,
+      });
+    });
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    expect(meadowBtn.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  test('initial getSettings resolving after a watcher event does not overwrite newer state', async () => {
+    let resolveInitialGet!: (value: Record<string, unknown>) => void;
+    const initialGetPromise = new Promise<Record<string, unknown>>((resolve) => {
+      resolveInitialGet = resolve;
+    });
+
+    const origGet = browser.storage.sync.get.bind(browser.storage.sync);
+    let intercepted = false;
+    vi.spyOn(browser.storage.sync, 'get').mockImplementation(((keys?: unknown) => {
+      if (!intercepted && keys === 'settings') {
+        intercepted = true;
+        return initialGetPromise;
+      }
+      return origGet(keys as never);
+    }) as typeof browser.storage.sync.get);
+
+    render(<App />);
+    const toggle = await screen.findByRole('switch');
+
+    // External update arrives via watchSettings before initial getSettings resolves.
+    await updateSettings({ themingEnabled: true, darkMode: 'always' });
+
+    await waitFor(() => {
+      expect(toggle.getAttribute('aria-checked')).toBe('true');
+      expect((screen.getByRole('combobox') as HTMLSelectElement).value).toBe('always');
+    });
+
+    // Now the stale initial getSettings resolves with older values.
+    resolveInitialGet({
+      settings: { themingEnabled: false, darkMode: 'never' },
+    });
+    await new Promise((r) => setTimeout(r, 20));
+
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    expect((screen.getByRole('combobox') as HTMLSelectElement).value).toBe('always');
+  });
 });

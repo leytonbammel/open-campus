@@ -24,6 +24,10 @@ export default function App() {
   const [themes, setThemes] = useState<Theme[]>([]);
   const [prefersDark, setPrefersDark] = useState<boolean>(readPrefersDark);
   const [error, setError] = useState<string | null>(null);
+  const settingsRef = useRef<Settings>(DEFAULT_SETTINGS);
+  const hasLiveOrLocalUpdateRef = useRef(false);
+  const writeSeqRef = useRef(0);
+  const mountedRef = useRef(true);
   const windowIdRef = useRef<number | undefined>(undefined);
   const darkModeSelectId = useId();
   const themingLabelId = useId();
@@ -41,13 +45,30 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    mountedRef.current = true;
     let cancelled = false;
 
-    Promise.all([getSettings(), listThemes()])
-      .then(([initialSettings, availableThemes]) => {
-        if (cancelled) return;
+    const unsubscribe = watchSettings((nextSettings) => {
+      if (cancelled) return;
+      hasLiveOrLocalUpdateRef.current = true;
+      writeSeqRef.current += 1;
+      settingsRef.current = nextSettings;
+      setSettings(nextSettings);
+    });
+
+    getSettings()
+      .then((initialSettings) => {
+        if (cancelled || hasLiveOrLocalUpdateRef.current) return;
+        settingsRef.current = initialSettings;
         setSettings(initialSettings);
-        setThemes(availableThemes);
+      })
+      .catch(() => {
+        if (!cancelled) setError(t.popup.loadError);
+      });
+
+    listThemes()
+      .then((availableThemes) => {
+        if (!cancelled) setThemes(availableThemes);
       })
       .catch(() => {
         if (!cancelled) setError(t.popup.loadError);
@@ -62,12 +83,9 @@ export default function App() {
         // Handled when user attempts to open the side panel.
       });
 
-    const unsubscribe = watchSettings((nextSettings) => {
-      if (!cancelled) setSettings(nextSettings);
-    });
-
     return () => {
       cancelled = true;
+      mountedRef.current = false;
       unsubscribe();
     };
   }, []);
@@ -79,26 +97,50 @@ export default function App() {
       : settings.lightThemeId
     : null;
 
+  function applyOptimistic(patch: Partial<Settings>): number {
+    hasLiveOrLocalUpdateRef.current = true;
+    const seq = ++writeSeqRef.current;
+    const next = { ...settingsRef.current, ...patch };
+    settingsRef.current = next;
+    setSettings(next);
+    return seq;
+  }
+
+  function handleWriteError(seq: number) {
+    if (!mountedRef.current) return;
+    setError(t.popup.saveError);
+    void getSettings()
+      .then((persisted) => {
+        if (!mountedRef.current || writeSeqRef.current !== seq) return;
+        settingsRef.current = persisted;
+        setSettings(persisted);
+      })
+      .catch(() => {});
+  }
+
   function handleToggleTheming() {
+    const nextEnabled = !settingsRef.current.themingEnabled;
     setError(null);
-    void updateSettings({ themingEnabled: !settings.themingEnabled })
-      .then((next) => setSettings(next))
-      .catch(() => setError(t.popup.saveError));
+    const seq = applyOptimistic({ themingEnabled: nextEnabled });
+    void updateSettings({ themingEnabled: nextEnabled }).catch(() => handleWriteError(seq));
   }
 
   function handleApplyTheme(themeId: string) {
+    const current = settingsRef.current;
+    const slot = resolveSlot(current.darkMode, current.darkSchedule, new Date(), prefersDark);
+    const patch: Partial<Settings> =
+      slot === 'dark'
+        ? { darkThemeId: themeId, themingEnabled: true }
+        : { lightThemeId: themeId, themingEnabled: true };
     setError(null);
-    void applyTheme(themeId)
-      .then(() => getSettings())
-      .then((next) => setSettings(next))
-      .catch(() => setError(t.popup.saveError));
+    const seq = applyOptimistic(patch);
+    void applyTheme(themeId).catch(() => handleWriteError(seq));
   }
 
   function handleDarkModeChange(mode: DarkMode) {
     setError(null);
-    void updateSettings({ darkMode: mode })
-      .then((next) => setSettings(next))
-      .catch(() => setError(t.popup.saveError));
+    const seq = applyOptimistic({ darkMode: mode });
+    void updateSettings({ darkMode: mode }).catch(() => handleWriteError(seq));
   }
 
   function handleOpenAllSettings() {
