@@ -447,4 +447,135 @@ describe('theme-runtime', () => {
     expect(document.documentElement.classList.contains('oc-themed')).toBe(false);
     expect(document.getElementById('oc-vars')).toBeNull();
   });
+
+  test.each([
+    [
+      '@import prefix',
+      {
+        ...resolveTheme(DARK_PRESET),
+        varsCss: `@import url(https://evil.example/x.css);${resolveTheme(DARK_PRESET).varsCss}`,
+      },
+    ],
+    [
+      '@import inside value',
+      {
+        ...resolveTheme(DARK_PRESET),
+        varsCss: ':root{--oc-bg-0:#000}@import url(https://evil.example/x.css);',
+      },
+    ],
+    [
+      'foreign fontHref',
+      {
+        ...resolveTheme(DARK_PRESET),
+        fontHref: 'https://evil.example/steal.css',
+      },
+    ],
+    [
+      'unlisted Google Fonts fontHref',
+      {
+        ...resolveTheme(DARK_PRESET),
+        fontHref: 'https://fonts.googleapis.com/css2?family=UnknownFont:wght@400;600;700&display=swap',
+      },
+    ],
+    [
+      'bad cardPalette entry',
+      {
+        ...resolveTheme(DARK_PRESET),
+        cardPalette: ['#112233', 'not-a-hex'],
+      },
+    ],
+    [
+      'bad cardImages entry',
+      {
+        ...resolveTheme(DARK_PRESET),
+        cardImages: ['http://insecure.example/card.png'],
+      },
+    ],
+    [
+      'extra unknown CSS variable',
+      {
+        ...resolveTheme(DARK_PRESET),
+        varsCss: ':root{--oc-bg-0:#000000;--oc-unknown:#ffffff}',
+      },
+    ],
+    [
+      'url() in non-sidebar variable',
+      {
+        ...resolveTheme(DARK_PRESET),
+        varsCss: ':root{--oc-bg-0:url("https://evil.example/track.png")}',
+      },
+    ],
+    [
+      'unsafe sidebar image URL',
+      {
+        ...resolveTheme(DARK_PRESET),
+        varsCss: ':root{--oc-sidebar-bg:center / cover no-repeat url("http://evil.example/bg.png")}',
+      },
+    ],
+    [
+      'sidebar url() without exact generator form',
+      {
+        ...resolveTheme(DARK_PRESET),
+        varsCss: ':root{--oc-sidebar-bg:url("https://cdn.example.com/bg.png")}',
+      },
+    ],
+    [
+      'forbidden angle bracket in value',
+      {
+        ...resolveTheme(DARK_PRESET),
+        varsCss: ':root{--oc-bg-0:#000000</style><script>alert(1)</script>}',
+      },
+    ],
+    [
+      'forbidden backslash in value',
+      {
+        ...resolveTheme(DARK_PRESET),
+        varsCss: ':root{--oc-bg-0:#000000\\20}',
+      },
+    ],
+  ])('rejects tampered oc:last (%s) and removes key', async (_label, tampered) => {
+    localStorage.setItem(LAST_APPLIED_KEY, JSON.stringify(tampered));
+    await seedCache({ themingEnabled: false });
+
+    const startPromise = trackStart(startThemeRuntime(document, window));
+    expect(document.documentElement.classList.contains('oc-themed')).toBe(false);
+    expect(document.getElementById('oc-vars')).toBeNull();
+    expect(document.getElementById('oc-font')).toBeNull();
+    expect(currentResolved()).toBeNull();
+    expect(localStorage.getItem(LAST_APPLIED_KEY)).toBeNull();
+    await startPromise;
+  });
+
+  test.each(PRESETS.map((preset) => [preset.id, preset] as const))(
+    'accepts resolved preset %s synchronously from oc:last',
+    (_id, preset) => {
+      const resolved = resolveTheme(preset);
+      localStorage.setItem(LAST_APPLIED_KEY, JSON.stringify(resolved));
+      void trackStart(startThemeRuntime(document, window));
+
+      expect(document.documentElement.classList.contains('oc-themed')).toBe(true);
+      expect(document.documentElement.classList.contains('oc-dark')).toBe(resolved.dark);
+      expect(document.getElementById('oc-vars')?.textContent).toBe(resolved.varsCss);
+      expect(document.getElementById('oc-font')?.getAttribute('href') ?? null).toBe(
+        resolved.fontHref,
+      );
+      expect(currentResolved()).toEqual(resolved);
+    },
+  );
+
+  test('accepts resolved theme with image sidebar and safe cardImages from oc:last', () => {
+    const imageTheme = {
+      ...LIGHT_PRESET,
+      id: 'user:11111111-1111-4111-8111-111111111111',
+      sidebarStyle: { kind: 'image' as const, url: 'https://cdn.example.com/sidebar.webp' },
+      cardImages: ['https://cdn.example.com/card-1.png'],
+    };
+    const resolved = resolveTheme(imageTheme);
+    localStorage.setItem(LAST_APPLIED_KEY, JSON.stringify(resolved));
+    void trackStart(startThemeRuntime(document, window));
+
+    expect(document.documentElement.classList.contains('oc-themed')).toBe(true);
+    expect(document.getElementById('oc-vars')?.textContent).toBe(resolved.varsCss);
+    expect(currentResolved()).toEqual(resolved);
+  });
 });

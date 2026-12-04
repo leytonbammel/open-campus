@@ -1,7 +1,10 @@
 import { browser } from 'wxt/browser';
 import { isCanvasDocument, isLockdownBrowser, isQuizTakingUrl } from '../lib/canvas/detect';
 import type { OcMessage } from '../lib/messages';
+import { CSS_VARS } from '../lib/themes/css-vars';
 import { nextScheduleChange, resolveSlot, type DarkMode } from '../lib/themes/dark-mode';
+import { FONTS, fontHref } from '../lib/themes/fonts';
+import { isHexColor, isSafeImageUrl } from '../lib/themes/schema';
 import type { ResolvedTheme, ThemeCache } from '../lib/themes/theme-cache';
 
 export const LAST_APPLIED_KEY = 'oc:last';
@@ -11,6 +14,12 @@ const VARS_STYLE_ID = 'oc-vars';
 const FONT_LINK_ID = 'oc-font';
 const MAX_TIMEOUT_MS = 24 * 60 * 60 * 1000;
 const DARK_MODES: ReadonlySet<string> = new Set<DarkMode>(['always', 'never', 'device', 'schedule']);
+const ALLOWED_CSS_VARS: ReadonlySet<string> = new Set(CSS_VARS);
+const ALLOWED_FONT_HREFS: ReadonlySet<string> = new Set(FONTS.map((f) => fontHref(f.name)));
+const SIDEBAR_IMAGE_PREFIX = 'center / cover no-repeat url("';
+const SIDEBAR_IMAGE_SUFFIX = '")';
+const FORBIDDEN_CSS_VALUE_RE = /[{};@\\<>]/;
+const CSS_URL_RE = /url\s*\(/i;
 
 let current: ResolvedTheme | null = null;
 const resolvedListeners = new Set<(r: ResolvedTheme | null) => void>();
@@ -24,7 +33,62 @@ function stringArray(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
 }
 
+function isSafeCssVarValue(name: string, val: string): boolean {
+  if (val.length === 0 || FORBIDDEN_CSS_VALUE_RE.test(val)) return false;
+  if (
+    name === '--oc-sidebar-bg' &&
+    val.startsWith(SIDEBAR_IMAGE_PREFIX) &&
+    val.endsWith(SIDEBAR_IMAGE_SUFFIX)
+  ) {
+    const url = val.slice(SIDEBAR_IMAGE_PREFIX.length, -SIDEBAR_IMAGE_SUFFIX.length);
+    return isSafeImageUrl(url);
+  }
+  return !CSS_URL_RE.test(val);
+}
+
+function isValidVarsCss(varsCss: string): boolean {
+  if (!varsCss.startsWith(':root{') || !varsCss.endsWith('}')) return false;
+  let body = varsCss.slice(':root{'.length, -1);
+  if (body.endsWith(';')) body = body.slice(0, -1);
+  if (body.length === 0) return false;
+
+  const seen = new Set<string>();
+  for (const decl of body.split(';')) {
+    const colon = decl.indexOf(':');
+    if (colon <= 0) return false;
+    const name = decl.slice(0, colon);
+    const val = decl.slice(colon + 1);
+    if (!ALLOWED_CSS_VARS.has(name) || seen.has(name)) return false;
+    if (!isSafeCssVarValue(name, val)) return false;
+    seen.add(name);
+  }
+  return seen.size > 0;
+}
+
+/** Strictly validates untrusted page localStorage entries against the generator's output format. */
 function parseResolvedTheme(value: unknown): ResolvedTheme | null {
+  if (!isRecord(value)) return null;
+  if (typeof value.id !== 'string' || typeof value.dark !== 'boolean') return null;
+  if (typeof value.varsCss !== 'string' || !isValidVarsCss(value.varsCss)) return null;
+  if (
+    value.fontHref !== null &&
+    (typeof value.fontHref !== 'string' || !ALLOWED_FONT_HREFS.has(value.fontHref))
+  ) {
+    return null;
+  }
+  if (!Array.isArray(value.cardPalette) || !value.cardPalette.every(isHexColor)) return null;
+  if (!Array.isArray(value.cardImages) || !value.cardImages.every(isSafeImageUrl)) return null;
+  return {
+    id: value.id,
+    dark: value.dark,
+    varsCss: value.varsCss,
+    fontHref: value.fontHref,
+    cardPalette: [...value.cardPalette],
+    cardImages: [...value.cardImages],
+  };
+}
+
+function parseCacheResolvedTheme(value: unknown): ResolvedTheme | null {
   if (!isRecord(value)) return null;
   if (typeof value.varsCss !== 'string' || typeof value.dark !== 'boolean') return null;
   return {
@@ -48,8 +112,8 @@ function parseThemeCache(value: unknown): ThemeCache | null {
   ) {
     return null;
   }
-  const light = parseResolvedTheme(value.light);
-  const dark = parseResolvedTheme(value.dark);
+  const light = parseCacheResolvedTheme(value.light);
+  const dark = parseCacheResolvedTheme(value.dark);
   if (!light || !dark) return null;
   return {
     enabled: value.enabled,
