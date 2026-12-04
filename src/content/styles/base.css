@@ -47,7 +47,8 @@ html.oc-themed.oc-has-font :is(
     input, textarea, select, button,
     [class*="-view"], [class*="-text"], [class*="-heading"], [class*="-tab"], [class*="-panel"],
     [class*="-listItem"], [class*="-select"], [class*="baseButton"],
-    [class*="colHeader"], [class*="radioInput__label"]
+    [class*="colHeader"], [class*="radioInput__label"],
+    [class*="formFieldLayout__label"], [class*="pill__text"]
   ):not([class*="icon"]):not([class^="icon-"]):not(i):not(svg):not(code):not(pre) {
   font-family: var(--oc-font);
 }
@@ -114,13 +115,13 @@ html.oc-themed [class*="toggleDetails__summaryText"] [class*="-text"] {
   color: var(--oc-text-0);
 }
 
-/* Links */
-html.oc-themed a {
+/* Links (exclude FullCalendar event chips so they keep their course colors) */
+html.oc-themed a:not(.fc-event) {
   color: var(--oc-link);
 }
 
-html.oc-themed a:hover,
-html.oc-themed a:focus {
+html.oc-themed a:not(.fc-event):hover,
+html.oc-themed a:not(.fc-event):focus {
   color: var(--oc-link);
 }
 
@@ -340,9 +341,32 @@ html.oc-themed [class*="textInput__facade"] {
   border-color: var(--oc-border);
 }
 
-html.oc-themed input[class*="textInput"] {
+/* Match Emotion's .css-*-textInput:-webkit-any(input)[type] specificity (0,3,1) with (0,3,2) */
+html.oc-themed input[class*="textInput"][type] {
   background-color: transparent;
   color: var(--oc-text-0);
+}
+
+html.oc-themed input[class*="textInput"][type]::placeholder {
+  color: var(--oc-text-2);
+}
+
+html.oc-themed [class*="checkboxFacade__facade"] {
+  background-color: var(--oc-bg-2);
+  border-color: var(--oc-border);
+  color: var(--oc-bg-0);
+}
+
+html.oc-themed input:checked + [class*="checkboxFacade"] [class*="checkboxFacade__facade"] {
+  background-color: var(--oc-link);
+  border-color: var(--oc-link);
+  color: var(--oc-bg-0);
+}
+
+html.oc-themed [class*="-pill"] {
+  background-color: var(--oc-bg-2);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
 }
 
 html.oc-themed input::placeholder,
@@ -359,7 +383,8 @@ html.oc-themed .ic-Input:focus {
 
 html.oc-themed label,
 html.oc-themed .ic-Label,
-html.oc-themed .control-label {
+html.oc-themed .control-label,
+html.oc-themed [class*="formFieldLayout__label"] {
   color: var(--oc-text-0);
 }
 

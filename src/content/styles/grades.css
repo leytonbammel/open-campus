@@ -1,0 +1,85 @@
+/* Student grades summary page (scoped under html.oc-themed) */
+
+html.oc-themed #grade-summary-content,
+html.oc-themed #assignments {
+  background-color: var(--oc-bg-0);
+  color: var(--oc-text-0);
+}
+
+html.oc-themed #grades_summary {
+  background-color: var(--oc-bg-1);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+html.oc-themed #grades_summary thead th {
+  background-color: var(--oc-bg-2);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+html.oc-themed #grades_summary tr.student_assignment,
+html.oc-themed #grades_summary tbody tr.student_assignment > th.title {
+  background-color: var(--oc-bg-1);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+html.oc-themed #grades_summary tr.student_assignment:hover,
+html.oc-themed #grades_summary tbody tr.student_assignment:hover > th.title {
+  background-color: var(--oc-bg-2);
+}
+
+html.oc-themed #grades_summary tr.student_assignment.hard_coded,
+html.oc-themed #grades_summary tbody tr.student_assignment.hard_coded > th.title {
+  background-color: var(--oc-bg-2);
+  color: var(--oc-text-0);
+}
+
+html.oc-themed #grades_summary tr.comments,
+html.oc-themed #grades_summary tr.rubric_assessments {
+  background-color: var(--oc-bg-0);
+  color: var(--oc-text-0);
+}
+
+html.oc-themed #grades_summary .context {
+  color: var(--oc-text-2);
+}
+
+html.oc-themed #grades_summary a.toggle_comments_link,
+html.oc-themed #grades_summary a.toggle_score_details_link,
+html.oc-themed #grades_summary a.toggle_rubric_assessments_link {
+  background-color: var(--oc-bg-2);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+html.oc-themed #grades_summary a.toggle_comments_link:hover,
+html.oc-themed #grades_summary a.toggle_score_details_link:hover,
+html.oc-themed #grades_summary a.toggle_rubric_assessments_link:hover {
+  background-color: var(--oc-bg-1);
+  border-color: var(--oc-link);
+}
+
+html.oc-themed #grades_summary span.comment_count {
+  color: var(--oc-text-0);
+}
+
+/* Right sidebar: final grade, weights table, and what-if controls */
+html.oc-themed #student-grades-right-content,
+html.oc-themed #student-grades-right-content .final_grade {
+  background-color: var(--oc-bg-0);
+  color: var(--oc-text-0);
+}
+
+html.oc-themed #student-grades-right-content table.summary,
+html.oc-themed #student-grades-right-content table.summary th,
+html.oc-themed #student-grades-right-content table.summary td {
+  background-color: var(--oc-bg-1);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+html.oc-themed #student-grades-right-content table.summary thead th {
+  background-color: var(--oc-bg-2);
+}

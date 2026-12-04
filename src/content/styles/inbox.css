@@ -1,0 +1,31 @@
+/* Inbox (Conversations) page (scoped under html.oc-themed) */
+
+/* Top action toolbar */
+html.oc-themed [data-testid="desktop-message-action-header"],
+html.oc-themed [data-testid="tool-bar"] {
+  background-color: var(--oc-bg-1);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+/* Conversation list container and items */
+html.oc-themed #inbox-conversation-holder,
+html.oc-themed [data-testid="list-items-desktop"] {
+  background-color: var(--oc-bg-0);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+html.oc-themed [data-testid="conversation"] {
+  background-color: var(--oc-bg-1);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+html.oc-themed [data-testid="conversation"]:hover {
+  background-color: var(--oc-bg-2);
+}
+
+html.oc-themed [data-testid="conversation"] [data-testid="last-message-content"] {
+  color: var(--oc-text-2);
+}
