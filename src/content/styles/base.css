@@ -38,6 +38,20 @@ html.oc-themed body {
   font-family: var(--oc-font);
 }
 
+/* Propagate theme font across InstUI text roots (--oc-font is `inherit` when no font is chosen).
+ * Exclude icon fonts, SVGs, and monospace code blocks. */
+html.oc-themed [class*="-view"]:not([class*="icon"]):not([class^="icon-"]):not(i):not(svg):not(code):not(pre),
+html.oc-themed [class*="-text"]:not([class*="icon"]):not([class^="icon-"]):not(i):not(svg):not(code):not(pre),
+html.oc-themed [class*="-heading"]:not([class*="icon"]):not([class^="icon-"]):not(i):not(svg):not(code):not(pre),
+html.oc-themed [class*="-tab"]:not([class*="icon"]):not([class^="icon-"]):not(i):not(svg):not(code):not(pre),
+html.oc-themed [class*="-panel"]:not([class*="icon"]):not([class^="icon-"]):not(i):not(svg):not(code):not(pre),
+html.oc-themed [class*="-listItem"]:not([class*="icon"]):not([class^="icon-"]):not(i):not(svg):not(code):not(pre),
+html.oc-themed [class*="-select"]:not([class*="icon"]):not([class^="icon-"]):not(i):not(svg):not(code):not(pre),
+html.oc-themed [class*="baseButton"]:not([class*="icon"]):not([class^="icon-"]):not(i):not(svg),
+html.oc-themed [class*="baseButton__content"]:not([class*="icon"]):not([class^="icon-"]):not(i):not(svg) {
+  font-family: var(--oc-font);
+}
+
 html.oc-themed #application,
 html.oc-themed #wrapper,
 html.oc-themed #main,
@@ -112,54 +126,103 @@ html.oc-themed #breadcrumbs .ellipsible {
   color: var(--oc-text-1);
 }
 
-/* Buttons */
-html.oc-themed .btn,
-html.oc-themed .Button,
+/* Buttons — preserve primary, danger, and success emphasis; only secondary/default gets bg-2 */
+html.oc-themed .btn:not(.btn-primary):not(.btn-danger):not(.btn-success):not(.btn-link),
+html.oc-themed .Button:not(.Button--primary):not(.Button--danger):not(.Button--success):not(.Button--link):not(.Button--icon-action):not(.Button--icon-action-rev),
 html.oc-themed .ui-button {
   background-color: var(--oc-bg-2);
   color: var(--oc-text-0);
   border: 1px solid var(--oc-border);
 }
 
-html.oc-themed .btn:hover,
-html.oc-themed .Button:hover,
+html.oc-themed .btn:not(.btn-primary):not(.btn-danger):not(.btn-success):not(.btn-link):hover,
+html.oc-themed .Button:not(.Button--primary):not(.Button--danger):not(.Button--success):not(.Button--link):not(.Button--icon-action):not(.Button--icon-action-rev):hover,
 html.oc-themed .ui-button:hover {
   background-color: var(--oc-bg-1);
   color: var(--oc-text-0);
   border-color: var(--oc-link);
 }
 
-/* InstUI BaseButton paints surface/color/border on inner __content; do not add borders or resize */
+/* InstUI BaseButton paints surface/color/border on inner __content; do not add borders or resize.
+ * Exclude primary, outlined-primary, danger, success, and inverse variants from the secondary rule. */
 html.oc-themed button[class*="baseButton"],
 html.oc-themed a[class*="baseButton"] {
   background: transparent;
-  color: var(--oc-text-0);
 }
 
-html.oc-themed button[class*="baseButton"] > [class*="baseButton__content"],
-html.oc-themed a[class*="baseButton"] > [class*="baseButton__content"] {
+html.oc-themed button[class*="baseButton"]:not([type="submit"]):not([class*="primary"]):not([class*="danger"]):not([class*="success"]):not([data-color="primary"]):not([data-color="danger"]):not([data-color="success"]):not([data-testid="new-attempt-button"]):not([data-testid="customize-dashboard-button"]):not([data-testid="unread-badge"]):not(.css-1veh487-view--inlineBlock-baseButton):not(.css-8sf8rr-view--inlineBlock-baseButton):not(.css-1fsfpdb-view--inlineBlock-baseButton):not(.css-7ei4z-view--inlineBlock-baseButton):not(.css-135lvx8-view--inlineBlock-baseButton):not(.css-1lfemku-view--inlineBlock-baseButton):not(:has([class*="baseButton__iconOnly"])) > [class*="baseButton__content"],
+html.oc-themed a[class*="baseButton"]:not(#add_discussion):not([class*="primary"]):not([class*="danger"]):not([class*="success"]):not([data-color="primary"]):not([data-color="danger"]):not([data-color="success"]):not(.css-1veh487-view--inlineBlock-baseButton):not(.css-8sf8rr-view--inlineBlock-baseButton):not(.css-1fsfpdb-view--inlineBlock-baseButton):not(.css-7ei4z-view--inlineBlock-baseButton):not(.css-135lvx8-view--inlineBlock-baseButton):not(:has([class*="baseButton__iconOnly"])) > [class*="baseButton__content"] {
   background-color: var(--oc-bg-2);
   color: var(--oc-text-0);
   border-color: var(--oc-border);
 }
 
-html.oc-themed button[class*="baseButton"]:hover > [class*="baseButton__content"],
-html.oc-themed a[class*="baseButton"]:hover > [class*="baseButton__content"] {
+html.oc-themed button[class*="baseButton"]:not([type="submit"]):not([class*="primary"]):not([class*="danger"]):not([class*="success"]):not([data-color="primary"]):not([data-color="danger"]):not([data-color="success"]):not([data-testid="new-attempt-button"]):not([data-testid="customize-dashboard-button"]):not([data-testid="unread-badge"]):not(.css-1veh487-view--inlineBlock-baseButton):not(.css-8sf8rr-view--inlineBlock-baseButton):not(.css-1fsfpdb-view--inlineBlock-baseButton):not(.css-7ei4z-view--inlineBlock-baseButton):not(.css-135lvx8-view--inlineBlock-baseButton):not(.css-1lfemku-view--inlineBlock-baseButton):not(:has([class*="baseButton__iconOnly"])):hover > [class*="baseButton__content"],
+html.oc-themed a[class*="baseButton"]:not(#add_discussion):not([class*="primary"]):not([class*="danger"]):not([class*="success"]):not([data-color="primary"]):not([data-color="danger"]):not([data-color="success"]):not(.css-1veh487-view--inlineBlock-baseButton):not(.css-8sf8rr-view--inlineBlock-baseButton):not(.css-1fsfpdb-view--inlineBlock-baseButton):not(.css-7ei4z-view--inlineBlock-baseButton):not(.css-135lvx8-view--inlineBlock-baseButton):not(:has([class*="baseButton__iconOnly"])):hover > [class*="baseButton__content"] {
   background-color: var(--oc-bg-1);
   color: var(--oc-text-0);
   border-color: var(--oc-link);
 }
 
-html.oc-themed button[class*="baseButton"]:has([class*="baseButton__iconOnly"]) > [class*="baseButton__content"],
-html.oc-themed a[class*="baseButton"]:has([class*="baseButton__iconOnly"]) > [class*="baseButton__content"] {
+/* InstUI primary solid buttons keep accent emphasis with high-contrast bg-0 text */
+html.oc-themed button[class*="baseButton"][type="submit"] > [class*="baseButton__content"],
+html.oc-themed button[class*="baseButton"][class*="primary"] > [class*="baseButton__content"],
+html.oc-themed button[class*="baseButton"][data-color="primary"] > [class*="baseButton__content"],
+html.oc-themed button[class*="baseButton"][data-testid="new-attempt-button"] > [class*="baseButton__content"],
+html.oc-themed a[class*="baseButton"]#add_discussion > [class*="baseButton__content"],
+html.oc-themed a[class*="baseButton"][class*="primary"] > [class*="baseButton__content"],
+html.oc-themed [class*="baseButton"].css-1veh487-view--inlineBlock-baseButton > [class*="baseButton__content"],
+html.oc-themed [class*="baseButton"].css-8sf8rr-view--inlineBlock-baseButton > [class*="baseButton__content"] {
+  background-color: var(--oc-link);
+  color: var(--oc-bg-0);
+  border-color: var(--oc-link);
+}
+
+html.oc-themed button[class*="baseButton"][type="submit"]:hover > [class*="baseButton__content"],
+html.oc-themed button[class*="baseButton"][class*="primary"]:hover > [class*="baseButton__content"],
+html.oc-themed button[class*="baseButton"][data-color="primary"]:hover > [class*="baseButton__content"],
+html.oc-themed button[class*="baseButton"][data-testid="new-attempt-button"]:hover > [class*="baseButton__content"],
+html.oc-themed a[class*="baseButton"]#add_discussion:hover > [class*="baseButton__content"],
+html.oc-themed a[class*="baseButton"][class*="primary"]:hover > [class*="baseButton__content"],
+html.oc-themed [class*="baseButton"].css-1veh487-view--inlineBlock-baseButton:hover > [class*="baseButton__content"],
+html.oc-themed [class*="baseButton"].css-8sf8rr-view--inlineBlock-baseButton:hover > [class*="baseButton__content"] {
+  background-color: var(--oc-link);
+  color: var(--oc-bg-0);
+  border-color: var(--oc-link);
+}
+
+/* InstUI outlined primary buttons (e.g. customize dashboard) keep accent border and text */
+html.oc-themed button[class*="baseButton"][data-testid="customize-dashboard-button"] > [class*="baseButton__content"],
+html.oc-themed [class*="baseButton"].css-1fsfpdb-view--inlineBlock-baseButton > [class*="baseButton__content"] {
+  background-color: var(--oc-bg-0);
+  color: var(--oc-link);
+  border-color: var(--oc-link);
+}
+
+html.oc-themed button[class*="baseButton"][data-testid="customize-dashboard-button"]:hover > [class*="baseButton__content"],
+html.oc-themed [class*="baseButton"].css-1fsfpdb-view--inlineBlock-baseButton:hover > [class*="baseButton__content"] {
+  background-color: var(--oc-bg-2);
+  color: var(--oc-link);
+  border-color: var(--oc-link);
+}
+
+/* InstUI icon-only buttons: keep transparent background; preserve danger/success/inverse/primary icon colors */
+html.oc-themed button[class*="baseButton"]:not([class*="danger"]):not([class*="success"]):not([data-color="danger"]):not([data-color="success"]):not([data-testid="unread-badge"]):not(.css-7ei4z-view--inlineBlock-baseButton):not(.css-135lvx8-view--inlineBlock-baseButton):not(.css-1lfemku-view--inlineBlock-baseButton):has([class*="baseButton__iconOnly"]) > [class*="baseButton__content"],
+html.oc-themed a[class*="baseButton"]:not([class*="danger"]):not([class*="success"]):not([data-color="danger"]):not([data-color="success"]):not(.css-7ei4z-view--inlineBlock-baseButton):not(.css-135lvx8-view--inlineBlock-baseButton):has([class*="baseButton__iconOnly"]) > [class*="baseButton__content"] {
   background-color: transparent;
   color: var(--oc-text-0);
 }
 
-html.oc-themed button[class*="baseButton"]:has([class*="baseButton__iconOnly"]):hover > [class*="baseButton__content"],
-html.oc-themed a[class*="baseButton"]:has([class*="baseButton__iconOnly"]):hover > [class*="baseButton__content"] {
+html.oc-themed button[class*="baseButton"]:not([class*="danger"]):not([class*="success"]):not([data-color="danger"]):not([data-color="success"]):not([data-testid="unread-badge"]):not(.css-7ei4z-view--inlineBlock-baseButton):not(.css-135lvx8-view--inlineBlock-baseButton):not(.css-1lfemku-view--inlineBlock-baseButton):has([class*="baseButton__iconOnly"]):hover > [class*="baseButton__content"],
+html.oc-themed a[class*="baseButton"]:not([class*="danger"]):not([class*="success"]):not([data-color="danger"]):not([data-color="success"]):not(.css-7ei4z-view--inlineBlock-baseButton):not(.css-135lvx8-view--inlineBlock-baseButton):has([class*="baseButton__iconOnly"]):hover > [class*="baseButton__content"] {
   background-color: var(--oc-bg-2);
   color: var(--oc-text-0);
+}
+
+html.oc-themed button[class*="baseButton"][data-testid="unread-badge"] > [class*="baseButton__content"],
+html.oc-themed [class*="baseButton"].css-1lfemku-view--inlineBlock-baseButton > [class*="baseButton__content"] {
+  background-color: transparent;
+  color: var(--oc-link);
 }
 
 html.oc-themed .btn svg,
@@ -303,16 +366,34 @@ html.oc-themed .dropdown-menu a,
 html.oc-themed [class*="menuItem"],
 html.oc-themed [role="menuitem"],
 html.oc-themed [role="option"] {
-  background-color: transparent;
   color: var(--oc-text-0);
 }
 
 html.oc-themed .ui-menu .ui-menu-item a:hover,
+html.oc-themed .ui-menu .ui-menu-item a:focus,
 html.oc-themed .ui-menu .ui-menu-item a.ui-state-focus,
 html.oc-themed .dropdown-menu a:hover,
+html.oc-themed .dropdown-menu a:focus,
 html.oc-themed [class*="menuItem"]:hover,
+html.oc-themed [class*="menuItem"]:focus,
+html.oc-themed [class*="menuItem"]:focus-visible,
+html.oc-themed [class*="menuItem"][aria-selected="true"],
+html.oc-themed [class*="menuItem"][aria-current],
+html.oc-themed [class*="menuItem"][data-highlighted],
+html.oc-themed [class*="option--highlighted"],
+html.oc-themed [class*="option--selected"],
 html.oc-themed [role="menuitem"]:hover,
-html.oc-themed [role="option"]:hover {
+html.oc-themed [role="menuitem"]:focus,
+html.oc-themed [role="menuitem"]:focus-visible,
+html.oc-themed [role="menuitem"][aria-selected="true"],
+html.oc-themed [role="menuitem"][aria-current],
+html.oc-themed [role="menuitem"][data-highlighted],
+html.oc-themed [role="option"]:hover,
+html.oc-themed [role="option"]:focus,
+html.oc-themed [role="option"]:focus-visible,
+html.oc-themed [role="option"][aria-selected="true"],
+html.oc-themed [role="option"][aria-current],
+html.oc-themed [role="option"][data-highlighted] {
   background-color: var(--oc-bg-2);
   color: var(--oc-text-0);
 }

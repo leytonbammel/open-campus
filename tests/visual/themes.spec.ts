@@ -302,6 +302,56 @@ for (const pageType of discoverPageTypes()) {
             `Coverage check failed on ${pageType} (${presetSlug})`,
           ).toEqual([]);
         }
+
+        if (pageType === 'dashboard') {
+          const menuFocusCheck = await page.evaluate(() => {
+            const menu = document.createElement('div');
+            menu.setAttribute('role', 'menu');
+            menu.setAttribute('data-oc-fixture', 'menu');
+            menu.style.position = 'fixed';
+            menu.style.top = '0';
+            menu.style.left = '0';
+
+            const item1 = document.createElement('div');
+            item1.setAttribute('role', 'menuitem');
+            item1.setAttribute('tabindex', '0');
+            item1.textContent = 'Focused item';
+
+            const item2 = document.createElement('div');
+            item2.setAttribute('role', 'menuitem');
+            item2.setAttribute('tabindex', '-1');
+            item2.textContent = 'Idle item';
+
+            menu.append(item1, item2);
+            document.body.appendChild(menu);
+            item1.focus();
+
+            return {
+              isFocused: document.activeElement === item1,
+              menuBg: window.getComputedStyle(menu).backgroundColor,
+              focusedBg: window.getComputedStyle(item1).backgroundColor,
+            };
+          });
+
+          const fixtureLowContrast = await page.evaluate(findLowContrastText, 3);
+          await page.evaluate(() => {
+            document.querySelector('[data-oc-fixture="menu"]')?.remove();
+          });
+
+          expect(menuFocusCheck.isFocused, 'Fixture menuitem should receive focus').toBe(true);
+          expect(
+            normalizeRgb(menuFocusCheck.focusedBg),
+            `Focused menuitem must have a non-transparent background on ${presetSlug}`,
+          ).not.toBe('rgba(0, 0, 0, 0)');
+          expect(
+            normalizeRgb(menuFocusCheck.focusedBg),
+            `Focused menuitem background must differ from menu background on ${presetSlug}`,
+          ).not.toBe(normalizeRgb(menuFocusCheck.menuBg));
+          expect(
+            fixtureLowContrast,
+            `Fixture menu contrast check failed on ${presetSlug}`,
+          ).toEqual([]);
+        }
       });
     }
   });
