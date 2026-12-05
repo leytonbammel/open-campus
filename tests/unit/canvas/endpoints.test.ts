@@ -364,18 +364,32 @@ describe('getCalendarPlannerItems', () => {
     );
     expect(result).toEqual({ items: [], complete: true });
   });
+
+  test('marks complete:false when any raw planner item is malformed', async () => {
+    mockCanvasGetAllComplete.mockResolvedValueOnce({
+      items: [
+        plannerItemsFixture[0],
+        { plannable_id: 9999, plannable_type: 'assignment', plannable: { id: 9999 } }, // missing title
+      ],
+      complete: true,
+    });
+
+    const from = new Date('2026-12-04T02:00:00.000Z');
+    const to = new Date('2027-01-01T02:00:00.000Z');
+    const result = await getCalendarPlannerItems(from, to);
+
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0]!.id).toBe('5001');
+    expect(result.complete).toBe(false);
+  });
 });
 
 describe('getActiveCourses', () => {
-  test('fetches active courses, drops entries missing id or name, caches under active_courses, and preserves complete:false', async () => {
+  test('fetches active courses, caches under active_courses, and preserves complete:false', async () => {
     mockCanvasGetAllComplete.mockResolvedValueOnce({
       items: [
         { id: 101, name: 'Intro to CS', course_code: 'CS 101' },
         { id: '202', name: 'Calculus II' },
-        { name: 'Missing ID', course_code: 'BAD 1' },
-        { id: 303, name: '   ', course_code: 'BAD 2' },
-        { id: 304, course_code: 'BAD 3' },
-        null,
       ],
       complete: false,
     });
@@ -391,6 +405,46 @@ describe('getActiveCourses', () => {
         { courseId: '101', name: 'Intro to CS', courseCode: 'CS 101' },
         { courseId: '202', name: 'Calculus II', courseCode: '' },
       ],
+      complete: false,
+    });
+  });
+
+  test('keeps nameless restricted courses labelled with course_code or id while keeping complete:true', async () => {
+    mockCanvasGetAllComplete.mockResolvedValueOnce({
+      items: [
+        { id: 101, name: 'Intro to CS', course_code: 'CS 101' },
+        { id: 303, name: '   ', course_code: 'HIST 101' },
+        { id: 304, access_restricted_by_date: true },
+      ],
+      complete: true,
+    });
+
+    const result = await getActiveCourses();
+
+    expect(result).toEqual({
+      items: [
+        { courseId: '101', name: 'Intro to CS', courseCode: 'CS 101' },
+        { courseId: '303', name: 'HIST 101', courseCode: 'HIST 101' },
+        { courseId: '304', name: '304', courseCode: '' },
+      ],
+      complete: true,
+    });
+  });
+
+  test('drops malformed courses missing id and marks complete:false', async () => {
+    mockCanvasGetAllComplete.mockResolvedValueOnce({
+      items: [
+        { id: 101, name: 'Intro to CS', course_code: 'CS 101' },
+        { name: 'Missing ID', course_code: 'BAD 1' },
+        null,
+      ],
+      complete: true,
+    });
+
+    const result = await getActiveCourses();
+
+    expect(result).toEqual({
+      items: [{ courseId: '101', name: 'Intro to CS', courseCode: 'CS 101' }],
       complete: false,
     });
   });

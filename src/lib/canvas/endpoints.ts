@@ -124,13 +124,15 @@ function mapCourseScore(raw: unknown): CourseScore | null {
 function mapActiveCourse(raw: unknown): ActiveCourse | null {
   if (!isRecord(raw)) return null;
   const courseId = toId(raw.id);
-  const name = toNonEmptyString(raw.name);
-  if (!courseId || !name) return null;
+  if (!courseId) return null;
+
+  const courseCode = typeof raw.course_code === 'string' ? raw.course_code : '';
+  const name = toNonEmptyString(raw.name) ?? toNonEmptyString(raw.course_code) ?? courseId;
 
   return {
     courseId,
     name,
-    courseCode: typeof raw.course_code === 'string' ? raw.course_code : '',
+    courseCode,
   };
 }
 
@@ -208,11 +210,16 @@ export function getCalendarPlannerItems(
   const path = `/api/v1/planner/items?start_date=${from.toISOString()}&end_date=${to.toISOString()}&per_page=100`;
   const load = async (): Promise<PaginatedResult<UpcomingItem>> => {
     const result = await canvasGetAllComplete<unknown>(path);
+    const items: UpcomingItem[] = [];
+    let droppedMalformed = 0;
+    for (const raw of result.items) {
+      const mapped = mapUpcomingItem(raw);
+      if (mapped === null) droppedMalformed++;
+      else items.push(mapped);
+    }
     return {
-      items: result.items
-        .map(mapUpcomingItem)
-        .filter((item): item is UpcomingItem => item !== null),
-      complete: result.complete,
+      items,
+      complete: result.complete && droppedMalformed === 0,
     };
   };
   return options?.bypassCache
@@ -225,11 +232,16 @@ export function getActiveCourses(
 ): Promise<PaginatedResult<ActiveCourse>> {
   const load = async (): Promise<PaginatedResult<ActiveCourse>> => {
     const result = await canvasGetAllComplete<unknown>(ACTIVE_COURSES_PATH);
+    const items: ActiveCourse[] = [];
+    let droppedMalformed = 0;
+    for (const raw of result.items) {
+      const mapped = mapActiveCourse(raw);
+      if (mapped === null) droppedMalformed++;
+      else items.push(mapped);
+    }
     return {
-      items: result.items
-        .map(mapActiveCourse)
-        .filter((course): course is ActiveCourse => course !== null),
-      complete: result.complete,
+      items,
+      complete: result.complete && droppedMalformed === 0,
     };
   };
   return options?.bypassCache
