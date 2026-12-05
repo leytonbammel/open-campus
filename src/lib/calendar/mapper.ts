@@ -1,10 +1,10 @@
 import { ALL_DAY_REMINDER_MINUTES } from './config';
 import type { ActiveCourse, UpcomingItem } from '../canvas/types';
 import { courseKey } from '../storage/calendar-store';
+import { t } from '../strings';
 
 const DUE_EVENT_DURATION_MS = 30 * 60 * 1000;
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
-const DATE_PREFIX_RE = /^(\d{4})-(\d{2})-(\d{2})(?:$|[T\s])/;
 const DATE_ONLY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 export type GoogleEventTime = { dateTime: string } | { date: string };
@@ -55,14 +55,15 @@ function formatDateParts(year: number, month: number, day: number): string {
 
 function extractDateOnly(raw: string | null): string | null {
   if (!raw) return null;
-  const match = DATE_PREFIX_RE.exec(raw.trim());
+  const trimmed = raw.trim();
+  const match = DATE_ONLY_RE.exec(trimmed);
   if (match) {
     const year = Number(match[1]);
     const month = Number(match[2]);
     const day = Number(match[3]);
     return isValidCalendarDate(year, month, day) ? formatDateParts(year, month, day) : null;
   }
-  const ms = Date.parse(raw);
+  const ms = Date.parse(trimmed);
   if (Number.isNaN(ms)) return null;
   const dt = new Date(ms);
   return formatDateParts(dt.getFullYear(), dt.getMonth() + 1, dt.getDate());
@@ -152,6 +153,10 @@ export function isSyncableItem(
   return item.dueAt !== null && !Number.isNaN(Date.parse(item.dueAt));
 }
 
+/**
+ * Maps a syncable Canvas `UpcomingItem` into a Google Calendar event body.
+ * Callers must filter items with `isSyncableItem` first; throws if required date fields are missing or invalid.
+ */
 export function mapItemToEventBody(input: MapItemInput): GoogleEventBody {
   const { item, course, origin, userId, remindersMinutes } = input;
   // Never read item.done: it is forced true for calendar_event & announcement for the dashboard.
@@ -159,7 +164,7 @@ export function mapItemToEventBody(input: MapItemInput): GoogleEventBody {
 
   const courseLabel = course ? course.courseCode.trim() || course.name.trim() : '';
   const baseSummary = courseLabel ? `${courseLabel}: ${item.title}` : item.title;
-  const summary = isDone ? `✓ ${baseSummary}` : baseSummary;
+  const summary = isDone ? `${t.calendar.donePrefix}${baseSummary}` : baseSummary;
 
   let start: GoogleEventTime;
   let end: GoogleEventTime;
@@ -206,7 +211,7 @@ export function mapItemToEventBody(input: MapItemInput): GoogleEventBody {
   const hasValidUrl = item.url.length > 0 && item.url !== '#';
   const body: GoogleEventBody = {
     summary,
-    description: hasValidUrl ? `Open in Canvas: ${item.url}` : '',
+    description: hasValidUrl ? `${t.calendar.openInCanvas}${item.url}` : '',
     start,
     end,
     reminders: { useDefault: false, overrides },
@@ -225,7 +230,7 @@ export function mapItemToEventBody(input: MapItemInput): GoogleEventBody {
   }
 
   if (hasValidUrl) {
-    body.source = { title: 'Canvas', url: item.url };
+    body.source = { title: t.calendar.sourceTitle, url: item.url };
   }
 
   return body;

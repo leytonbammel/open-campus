@@ -4,6 +4,11 @@ export const t = {
   app: {
     name: 'open-canvas',
   },
+  calendar: {
+    donePrefix: '✓ ',
+    openInCanvas: 'Open in Canvas: ',
+    sourceTitle: 'Canvas',
+  },
   cards: {
     gradeLabel: 'Current grade',
     due: 'due',

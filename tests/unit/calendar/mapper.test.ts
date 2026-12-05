@@ -301,15 +301,15 @@ describe('mapItemToEventBody', () => {
       overrides: [{ method: 'popup', minutes: ALL_DAY_REMINDER_MINUTES }],
     });
 
-    // Multi-day all-day event uses day after endAt as exclusive end
+    // Multi-day all-day event uses day after endAt as exclusive end (local midnight in America/Chicago)
     const multiDay = makeUpcomingItem({
       id: '6101',
       plannableType: 'calendar_event',
       courseId: null,
       title: 'Finals Week',
-      dueAt: '2026-12-10T00:00:00Z',
-      startAt: '2026-12-10T00:00:00Z',
-      endAt: '2026-12-12T00:00:00Z',
+      dueAt: '2026-12-10T06:00:00Z',
+      startAt: '2026-12-10T06:00:00Z',
+      endAt: '2026-12-12T06:00:00Z',
       allDay: true,
       isGraded: false,
       completed: false,
@@ -324,6 +324,94 @@ describe('mapItemToEventBody', () => {
     });
     expect(multiBody.start).toEqual({ date: '2026-12-10' });
     expect(multiBody.end).toEqual({ date: '2026-12-13' });
+  });
+
+  test('resolves all-day T-form timestamps using local calendar day both east and west of UTC while preserving bare YYYY-MM-DD', () => {
+    const prevTz = process.env.TZ;
+    try {
+      // West of UTC (UTC-6): Dec 10 local midnight is 2026-12-10T06:00:00Z
+      process.env.TZ = 'America/Chicago';
+      const westBody = mapItemToEventBody({
+        item: makeUpcomingItem({
+          id: '6201',
+          plannableType: 'calendar_event',
+          courseId: null,
+          title: 'West All-Day',
+          dueAt: '2026-12-10T06:00:00Z',
+          startAt: '2026-12-10T06:00:00Z',
+          endAt: null,
+          allDay: true,
+        }),
+        course: null,
+        origin: ORIGIN,
+        userId: USER_ID,
+        remindersMinutes: DEFAULT_REMINDERS_MINUTES,
+      });
+      expect(westBody.start).toEqual({ date: '2026-12-10' });
+      expect(westBody.end).toEqual({ date: '2026-12-11' });
+
+      const westBare = mapItemToEventBody({
+        item: makeUpcomingItem({
+          id: '6202',
+          plannableType: 'calendar_event',
+          courseId: null,
+          title: 'West Bare Date',
+          dueAt: '2026-12-10',
+          startAt: '2026-12-10',
+          endAt: null,
+          allDay: true,
+        }),
+        course: null,
+        origin: ORIGIN,
+        userId: USER_ID,
+        remindersMinutes: DEFAULT_REMINDERS_MINUTES,
+      });
+      expect(westBare.start).toEqual({ date: '2026-12-10' });
+      expect(westBare.end).toEqual({ date: '2026-12-11' });
+
+      // East of UTC (UTC+9): Dec 10 local midnight is 2026-12-09T15:00:00Z
+      process.env.TZ = 'Asia/Tokyo';
+      const eastBody = mapItemToEventBody({
+        item: makeUpcomingItem({
+          id: '6203',
+          plannableType: 'calendar_event',
+          courseId: null,
+          title: 'East All-Day',
+          dueAt: '2026-12-09T15:00:00Z',
+          startAt: '2026-12-09T15:00:00Z',
+          endAt: '2026-12-11T15:00:00Z',
+          allDay: true,
+        }),
+        course: null,
+        origin: ORIGIN,
+        userId: USER_ID,
+        remindersMinutes: DEFAULT_REMINDERS_MINUTES,
+      });
+      expect(eastBody.start).toEqual({ date: '2026-12-10' });
+      expect(eastBody.end).toEqual({ date: '2026-12-13' });
+
+      const eastBare = mapItemToEventBody({
+        item: makeUpcomingItem({
+          id: '6204',
+          plannableType: 'calendar_event',
+          courseId: null,
+          title: 'East Bare Date',
+          dueAt: '2026-12-10',
+          startAt: '2026-12-10',
+          endAt: null,
+          allDay: true,
+        }),
+        course: null,
+        origin: ORIGIN,
+        userId: USER_ID,
+        remindersMinutes: DEFAULT_REMINDERS_MINUTES,
+      });
+      expect(eastBare.start).toEqual({ date: '2026-12-10' });
+      expect(eastBare.end).toEqual({ date: '2026-12-11' });
+    } finally {
+      if (prevTz === undefined) delete process.env.TZ;
+      else process.env.TZ = prevTz;
+    }
   });
 
   test('maps completed coursework (completed: true) with "✓ " prefix and empty reminders, and restores both when completed: false', () => {
