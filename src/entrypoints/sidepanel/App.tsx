@@ -3,15 +3,16 @@ import { getTheme } from '@/lib/storage/themes-store';
 import { t } from '@/lib/strings';
 import type { Theme } from '@/lib/themes/schema';
 import About from './sections/About';
+import CalendarSection from './sections/Calendar';
 import CardsSection from './sections/Cards';
 import DarkModeSection from './sections/DarkMode';
 import Sites from './sections/Sites';
 import ThemeEditor, { createNewThemeDraft } from './sections/ThemeEditor';
 import Themes from './sections/Themes';
 
-type TabKey = 'themes' | 'darkMode' | 'cards' | 'sites' | 'about';
+type TabKey = 'themes' | 'darkMode' | 'cards' | 'calendar' | 'sites' | 'about';
 
-const TABS: readonly TabKey[] = ['themes', 'darkMode', 'cards', 'sites', 'about'];
+const TABS: readonly TabKey[] = ['themes', 'darkMode', 'cards', 'calendar', 'sites', 'about'];
 
 interface EditorState {
   theme: Theme;
@@ -130,6 +131,8 @@ export default function App() {
         return <DarkModeSection />;
       case 'cards':
         return <CardsSection />;
+      case 'calendar':
+        return <CalendarSection />;
       case 'sites':
         return <Sites />;
       case 'about':
