@@ -1,4 +1,5 @@
 import '../../content/styles/index.css';
+import { startCalendarSync } from '../../content/calendar-sync';
 import { startCards } from '../../content/cards/start-cards';
 import { startRichContent } from '../../content/rich-content';
 import { startThemeRuntime } from '../../content/theme-runtime';
@@ -45,6 +46,17 @@ export default defineContentScript({
       } else {
         initCards();
       }
+    }
+
+    const initCalendarSync = () => {
+      if (isCanvasDocument(document)) {
+        startCalendarSync(document, window);
+      }
+    };
+    if (document.readyState === 'complete') {
+      window.setTimeout(initCalendarSync, 0);
+    } else {
+      window.addEventListener('load', () => window.setTimeout(initCalendarSync, 0), { once: true });
     }
 
     if (import.meta.env.MODE === 'development') {
