@@ -1,5 +1,13 @@
-import { browser } from 'wxt/browser';
-import { PREVIEW_PORT_NAME, type OcMessage } from '../lib/messages';
+import { browser, type Browser } from 'wxt/browser';
+import {
+  connectCalendar,
+  disconnectCalendar,
+  hasOpenCanvasTab,
+  isCanvasSnapshot,
+  requestSyncFromOpenCanvasTabs,
+  syncSnapshot,
+} from '../lib/calendar/sync-orchestrator';
+import { PREVIEW_PORT_NAME, type CalendarActionResult, type OcMessage } from '../lib/messages';
 import { syncSiteScripts } from '../lib/sites';
 import { refreshThemeCache } from '../lib/storage/theme-cache-store';
 
@@ -40,6 +48,42 @@ async function fetchStylesheetTexts(urls: string[]): Promise<(string | null)[]> 
   );
 }
 
+/** True when a pushed snapshot comes from a tab showing the snapshot's own Canvas origin. */
+function isSnapshotFromItsTab(snapshot: unknown, sender: Browser.runtime.MessageSender): boolean {
+  if (!isCanvasSnapshot(snapshot) || !sender.tab?.url) return false;
+  try {
+    return new URL(sender.tab.url).origin === snapshot.origin;
+  } catch {
+    return false;
+  }
+}
+
+/** The reply to a calendar message, or null when the message isn't one or isn't allowed from `sender`. */
+function routeCalendarMessage(message: unknown, sender: Browser.runtime.MessageSender): Promise<unknown> | null {
+  const msg = message as Partial<OcMessage> | null;
+  if (msg?.type === 'oc/calendar-snapshot') {
+    // Pushed by the Canvas content script after a page load.
+    if (msg.trigger !== 'auto' || !isSnapshotFromItsTab(msg.snapshot, sender)) return null;
+    return syncSnapshot(msg.snapshot!, 'auto');
+  }
+  // Everything else comes from the side panel or popup (user clicks), never a content script.
+  if (sender.tab) return null;
+  switch (msg?.type) {
+    case 'oc/calendar-connect':
+      return connectCalendar();
+    case 'oc/calendar-disconnect':
+      return disconnectCalendar(msg.deleteCalendar === true);
+    case 'oc/calendar-sync-now':
+      return requestSyncFromOpenCanvasTabs(true, 'manual');
+    case 'oc/calendar-settings-changed':
+      return requestSyncFromOpenCanvasTabs(true, 'settings');
+    case 'oc/calendar-has-canvas-tab':
+      return hasOpenCanvasTab().then((hasCanvasTab) => ({ hasCanvasTab }));
+    default:
+      return null;
+  }
+}
+
 export default defineBackground(() => {
   browser.runtime.onInstalled.addListener(onLifecycle);
   browser.runtime.onStartup.addListener(onLifecycle);
@@ -55,6 +99,17 @@ export default defineBackground(() => {
     if ((message as Partial<OcMessage> | null)?.type !== 'oc/sites-changed' || sender.tab) return undefined;
     // Reply once the registration is current so the sender can reload the tab.
     void syncSiteScriptsInBackground().then(() => sendResponse(undefined));
+    return true;
+  });
+
+  browser.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
+    const reply = routeCalendarMessage(message, sender);
+    if (reply === null) return undefined;
+    void reply.then(sendResponse, (err: unknown) => {
+      console.error('open-canvas: calendar request failed', err);
+      const failure: CalendarActionResult = { ok: false, reason: 'error' };
+      sendResponse(failure);
+    });
     return true;
   });
 
