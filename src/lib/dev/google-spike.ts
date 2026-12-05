@@ -1,9 +1,5 @@
 import { browser, type Browser } from 'wxt/browser';
-import {
-  CALENDAR_DESCRIPTION_MARKER,
-  GOOGLE_CLIENT_ID,
-  GOOGLE_SCOPES,
-} from '../calendar/config';
+import { GOOGLE_CLIENT_ID, GOOGLE_SCOPES } from '../calendar/config';
 
 // Dev-only probe of every Google call the calendar sync design relies on. The
 // author runs it once against a real account and pastes the report back. The
@@ -21,6 +17,8 @@ export interface SpikeReport {
   redirectUri: string;
   startedAt: string;
   finishedAt: string;
+  /** True when host permissions let this build skip CORS for Google, so CORS results prove nothing. */
+  hostPermissionCoversGoogle: boolean | null;
   ok: boolean;
   steps: SpikeStepResult[];
 }
@@ -31,12 +29,18 @@ export interface SpikeDeps {
   fetch: typeof globalThis.fetch;
   clientId: string;
   scopes?: readonly string[];
+  permissionsContains?: (permissions: { origins: string[] }) => Promise<boolean>;
 }
 
 const AUTH_ENDPOINT = 'https://accounts.google.com/o/oauth2/v2/auth';
 const CALENDAR_API = 'https://www.googleapis.com/calendar/v3';
 const USERINFO_URL = 'https://www.googleapis.com/oauth2/v3/userinfo';
 const REVOKE_URL = 'https://oauth2.googleapis.com/revoke';
+const TOKENINFO_URL = 'https://oauth2.googleapis.com/tokeninfo';
+const GOOGLE_ORIGINS = ['https://www.googleapis.com/*', 'https://oauth2.googleapis.com/*'];
+// Deliberately does not contain CALENDAR_DESCRIPTION_MARKER, so a leaked spike
+// calendar is never adopted as the real "Canvas" calendar.
+const SPIKE_MARKER = 'open-canvas-spike-marker';
 const REDACTED = '[redacted]';
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_LIST_PAGES = 10;
@@ -46,6 +50,14 @@ interface ApiResult {
   status: number;
   ok: boolean;
   json: unknown;
+}
+
+interface ProbeResult {
+  status?: number;
+  ok: boolean;
+  json: unknown;
+  /** Set when the request itself threw (network or CORS failure). */
+  thrown?: string;
 }
 
 interface TokenGrant {
@@ -153,12 +165,15 @@ export async function runGoogleSpike(deps: Partial<SpikeDeps> = {}): Promise<Spi
   const steps: SpikeStepResult[] = [];
   const secrets: string[] = [];
 
+  let hostPermissionCoversGoogle: boolean | null = null;
+
   const finish = (redirectUri: string): SpikeReport =>
     redactSecrets(
       {
         scope,
         redirectUri,
         startedAt,
+        hostPermissionCoversGoogle,
         finishedAt: new Date().toISOString(),
         ok: steps.length > 0 && steps.every((s) => s.ok),
         steps,
@@ -180,10 +195,19 @@ export async function runGoogleSpike(deps: Partial<SpikeDeps> = {}): Promise<Spi
     ((details: Browser.identity.WebAuthFlowDetails) => browser.identity.launchWebAuthFlow(details));
   const getRedirectURL = deps.getRedirectURL ?? ((path?: string) => browser.identity.getRedirectURL(path));
   const fetchImpl = deps.fetch ?? globalThis.fetch.bind(globalThis);
+  const permissionsContains =
+    deps.permissionsContains ?? ((permissions) => browser.permissions.contains(permissions));
   const redirectUri = getRedirectURL();
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  try {
+    hostPermissionCoversGoogle = await permissionsContains({ origins: GOOGLE_ORIGINS });
+  } catch {
+    hostPermissionCoversGoogle = null;
+  }
 
   let accessToken = '';
+  let firstToken = '';
+  let renewedToken = '';
   let calendarId: string | null = null;
   let calendarDeleted = false;
   let creatorEmail: unknown;
@@ -214,6 +238,73 @@ export async function runGoogleSpike(deps: Partial<SpikeDeps> = {}): Promise<Spi
       json = { nonJsonBody: text.slice(0, 200) };
     }
     return { status: res.status, ok: res.ok, json };
+  }
+
+  /** Like api(), but a thrown request becomes a recorded finding instead of aborting the run. */
+  async function probe(method: string, url: string): Promise<ProbeResult> {
+    try {
+      return await api(method, url);
+    } catch (err) {
+      return { ok: false, json: null, thrown: errorMessage(err) };
+    }
+  }
+
+  async function revokeToken(token: string) {
+    try {
+      const res = await fetchImpl(REVOKE_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ token }).toString(),
+      });
+      let body: unknown = null;
+      try {
+        body = await res.json();
+      } catch {
+        body = null;
+      }
+      return { ok: res.ok, status: res.status, corsAllowed: true, error: googleError(body) };
+    } catch (err) {
+      return { ok: false, corsAllowed: false, error: errorMessage(err) };
+    }
+  }
+
+  /** Cheap validity check: tokeninfo answers 200 for a live token and 400 for a revoked one. */
+  async function tokenIsValid(token: string) {
+    try {
+      const res = await fetchImpl(`${TOKENINFO_URL}?access_token=${encodeURIComponent(token)}`);
+      return { valid: res.ok, status: res.status };
+    } catch (err) {
+      return { valid: null, error: errorMessage(err) };
+    }
+  }
+
+  async function revokeAll(): Promise<StepOutcome> {
+    const context = typeof document === 'undefined' ? 'service-worker' : 'extension-page';
+    const first = await revokeToken(firstToken);
+    if (!renewedToken || renewedToken === firstToken) {
+      return {
+        ok: first.ok,
+        status: first.status,
+        detail: { context, revocations: [{ token: 'interactive', ...first }] },
+      };
+    }
+    // Does revoking the first token also kill the renewed one (same grant)?
+    const renewedAfterFirstRevoke = await tokenIsValid(renewedToken);
+    const renewed = await revokeToken(renewedToken);
+    const alreadyInvalidated = renewedAfterFirstRevoke.valid === false;
+    return {
+      ok: first.ok && (renewed.ok || alreadyInvalidated),
+      status: first.status,
+      detail: {
+        context,
+        revocations: [
+          { token: 'interactive', ...first },
+          { token: 'renewed', ...renewed },
+        ],
+        renewedAfterFirstRevoke,
+        revokingOneInvalidatedTheOther: renewedAfterFirstRevoke.valid === null ? null : alreadyInvalidated,
+      },
+    };
   }
 
   async function authorize(interactive: boolean): Promise<TokenGrant> {
@@ -284,13 +375,16 @@ export async function runGoogleSpike(deps: Partial<SpikeDeps> = {}): Promise<Spi
     await runStep('interactive-auth', async () => {
       const grant = await authorize(true);
       const ok = grant.accessToken !== null && grant.detail.stateMatches === true;
-      if (ok) accessToken = grant.accessToken!;
+      if (ok) {
+        accessToken = grant.accessToken!;
+        firstToken = accessToken;
+      }
       return { ok, detail: grant.detail };
     });
     if (!accessToken) throw new SpikeAbort('no access token');
 
     await runStep('create-calendar', async () => {
-      const description = `${CALENDAR_DESCRIPTION_MARKER} (spike run ${startedAt})`;
+      const description = `${SPIKE_MARKER} (spike run ${startedAt})`;
       const res = await api('POST', `${CALENDAR_API}/calendars`, {
         summary: 'open-canvas spike',
         description,
@@ -319,8 +413,7 @@ export async function runGoogleSpike(deps: Partial<SpikeDeps> = {}): Promise<Spi
         status: res.status,
         detail: {
           timeZone: cal.timeZone,
-          hasMarker:
-            typeof cal.description === 'string' && cal.description.includes(CALENDAR_DESCRIPTION_MARKER),
+          hasMarker: typeof cal.description === 'string' && cal.description.includes(SPIKE_MARKER),
           error: googleError(res.json),
         },
       };
@@ -346,14 +439,10 @@ export async function runGoogleSpike(deps: Partial<SpikeDeps> = {}): Promise<Spi
         status: last?.status,
         detail: {
           calendarCount: items.length,
-          markerCount: items.filter(
-            (c) => typeof c.description === 'string' && c.description.includes(CALENDAR_DESCRIPTION_MARKER),
-          ).length,
           foundCreatedCalendar: own !== undefined,
           createdEntry: own && {
             accessRole: own.accessRole,
-            hasMarker:
-              typeof own.description === 'string' && own.description.includes(CALENDAR_DESCRIPTION_MARKER),
+            hasMarker: typeof own.description === 'string' && own.description.includes(SPIKE_MARKER),
             timeZone: own.timeZone,
           },
           error: googleError(last?.json),
@@ -448,9 +537,9 @@ export async function runGoogleSpike(deps: Partial<SpikeDeps> = {}): Promise<Spi
     });
 
     await runStep('email-probes', async () => {
-      // A missing email is a finding, not a failure: ok is always true.
-      const userinfo = await api('GET', USERINFO_URL);
-      const primary = await api('GET', `${CALENDAR_API}/calendars/primary`);
+      // A missing email, or a probe that throws, is a finding, not a failure: ok is always true.
+      const userinfo = await probe('GET', USERINFO_URL);
+      const primary = await probe('GET', `${CALENDAR_API}/calendars/primary`);
       const sources: Record<string, unknown> = {
         userinfo: asRecord(userinfo.json).email,
         'calendars/primary': primary.ok ? asRecord(primary.json).id : undefined,
@@ -470,12 +559,12 @@ export async function runGoogleSpike(deps: Partial<SpikeDeps> = {}): Promise<Spi
             status: userinfo.status,
             emailPresent: maskEmail(sources.userinfo) !== null,
             emailVerified: asRecord(userinfo.json).email_verified,
-            error: googleError(userinfo.json),
+            error: userinfo.thrown ?? googleError(userinfo.json),
           },
           primaryCalendar: {
             status: primary.status,
             idIsEmail: maskEmail(sources['calendars/primary']) !== null,
-            error: googleError(primary.json),
+            error: primary.thrown ?? googleError(primary.json),
           },
           eventCreatorEmailPresent: maskEmail(creatorEmail) !== null,
         },
@@ -496,40 +585,18 @@ export async function runGoogleSpike(deps: Partial<SpikeDeps> = {}): Promise<Spi
       } catch (err) {
         return { ok: false, detail: { error: errorMessage(err), usedLoginHint: loginHint !== null } };
       }
-      if (grant.accessToken) accessToken = grant.accessToken;
+      if (grant.accessToken) {
+        accessToken = grant.accessToken;
+        renewedToken = grant.accessToken;
+      }
       return {
         ok: grant.accessToken !== null && grant.detail.stateMatches === true,
-        detail: { ...grant.detail, usedLoginHint: loginHint !== null },
+        detail: {
+          ...grant.detail,
+          usedLoginHint: loginHint !== null,
+          sameTokenAsBefore: grant.accessToken === null ? null : grant.accessToken === firstToken,
+        },
       };
-    });
-
-    await runStep('revoke-token', async () => {
-      const context = typeof document === 'undefined' ? 'service-worker' : 'extension-page';
-      const corsCaveat =
-        'Dev builds grant <all_urls>, and host permissions bypass CORS for extension contexts, so this cannot prove CORS in a production build.';
-      try {
-        const res = await fetchImpl(REVOKE_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          body: new URLSearchParams({ token: accessToken }).toString(),
-        });
-        let body: unknown = null;
-        try {
-          body = await res.json();
-        } catch {
-          body = null;
-        }
-        return {
-          ok: res.ok,
-          status: res.status,
-          detail: { context, corsAllowed: true, error: googleError(body), corsCaveat },
-        };
-      } catch (err) {
-        return {
-          ok: false,
-          detail: { context, corsAllowed: false, error: errorMessage(err), corsCaveat },
-        };
-      }
     });
   } catch {
     // runStep already recorded the failing probe; the remaining probes are skipped.
@@ -548,6 +615,8 @@ export async function runGoogleSpike(deps: Partial<SpikeDeps> = {}): Promise<Spi
         steps.push({ step: 'cleanup-delete-calendar', ok: false, detail: { error: errorMessage(err) } });
       }
     }
+    // Revoke last, so the cleanup above still has a live token.
+    if (firstToken) steps.push({ step: 'revoke-token', ...(await revokeAll()) });
   }
 
   return finish(redirectUri);

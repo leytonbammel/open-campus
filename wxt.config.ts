@@ -9,7 +9,9 @@ const DEV_MANIFEST_KEY =
 
 export function buildManifest({ mode }: Pick<ConfigEnv, 'mode'>): UserManifest {
   const hostPermissions = ['https://*.instructure.com/*'];
-  if (mode === 'development') {
+  // OC_STRICT_HOSTS=1 keeps production host permissions in a dev build, so the
+  // Google spike's CORS results are not masked by <all_urls>.
+  if (mode === 'development' && process.env.OC_STRICT_HOSTS !== '1') {
     hostPermissions.push('<all_urls>');
   }
 

@@ -82,10 +82,11 @@ VITE_GOOGLE_CLIENT_ID=your-client-id-here.apps.googleusercontent.com
 
 ## 6. Load the dev build and run the Google spike
 
-1. Build the development version of the extension:
+1. Build the development version of the extension with strict host permissions:
    ```bash
-   pnpm build:dev
+   OC_STRICT_HOSTS=1 pnpm build:dev
    ```
+   The spike must be run from this build. A normal dev build grants `<all_urls>`, and that host permission lets the extension skip CORS for every Google request, so the spike's CORS results would mean nothing. `OC_STRICT_HOSTS=1` keeps the production host permissions while still including the dev key (same extension ID) and the spike page. The report's top-level `hostPermissionCoversGoogle` field should be `false`; if it is `true`, rebuild with the variable set. Run a plain `pnpm build:dev` again afterwards for everyday development, since the dev page-capture tool fetches stylesheets through `<all_urls>`.
 2. Open Chrome and navigate to `chrome://extensions`.
 3. Turn on **Developer mode** (top-right toggle).
 4. Click **Load unpacked** and select the `.output/chrome-mv3-dev` folder in this repository.

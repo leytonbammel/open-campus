@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { WxtHooks } from 'wxt';
 import config, { buildManifest } from '../../wxt.config';
 
@@ -29,6 +29,35 @@ describe('buildManifest', () => {
     expect(dev.optional_host_permissions).toEqual(['https://*/*']);
     expect(dev.permissions).toContain('identity');
     expect(dev.key).toMatch(/^[A-Za-z0-9+/=]{100,}$/);
+  });
+
+  describe('with OC_STRICT_HOSTS=1', () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    it('omits <all_urls> in development but keeps the dev key', () => {
+      vi.stubEnv('OC_STRICT_HOSTS', '1');
+      const dev = buildManifest({ mode: 'development' } as any);
+      expect(dev.host_permissions).toEqual(['https://*.instructure.com/*']);
+      expect(dev.optional_host_permissions).toEqual(['https://*/*']);
+      expect(dev.key).toMatch(/^[A-Za-z0-9+/=]{100,}$/);
+    });
+
+    it('keeps the google-spike entrypoint in development', () => {
+      vi.stubEnv('OC_STRICT_HOSTS', '1');
+      const hook = (config.hooks as Partial<WxtHooks> | undefined)?.['entrypoints:found'];
+      const infos = [{ name: 'background' }, { name: 'google-spike' }];
+      hook!({ config: { mode: 'development' } } as any, infos as any);
+      expect(infos.map((i) => i.name)).toEqual(['background', 'google-spike']);
+    });
+
+    it('leaves production unchanged', () => {
+      vi.stubEnv('OC_STRICT_HOSTS', '1');
+      const prod = buildManifest({ mode: 'production' } as any);
+      expect(prod.host_permissions).toEqual(['https://*.instructure.com/*']);
+      expect(prod.key).toBeUndefined();
+    });
   });
 });
 

@@ -56,8 +56,9 @@ function launchWebAuthFlowMock(opts: { silentFails?: boolean } = {}) {
 }
 
 /** In-memory Google Calendar that behaves like the documented API. */
-function fakeGoogle(override?: Override) {
+function fakeGoogle(override?: Override, opts: { revokeCascades?: boolean } = {}) {
   const calls: Call[] = [];
+  const revoked = new Set<string>();
   const calendars = new Map<string, Record<string, unknown>>([
     [OTHER_CAL, { id: OTHER_CAL, summary: 'Canvas', description: 'Created by open-canvas', timeZone: 'UTC' }],
   ]);
@@ -76,7 +77,17 @@ function fakeGoogle(override?: Override) {
     if (overridden) return overridden;
 
     const path = url.pathname;
-    if (url.origin === 'https://oauth2.googleapis.com' && path === '/revoke') return json({});
+    if (url.origin === 'https://oauth2.googleapis.com' && path === '/revoke') {
+      const token = new URLSearchParams(String(body)).get('token') ?? '';
+      if (revoked.has(token)) return json({ error: 'invalid_token', error_description: 'Token expired or revoked' }, 400);
+      if (opts.revokeCascades) [TOKEN, RENEWED_TOKEN].forEach((t) => revoked.add(t));
+      else revoked.add(token);
+      return json({});
+    }
+    if (url.origin === 'https://oauth2.googleapis.com' && path === '/tokeninfo') {
+      const token = url.searchParams.get('access_token') ?? '';
+      return revoked.has(token) ? json({ error: 'invalid_token' }, 400) : json({ expires_in: '3500' });
+    }
     if (path === '/oauth2/v3/userinfo') {
       return json({ error: 'insufficient_scope', error_description: 'Insufficient Permission' }, 403);
     }
@@ -152,17 +163,30 @@ function fakeGoogle(override?: Override) {
     return json({ error: { code: 400, message: `unhandled ${method} ${url}` } }, 400);
   });
 
-  return { fetch, calls, calendars, events };
+  return { fetch, calls, calendars, events, revoked };
 }
 
-function deps(google: ReturnType<typeof fakeGoogle>, launchWebAuthFlow = launchWebAuthFlowMock()) {
+function deps(
+  google: ReturnType<typeof fakeGoogle>,
+  launchWebAuthFlow = launchWebAuthFlowMock(),
+  permissionsContains = vi.fn().mockResolvedValue(false),
+) {
   return {
+    permissionsContains,
     launchWebAuthFlow: launchWebAuthFlow as unknown as SpikeDeps['launchWebAuthFlow'],
     getRedirectURL: (() => REDIRECT_URI) as SpikeDeps['getRedirectURL'],
     fetch: google.fetch as unknown as typeof globalThis.fetch,
     clientId: 'client-123.apps.googleusercontent.com',
     scopes: ['https://www.googleapis.com/auth/calendar.app.created'],
   };
+}
+
+const REVOKE = 'https://oauth2.googleapis.com/revoke';
+
+function revokedTokens(google: ReturnType<typeof fakeGoogle>): string[] {
+  return google.calls
+    .filter((c) => c.url.href === REVOKE)
+    .map((c) => new URLSearchParams(String(c.body)).get('token') ?? '');
 }
 
 function step(report: Awaited<ReturnType<typeof runGoogleSpike>>, name: string) {
@@ -189,9 +213,14 @@ describe('runGoogleSpike', () => {
   test('runs all probes in order, exercises non-interactive renewal flags, and cleans up created calendar', async () => {
     const google = fakeGoogle();
     const launchWebAuthFlow = launchWebAuthFlowMock();
-    const report = await runGoogleSpike(deps(google, launchWebAuthFlow));
+    const permissionsContains = vi.fn().mockResolvedValue(false);
+    const report = await runGoogleSpike(deps(google, launchWebAuthFlow, permissionsContains));
 
     expect(report.ok).toBe(true);
+    expect(report.hostPermissionCoversGoogle).toBe(false);
+    expect(permissionsContains).toHaveBeenCalledWith({
+      origins: ['https://www.googleapis.com/*', 'https://oauth2.googleapis.com/*'],
+    });
     expect(report.steps.map((s) => s.step)).toEqual(STEPS);
     expect(report.scope).toBe('https://www.googleapis.com/auth/calendar.app.created');
     expect(report.redirectUri).toBe(REDIRECT_URI);
@@ -217,8 +246,11 @@ describe('runGoogleSpike', () => {
     expect(create.auth).toBe(`Bearer ${TOKEN}`);
     expect(create.body).toMatchObject({
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      description: expect.stringContaining('Created by open-canvas'),
+      description: expect.stringContaining('open-canvas-spike-marker'),
     });
+    // A leaked spike calendar must never match the real calendar's marker.
+    expect((create.body as { description: string }).description).not.toContain('Created by open-canvas');
+    expect(step(report, 'get-calendar').detail).toMatchObject({ hasMarker: true });
     expect(step(report, 'create-calendar').detail).toMatchObject({ id: CREATED_CAL });
     expect(step(report, 'list-calendars').detail).toMatchObject({ foundCreatedCalendar: true, calendarCount: 2 });
 
@@ -298,11 +330,29 @@ describe('runGoogleSpike', () => {
     expect(silentUrl.searchParams.get('login_hint')).toBe(USER_EMAIL);
     expect(step(report, 'silent-renewal').detail).toMatchObject({ hasAccessToken: true, usedLoginHint: true });
 
-    // 13. revoke the renewed token from the extension context
-    const revoke = google.calls.find((c) => c.url.href === 'https://oauth2.googleapis.com/revoke')!;
-    expect(revoke.method).toBe('POST');
-    expect(new URLSearchParams(String(revoke.body)).get('token')).toBe(RENEWED_TOKEN);
-    expect(step(report, 'revoke-token')).toMatchObject({ ok: true, status: 200, detail: { corsAllowed: true } });
+    expect(step(report, 'silent-renewal').detail).toMatchObject({ sameTokenAsBefore: false });
+
+    // 13. revoke both tokens, checking the renewed one in between
+    const oauthCalls = google.calls.filter((c) => c.url.origin === 'https://oauth2.googleapis.com');
+    expect(oauthCalls.map((c) => `${c.method} ${c.url.pathname}`)).toEqual([
+      'POST /revoke',
+      'GET /tokeninfo',
+      'POST /revoke',
+    ]);
+    expect(revokedTokens(google)).toEqual([TOKEN, RENEWED_TOKEN]);
+    expect(oauthCalls[1]!.url.searchParams.get('access_token')).toBe(RENEWED_TOKEN);
+    expect(step(report, 'revoke-token')).toMatchObject({
+      ok: true,
+      status: 200,
+      detail: {
+        revocations: [
+          { token: 'interactive', ok: true, status: 200, corsAllowed: true },
+          { token: 'renewed', ok: true, status: 200, corsAllowed: true },
+        ],
+        renewedAfterFirstRevoke: { valid: true, status: 200 },
+        revokingOneInvalidatedTheOther: false,
+      },
+    });
 
     // Token safety: no token, or any part of one, and no full email address.
     const text = JSON.stringify(report);
@@ -328,12 +378,15 @@ describe('runGoogleSpike', () => {
       'list-calendars',
       'insert-event',
       'cleanup-delete-calendar',
+      'revoke-token',
     ]);
     expect(step(report, 'insert-event')).toMatchObject({ ok: false, detail: { error: 'Failed to fetch' } });
     expect(step(report, 'cleanup-delete-calendar')).toMatchObject({ ok: true, status: 204 });
     const deletes = google.calls.filter((c) => c.method === 'DELETE');
     expect(deletes.map((c) => c.url.href)).toEqual([`${API}/calendars/${encodeURIComponent(CREATED_CAL)}`]);
     expect(google.calendars.has(OTHER_CAL)).toBe(true);
+    expect(google.calls.indexOf(deletes[0]!)).toBeLessThan(google.calls.findIndex((c) => c.url.href === REVOKE));
+    expect(revokedTokens(google)).toEqual([TOKEN]);
   });
 
   test('stops without any Google API call when interactive sign-in is cancelled', async () => {
@@ -357,8 +410,12 @@ describe('runGoogleSpike', () => {
       ok: false,
       detail: { error: 'User interaction required.' },
     });
-    const revoke = google.calls.find((c) => c.url.href === 'https://oauth2.googleapis.com/revoke')!;
-    expect(new URLSearchParams(String(revoke.body)).get('token')).toBe(TOKEN);
+    expect(revokedTokens(google)).toEqual([TOKEN]);
+    expect(google.calls.some((c) => c.url.pathname === '/tokeninfo')).toBe(false);
+    expect(step(report, 'revoke-token')).toMatchObject({
+      ok: true,
+      detail: { revocations: [{ token: 'interactive', ok: true }] },
+    });
     expect(JSON.stringify(report)).not.toContain('ya29');
   });
 
@@ -372,8 +429,87 @@ describe('runGoogleSpike', () => {
     expect(report.ok).toBe(false);
     expect(step(report, 'revoke-token')).toMatchObject({
       ok: false,
-      detail: { corsAllowed: false, error: 'Failed to fetch' },
+      detail: {
+        revocations: [
+          { token: 'interactive', ok: false, corsAllowed: false, error: 'Failed to fetch' },
+          { token: 'renewed', ok: false, corsAllowed: false, error: 'Failed to fetch' },
+        ],
+        renewedAfterFirstRevoke: { valid: null, error: 'Failed to fetch' },
+        revokingOneInvalidatedTheOther: null,
+      },
     });
+  });
+
+  test('retries the calendar delete in cleanup before revoking when delete-calendar fails', async () => {
+    const google = fakeGoogle((call) => {
+      if (call.method === 'DELETE' && call.url.href === `${API}/calendars/${encodeURIComponent(CREATED_CAL)}`) {
+        return json({ error: { code: 500, message: 'Backend Error' } }, 500);
+      }
+      return undefined;
+    });
+    const report = await runGoogleSpike(deps(google));
+
+    expect(report.ok).toBe(false);
+    expect(report.steps.map((s) => s.step)).toEqual([...STEPS.slice(0, -1), 'cleanup-delete-calendar', 'revoke-token']);
+    expect(step(report, 'delete-calendar')).toMatchObject({ ok: false, status: 500 });
+    expect(step(report, 'cleanup-delete-calendar')).toMatchObject({ ok: false, status: 500 });
+    const calendarDeletes = google.calls
+      .map((c, i) => ({ c, i }))
+      .filter(({ c }) => c.method === 'DELETE' && c.url.href === `${API}/calendars/${encodeURIComponent(CREATED_CAL)}`);
+    expect(calendarDeletes).toHaveLength(2);
+    const firstRevoke = google.calls.findIndex((c) => c.url.href === REVOKE);
+    expect(calendarDeletes[1]!.i).toBeLessThan(firstRevoke);
+    // The retry still carries a live (not yet revoked) token.
+    expect(calendarDeletes[1]!.c.auth).toBe(`Bearer ${RENEWED_TOKEN}`);
+  });
+
+  test('email-probes records a thrown userinfo or primary fetch as a finding and the run continues', async () => {
+    const google = fakeGoogle((call) => {
+      if (call.url.pathname === '/oauth2/v3/userinfo' || call.url.pathname === '/calendar/v3/calendars/primary') {
+        throw new TypeError('Failed to fetch');
+      }
+      return undefined;
+    });
+    const report = await runGoogleSpike(deps(google));
+
+    expect(report.ok).toBe(true);
+    expect(report.steps.map((s) => s.step)).toEqual(STEPS);
+    expect(step(report, 'email-probes')).toMatchObject({
+      ok: true,
+      detail: {
+        revealedBy: ['event.creator'],
+        userinfo: { emailPresent: false, error: 'Failed to fetch' },
+        primaryCalendar: { idIsEmail: false, error: 'Failed to fetch' },
+      },
+    });
+  });
+
+  test('records when revoking the first token also invalidates the renewed one', async () => {
+    const google = fakeGoogle(undefined, { revokeCascades: true });
+    const report = await runGoogleSpike(deps(google));
+
+    expect(revokedTokens(google)).toEqual([TOKEN, RENEWED_TOKEN]);
+    expect(step(report, 'revoke-token')).toMatchObject({
+      ok: true,
+      detail: {
+        revocations: [
+          { token: 'interactive', ok: true, status: 200 },
+          { token: 'renewed', ok: false, status: 400 },
+        ],
+        renewedAfterFirstRevoke: { valid: false, status: 400 },
+        revokingOneInvalidatedTheOther: true,
+      },
+    });
+  });
+
+  test('reports hostPermissionCoversGoogle so CORS results can be trusted or discounted', async () => {
+    const report = await runGoogleSpike(deps(fakeGoogle(), launchWebAuthFlowMock(), vi.fn().mockResolvedValue(true)));
+    expect(report.hostPermissionCoversGoogle).toBe(true);
+
+    const unknown = await runGoogleSpike(
+      deps(fakeGoogle(), launchWebAuthFlowMock(), vi.fn().mockRejectedValue(new Error('no permissions API'))),
+    );
+    expect(unknown.hostPermissionCoversGoogle).toBeNull();
   });
 
   test('redacts the access token wherever Google or the browser echoes it back', async () => {
