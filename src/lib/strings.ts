@@ -14,6 +14,8 @@ export const t = {
       failed: "Couldn't sign in to Google.",
       workspaceBlocked: 'Your school blocks this app — connect a personal Google account.',
       reconnectRequired: 'Google sign-in expired. Reconnect Google to keep syncing.',
+      calendarScopeMissing:
+        'Allow access to Google Calendar to sync. Connect again and keep the calendar box ticked.',
       schoolAccountHint:
         "If you're using a school account, your school may block this app — try a personal Google account.",
     },

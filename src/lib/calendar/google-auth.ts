@@ -38,6 +38,12 @@ const EXPIRY_MARGIN_MS = 60_000;
 const SILENT_TIMEOUT_MS = 5000;
 /** Best-effort: the redirect errors Google uses when a Workspace admin blocks the app. */
 const WORKSPACE_BLOCKED_ERRORS = new Set(['admin_policy_enforced', 'org_internal']);
+/**
+ * The one scope a grant must include. Google's granular consent lets the user untick it, and the
+ * granted list is not GOOGLE_SCOPES verbatim (`email` comes back as `.../auth/userinfo.email`, and
+ * `openid` may be added), so only this scope is required.
+ */
+const CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar.app.created';
 
 function authError(code: GoogleAuthErrorCode): GoogleAuthError {
   const { auth } = t.calendar;
@@ -93,6 +99,10 @@ function parseRedirect(responseUrl: string, expectedState: string, now: () => nu
   const expiresInSeconds = Number(fragment.get('expires_in'));
   if (!accessToken || !Number.isFinite(expiresInSeconds) || expiresInSeconds <= 0) {
     throw authError('failed');
+  }
+  const grantedScopes = (fragment.get('scope') ?? '').split(/\s+/);
+  if (!grantedScopes.includes(CALENDAR_SCOPE)) {
+    throw new GoogleAuthError('failed', t.calendar.auth.calendarScopeMissing);
   }
   return { accessToken, expiresAt: now() + expiresInSeconds * 1000 };
 }

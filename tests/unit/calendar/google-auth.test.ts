@@ -178,6 +178,37 @@ describe('connectGoogle', () => {
     expect(await sessionToken()).toBeUndefined();
   });
 
+  test('rejects an interactive grant without the calendar scope (granular consent) and stores nothing', async () => {
+    for (const scope of ['email https://www.googleapis.com/auth/userinfo.email openid', '']) {
+      launch.mockImplementation(async (details: FlowDetails) =>
+        grantRedirect(new URL(details.url), { access_token: TOKEN, token_type: 'Bearer', expires_in: '3599', scope }),
+      );
+
+      const err = await expectAuthError(connectGoogle(now), 'failed');
+
+      expect(err.message, scope).toBe(t.calendar.auth.calendarScopeMissing);
+      expect(err.message).toBe(
+        'Allow access to Google Calendar to sync. Connect again and keep the calendar box ticked.',
+      );
+      expect(await sessionToken(), scope).toBeUndefined();
+    }
+  });
+
+  test('accepts a grant whose scope list Google expanded (userinfo.email, openid) as long as it has the calendar scope', async () => {
+    launch.mockImplementation(async (details: FlowDetails) =>
+      grantRedirect(new URL(details.url), {
+        access_token: TOKEN,
+        token_type: 'Bearer',
+        expires_in: '3599',
+        scope:
+          'https://www.googleapis.com/auth/userinfo.email openid https://www.googleapis.com/auth/calendar.app.created',
+      }),
+    );
+
+    expect(await connectGoogle(now)).toEqual({ accessToken: TOKEN, expiresAt: NOW + 3599 * 1000 });
+    expect(await sessionToken()).toEqual({ accessToken: TOKEN, expiresAt: NOW + 3599 * 1000 });
+  });
+
   test('connectGoogle best-effort classifies admin_policy_enforced / org_internal as workspace-blocked, and access_denied / window-close / no-redirect as cancelled', async () => {
     const cases: Array<{ name: string; responder: Responder; code: GoogleAuthErrorCode; message: string }> = [
       {
@@ -297,6 +328,15 @@ describe('getValidAccessToken', () => {
       {
         name: 'state mismatch',
         responder: (u) => grantRedirect(u, { access_token: RENEWED, expires_in: '3599' }, 'wrong'),
+      },
+      {
+        name: 'calendar scope missing',
+        responder: (u) =>
+          grantRedirect(u, {
+            access_token: RENEWED,
+            expires_in: '3599',
+            scope: 'https://www.googleapis.com/auth/userinfo.email openid',
+          }),
       },
     ];
 
