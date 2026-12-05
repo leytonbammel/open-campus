@@ -325,6 +325,7 @@ describe('calendar message routing', () => {
       email: 'student@gmail.com',
     });
     expect(orchestrator.connectCalendar).toHaveBeenCalledTimes(1);
+    orchestrator.requestSyncFromOpenCanvasTabs.mockClear();
 
     await expect(deliver({ type: 'oc/calendar-disconnect', deleteCalendar: true }, panel)).resolves.toEqual({
       ok: true,
@@ -344,6 +345,37 @@ describe('calendar message routing', () => {
     const snapshotMessage = { type: 'oc/calendar-snapshot', snapshot: SNAPSHOT, trigger: 'auto' };
     await expect(deliver(snapshotMessage, CONTENT_SENDER)).resolves.toEqual({ ok: true, eventCount: 3 });
     expect(orchestrator.syncSnapshot).toHaveBeenCalledWith(SNAPSHOT, 'auto');
+  });
+
+  test('after a successful connect, starts a sync through open Canvas tabs without holding up the reply', async () => {
+    background.main();
+    const panel = { url: 'chrome-extension://abc/sidepanel.html' };
+    let finishSync: (value: unknown) => void = () => {};
+    orchestrator.requestSyncFromOpenCanvasTabs.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishSync = resolve;
+      }),
+    );
+    // The connect has finished (and released its lock) before the sync is asked for.
+    let connectDone = false;
+    orchestrator.connectCalendar.mockImplementationOnce(async () => {
+      expect(orchestrator.requestSyncFromOpenCanvasTabs).not.toHaveBeenCalled();
+      connectDone = true;
+      return { ok: true, email: 'student@gmail.com' };
+    });
+
+    await expect(deliver({ type: 'oc/calendar-connect' }, panel)).resolves.toEqual({
+      ok: true,
+      email: 'student@gmail.com',
+    });
+    expect(connectDone).toBe(true);
+    expect(orchestrator.requestSyncFromOpenCanvasTabs.mock.calls).toEqual([[true, 'manual']]);
+    finishSync({ ok: true, eventCount: 1 });
+
+    // No sync after a failed connect.
+    orchestrator.connectCalendar.mockResolvedValueOnce({ ok: false, reason: 'cancelled' });
+    await expect(deliver({ type: 'oc/calendar-connect' }, panel)).resolves.toEqual({ ok: false, reason: 'cancelled' });
+    expect(orchestrator.requestSyncFromOpenCanvasTabs).toHaveBeenCalledTimes(1);
   });
 
   test('replies with an error result when an orchestrator call throws', async () => {

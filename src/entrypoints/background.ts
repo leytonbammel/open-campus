@@ -70,7 +70,16 @@ function routeCalendarMessage(message: unknown, sender: Browser.runtime.MessageS
   if (sender.tab) return null;
   switch (msg?.type) {
     case 'oc/calendar-connect':
-      return connectCalendar();
+      return connectCalendar().then((result) => {
+        // First sync straight away. connectCalendar has released the sync lock by now; the
+        // reply doesn't wait for the sync.
+        if (result.ok) {
+          requestSyncFromOpenCanvasTabs(true, 'manual').catch((err: unknown) => {
+            console.error('open-canvas: calendar sync after connect failed', err);
+          });
+        }
+        return result;
+      });
     case 'oc/calendar-disconnect':
       return disconnectCalendar(msg.deleteCalendar === true);
     case 'oc/calendar-sync-now':

@@ -8,6 +8,7 @@ export const t = {
     donePrefix: '✓ ',
     openInCanvas: 'Open in Canvas: ',
     sourceTitle: 'Canvas',
+    syncFailed: "Couldn't sync with Google Calendar. It will try again next time you open Canvas.",
     auth: {
       notConfigured: 'Google Calendar sync is not set up in this build.',
       cancelled: 'Google sign-in was cancelled.',

@@ -32,6 +32,7 @@ import {
   updateCalendarSettings,
   updateCalendarState,
 } from '../../../src/lib/storage/calendar-store';
+import { t } from '../../../src/lib/strings';
 import { makeUpcomingItem } from '../helpers/upcoming-item';
 
 // ---------------------------------------------------------------------------------------------
@@ -73,6 +74,8 @@ vi.mock('../../../src/lib/calendar/google-api', async (importOriginal) => {
 
 const TOKEN_1 = 'tok-1';
 const TOKEN_2 = 'tok-2';
+/** A token for some other Google account: our calendar doesn't exist there. */
+const OTHER_ACCOUNT_TOKEN = 'tok-other-account';
 const EMAIL = 'student@gmail.com';
 const CAL_ID = 'canvas-cal@group.calendar.google.com';
 const ORIGIN = 'https://school.instructure.com';
@@ -98,7 +101,7 @@ class FakeGoogle {
   email: string | null = EMAIL;
   calendars = new Map<string, GoogleCalendar>();
   events = new Map<string, Map<string, StoredEvent>>();
-  validTokens = new Set([TOKEN_1, TOKEN_2]);
+  validTokens = new Set([TOKEN_1, TOKEN_2, OTHER_ACCOUNT_TOKEN]);
   /** Every call as `op:id`, in call order. */
   log: string[] = [];
   tokensUsed: Array<{ op: string; token: string }> = [];
@@ -142,6 +145,7 @@ class FakeGoogle {
 
   getCalendar = async (token: string, calendarId: string) => {
     await this.check('getCalendar', calendarId, token);
+    if (token === OTHER_ACCOUNT_TOKEN) return null;
     return clone(this.calendars.get(calendarId) ?? null);
   };
 
@@ -382,6 +386,91 @@ describe('connectCalendar', () => {
   });
 });
 
+describe('connectCalendar cleanup and locking', () => {
+  test('a connect that fails after connectGoogle succeeded leaves no session token, and the next sync creates no calendar', async () => {
+    await connectState();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    auth.connectGoogle.mockImplementation(async () => {
+      session.token = OTHER_ACCOUNT_TOKEN;
+      return { accessToken: OTHER_ACCOUNT_TOKEN, expiresAt: NOW.getTime() + 3_600_000 };
+    });
+    fake.email = 'other@gmail.com';
+    fake.hook = (op) => {
+      if (op === 'createCalendar') throw new GoogleApiError(500, 'backendError', 'Google API POST failed with HTTP 500');
+    };
+
+    await expect(connectCalendar()).resolves.toEqual({ ok: false, reason: 'error' });
+    expect(auth.revokeGoogleToken).toHaveBeenCalledWith(OTHER_ACCOUNT_TOKEN);
+    expect(session.token).toBeNull();
+    expect(await getCalendarState()).toMatchObject({
+      connected: true,
+      accountEmail: EMAIL,
+      lastError: t.calendar.auth.failed,
+    });
+    expect(await getSyncedCalendarId('other@gmail.com')).toBeNull();
+
+    fake.hook = () => {};
+    fake.created = [];
+    await expect(syncSnapshot(snapshot([item('a', 9)]), 'manual', now)).resolves.toEqual({ ok: true, eventCount: 1 });
+    expect(fake.created).toEqual([]);
+    expect(fake.tokensUsed.filter((c) => c.token === OTHER_ACCOUNT_TOKEN).map((c) => c.op)).toEqual([
+      'email',
+      'createCalendar',
+    ]);
+    expect(await getSyncedCalendarId(EMAIL)).toBe(CAL_ID);
+  });
+
+  test('a failed reconnect to the same account drops the token without revoking the grant', async () => {
+    await connectState();
+    fake.hook = (op) => {
+      if (op === 'getCalendar') throw new GoogleApiError(503, 'backendError', 'Google API GET failed with HTTP 503');
+    };
+    await expect(connectCalendar()).resolves.toEqual({ ok: false, reason: 'error' });
+    expect(auth.clearSessionToken).toHaveBeenCalledTimes(1);
+    expect(auth.revokeGoogleToken).not.toHaveBeenCalled();
+    expect(session.token).toBeNull();
+  });
+
+  test('a failed email lookup revokes the new token', async () => {
+    fake.hook = (op) => {
+      if (op === 'email') throw new GoogleApiError(0, 'network-error', 'Google API GET failed: network error');
+    };
+    await expect(connectCalendar()).resolves.toEqual({ ok: false, reason: 'error' });
+    expect(auth.revokeGoogleToken).toHaveBeenCalledWith(TOKEN_1);
+    expect(await getCalendarState()).toMatchObject({ connected: false, lastError: t.calendar.auth.failed });
+  });
+
+  test('the interactive sign-in runs before oc-calendar-sync is taken, so it does not wait for a running sync', async () => {
+    await connectState();
+    let releaseList: () => void = () => {};
+    const listGate = new Promise<void>((resolve) => {
+      releaseList = resolve;
+    });
+    let listStarted: () => void = () => {};
+    const listReached = new Promise<void>((resolve) => {
+      listStarted = resolve;
+    });
+    fake.hook = async (op) => {
+      if (op !== 'list') return;
+      listStarted();
+      await listGate;
+    };
+    const sync = syncSnapshot(snapshot([item('a', 9)]), 'manual', now);
+    await listReached;
+
+    const connect = connectCalendar();
+    await vi.waitFor(() => expect(auth.connectGoogle).toHaveBeenCalledTimes(1));
+    // The rest of connect waits for the sync's lock.
+    await new Promise((r) => setTimeout(r, 5));
+    expect(fake.count('email')).toBe(0);
+
+    releaseList();
+    await expect(sync).resolves.toEqual({ ok: true, eventCount: 1 });
+    await expect(connect).resolves.toEqual({ ok: true, email: EMAIL });
+    expect(fake.log.indexOf('email:')).toBeGreaterThan(fake.log.indexOf(`list:${CAL_ID}`));
+  });
+});
+
 // =============================================================================================
 describe('disconnectCalendar', () => {
   test('disconnectCalendar(false) revokes token, clears local state, leaves calendarIds[email] intact, and NEVER calls deleteCalendar', async () => {
@@ -428,6 +517,14 @@ describe('disconnectCalendar', () => {
     expect(await getCalendarState()).toEqual({ ...DEFAULT_CALENDAR_STATE, notice: 'calendar-delete-failed' });
     // The calendar still exists, so its id is kept for a later reconnect.
     expect(await getSyncedCalendarId(EMAIL)).toBe(CAL_ID);
+  });
+
+  test('disconnectCalendar(true) with no stored calendar id succeeds without a notice (nothing to delete)', async () => {
+    await updateCalendarState({ connected: true, accountEmail: EMAIL, status: 'idle' });
+    await expect(disconnectCalendar(true)).resolves.toEqual({ ok: true });
+    expect(fake.count('deleteCalendar')).toBe(0);
+    expect(auth.revokeGoogleToken).toHaveBeenCalledWith(TOKEN_1);
+    expect(await getCalendarState()).toEqual(DEFAULT_CALENDAR_STATE);
   });
 
   test('disconnectCalendar(true) still disconnects and sets notice="calendar-delete-failed" when silent renewal fails', async () => {
@@ -656,7 +753,7 @@ describe('syncSnapshot', () => {
     });
     const state = await getCalendarState();
     expect(state.deletedByExtension).toEqual({});
-    expect(state).toMatchObject({ status: 'error', lastError: 'Google API DELETE failed with HTTP 500' });
+    expect(state).toMatchObject({ status: 'error', lastError: t.calendar.syncFailed });
     expect(state.lastSyncBySource).toEqual({});
     expect(fake.event(goneId)?.status).toBe('confirmed');
   });
@@ -740,6 +837,7 @@ describe('syncSnapshot', () => {
     });
     expect(await getCalendarState()).toMatchObject({
       status: 'error',
+      lastError: t.calendar.syncFailed,
       syncStartedAt: null,
       lastSyncAt: 1,
       lastEventCount: 4,
@@ -780,6 +878,64 @@ describe('syncSnapshot', () => {
     expect(fake.lists).toHaveLength(2);
     await syncSnapshot(snap, 'auto', () => new Date(NOW.getTime() + SYNC_THROTTLE_MS + 1));
     expect(fake.lists).toHaveLength(3);
+  });
+
+  test('the calendar-recreated notice clears on the next successful sync, not on a failed one', async () => {
+    await connectState({ notice: 'calendar-recreated' });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    fake.hook = (op) => {
+      if (op === 'list') throw new GoogleApiError(500, 'backendError', 'Google API GET failed with HTTP 500');
+    };
+    await syncSnapshot(snapshot([item('a', 9)]), 'manual', now);
+    expect((await getCalendarState()).notice).toBe('calendar-recreated');
+
+    fake.hook = () => {};
+    await expect(syncSnapshot(snapshot([item('a', 9)]), 'manual', now)).resolves.toEqual({ ok: true, eventCount: 1 });
+    expect((await getCalendarState()).notice).toBeNull();
+  });
+
+  test('a stale deletedByExtension record on a live event is dropped, so a later user delete stays deleted', async () => {
+    const it = item('st', 12);
+    const id = await seedSynced(it);
+    await connectState({ deletedByExtension: { [id]: NOW.getTime() + 86_400_000 } });
+
+    await syncSnapshot(snapshot([it]), 'manual', now);
+    expect((await getCalendarState()).deletedByExtension).toEqual({});
+
+    // The user deletes the event in Google.
+    fake.event(id)!.status = 'cancelled';
+    await expect(syncSnapshot(snapshot([it]), 'manual', now)).resolves.toEqual({ ok: true, eventCount: 0 });
+    expect(fake.event(id)?.status).toBe('cancelled');
+    expect(fake.updates).toEqual([]);
+  });
+
+  test('never deletes when a "complete" snapshot has no courses or no items', async () => {
+    await connectState();
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const gone = item('g', 15);
+    const goneId = await seedSynced(gone);
+
+    await syncSnapshot(snapshot([], { complete: true }), 'manual', now);
+    await syncSnapshot(snapshot([item('x', 9, { courseId: null, plannableType: 'calendar_event', startAt: localIso(9, 9, 0) })], { complete: true, courses: [] }), 'manual', now);
+    expect(fake.count('delete')).toBe(0);
+    expect(fake.event(goneId)?.status).toBe('confirmed');
+
+    // Control: a non-empty complete snapshot without the item does delete it.
+    await syncSnapshot(snapshot([item('a', 9)]), 'manual', now);
+    expect(fake.event(goneId)?.status).toBe('cancelled');
+  });
+
+  test('writes coursesByOrigin for a throttled auto snapshot too', async () => {
+    const other: ActiveCourse = { courseId: '2', name: 'Chemistry', courseCode: 'CHEM 210' };
+    await connectState({
+      lastSyncBySource: { [sourceKey(ORIGIN, USER)]: { at: NOW.getTime() - 1000, eventCount: 7 } },
+    });
+    await expect(syncSnapshot(snapshot([], { courses: [COURSE, other] }), 'auto', now)).resolves.toEqual({
+      ok: true,
+      eventCount: 7,
+    });
+    expect(fake.log).toEqual([]);
+    expect((await getCalendarState()).coursesByOrigin).toEqual({ [ORIGIN]: [COURSE, other] });
   });
 
   test('connect, disconnect and sync take oc-calendar-sync first and never request it while holding oc-storage', async () => {
@@ -885,6 +1041,35 @@ describe('Canvas tabs', () => {
     expect(Object.keys(state.lastSyncBySource).sort()).toEqual(
       [sourceKey(ORIGIN, USER), sourceKey(OTHER_ORIGIN, USER)].sort(),
     );
+  });
+
+  test('requestSyncFromOpenCanvasTabs tries every origin when one fails and reports the first failure', async () => {
+    await connectState();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    mockTabs(
+      [
+        { id: 1, url: `${ORIGIN}/`, active: true },
+        { id: 2, url: `${OTHER_ORIGIN}/`, active: false },
+      ],
+      [`${OTHER_ORIGIN}/*`],
+    );
+    const a = item('a', 9);
+    const b = item('b', 10);
+    replyWith({
+      1: { ok: true, snapshot: snapshot([a]) },
+      2: { ok: true, snapshot: snapshot([b], { origin: OTHER_ORIGIN }) },
+    });
+    const failId = await idOf(a);
+    fake.hook = (op, id) => {
+      if (op === 'insert' && id === failId) {
+        throw new GoogleApiError(500, 'backendError', 'Google API POST failed with HTTP 500');
+      }
+    };
+
+    await expect(requestSyncFromOpenCanvasTabs(true, 'manual')).resolves.toEqual({ ok: false, reason: 'error' });
+    expect(fake.lists).toHaveLength(2);
+    expect(fake.event(await idOf(b, OTHER_ORIGIN))?.status).toBe('confirmed');
+    expect(Object.keys((await getCalendarState()).lastSyncBySource)).toEqual([sourceKey(OTHER_ORIGIN, USER)]);
   });
 
   test('a snapshot whose origin does not match its tab, a missing reply, or a failed send is not synced', async () => {

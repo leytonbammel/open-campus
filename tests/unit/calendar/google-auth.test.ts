@@ -3,6 +3,7 @@ import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { GOOGLE_SCOPES } from '../../../src/lib/calendar/config';
 import {
   GoogleAuthError,
+  bindSessionTokenAccount,
   clearSessionToken,
   connectGoogle,
   getValidAccessToken,
@@ -270,8 +271,39 @@ describe('connectGoogle', () => {
 
 describe('getValidAccessToken', () => {
   test('getValidAccessToken returns cached session token while >60s before expiry without calling launchWebAuthFlow', async () => {
-    await fakeBrowser.storage.session.set({ [TOKEN_KEY]: { accessToken: TOKEN, expiresAt: NOW + 60_001 } });
+    await fakeBrowser.storage.session.set({
+      [TOKEN_KEY]: { accessToken: TOKEN, expiresAt: NOW + 60_001, account: EMAIL },
+    });
 
+    expect(await getValidAccessToken(EMAIL, now)).toBe(TOKEN);
+    expect(await getValidAccessToken(' Student@Gmail.com ', now)).toBe(TOKEN);
+    expect(await getValidAccessToken(null, now)).toBe(TOKEN);
+    expect(launch).not.toHaveBeenCalled();
+  });
+
+  test("getValidAccessToken('a@x') with a cached token for b@x (or an unbound one) does not return it", async () => {
+    launch.mockImplementation(async (details: FlowDetails) => tokenResponder(RENEWED)(new URL(details.url), details));
+    await fakeBrowser.storage.session.set({
+      [TOKEN_KEY]: { accessToken: TOKEN, expiresAt: NOW + 3_600_000, account: 'b@x.com' },
+    });
+
+    expect(await getValidAccessToken('a@x.com', now)).toBe(RENEWED);
+    expect(lastFlow().url.searchParams.get('login_hint')).toBe('a@x.com');
+    expect(await sessionToken()).toEqual({ accessToken: RENEWED, expiresAt: NOW + 3599 * 1000, account: 'a@x.com' });
+
+    // An interactive sign-in's token is unbound until its account is known.
+    await fakeBrowser.storage.session.set({ [TOKEN_KEY]: { accessToken: TOKEN, expiresAt: NOW + 3_600_000 } });
+    expect(await getValidAccessToken('a@x.com', now)).toBe(RENEWED);
+    expect(launch).toHaveBeenCalledTimes(2);
+  });
+
+  test('bindSessionTokenAccount binds the stored token only when it is still the given token', async () => {
+    await fakeBrowser.storage.session.set({ [TOKEN_KEY]: { accessToken: TOKEN, expiresAt: NOW + 3_600_000 } });
+    await bindSessionTokenAccount('some-other-token', EMAIL);
+    expect(await sessionToken()).toEqual({ accessToken: TOKEN, expiresAt: NOW + 3_600_000 });
+
+    await bindSessionTokenAccount(TOKEN, ' Student@Gmail.com');
+    expect(await sessionToken()).toEqual({ accessToken: TOKEN, expiresAt: NOW + 3_600_000, account: EMAIL });
     expect(await getValidAccessToken(EMAIL, now)).toBe(TOKEN);
     expect(launch).not.toHaveBeenCalled();
   });
@@ -293,7 +325,7 @@ describe('getValidAccessToken', () => {
     expect(url.searchParams.get('login_hint')).toBe(EMAIL);
     expect(url.searchParams.get('scope')).toBe(GOOGLE_SCOPES.join(' '));
     expect(url.searchParams.get('response_type')).toBe('token');
-    expect(await sessionToken()).toEqual({ accessToken: RENEWED, expiresAt: NOW + 3599 * 1000 });
+    expect(await sessionToken()).toEqual({ accessToken: RENEWED, expiresAt: NOW + 3599 * 1000, account: EMAIL });
 
     // Exactly 60s before expiry counts as expiring.
     await fakeBrowser.storage.session.set({ [TOKEN_KEY]: { accessToken: TOKEN, expiresAt: NOW + 60_000 } });

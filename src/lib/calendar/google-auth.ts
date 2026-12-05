@@ -134,17 +134,40 @@ async function authorize(
   if (!responseUrl) throw authError('cancelled');
 
   const token = parseRedirect(responseUrl, state, now);
-  await browser.storage.session.set({ [TOKEN_KEY]: token });
+  // A silent renewal is for the hinted account. An interactive sign-in's account is unknown until
+  // the caller reads it and calls bindSessionTokenAccount.
+  const stored: StoredToken = loginHint ? { ...token, account: normalizeAccount(loginHint) } : token;
+  await browser.storage.session.set({ [TOKEN_KEY]: stored });
   return token;
 }
 
-async function readSessionToken(): Promise<SessionToken | null> {
+/** The session token plus the Google account it belongs to, when known. */
+interface StoredToken extends SessionToken {
+  account?: string;
+}
+
+function normalizeAccount(email: string): string {
+  return email.trim().toLowerCase();
+}
+
+async function readSessionToken(): Promise<StoredToken | null> {
   const stored: unknown = (await browser.storage.session.get(TOKEN_KEY))[TOKEN_KEY];
   if (typeof stored !== 'object' || stored === null) return null;
-  const { accessToken, expiresAt } = stored as Record<string, unknown>;
+  const { accessToken, expiresAt, account } = stored as Record<string, unknown>;
   if (typeof accessToken !== 'string' || !accessToken) return null;
   if (typeof expiresAt !== 'number' || !Number.isFinite(expiresAt)) return null;
-  return { accessToken, expiresAt };
+  return typeof account === 'string' && account ? { accessToken, expiresAt, account } : { accessToken, expiresAt };
+}
+
+/**
+ * Records which Google account the stored token belongs to (after an interactive sign-in, once the
+ * caller knows the email). Does nothing if the stored token is no longer `accessToken`.
+ */
+export async function bindSessionTokenAccount(accessToken: string, email: string): Promise<void> {
+  const cached = await readSessionToken();
+  if (cached?.accessToken !== accessToken) return;
+  const bound: StoredToken = { ...cached, account: normalizeAccount(email) };
+  await browser.storage.session.set({ [TOKEN_KEY]: bound });
 }
 
 /**
@@ -158,8 +181,10 @@ export async function connectGoogle(now: () => number = Date.now): Promise<Sessi
 
 /**
  * The stored token while it has more than a minute left, otherwise a silently renewed one.
- * Never opens a sign-in window: if silent renewal fails, the token is cleared and this
- * throws 'reconnect-required'.
+ * With a `loginHint`, a stored token is used only if it is bound to that account (an unbound or
+ * other account's token is renewed for the hinted account instead), so a token from a different
+ * sign-in never reaches that account's calendar. Never opens a sign-in window: if silent renewal
+ * fails, the token is cleared and this throws 'reconnect-required'.
  */
 export async function getValidAccessToken(
   loginHint: string | null = null,
@@ -167,7 +192,8 @@ export async function getValidAccessToken(
 ): Promise<string> {
   if (!isGoogleConfigured()) throw authError('not-configured');
   const cached = await readSessionToken();
-  if (cached && cached.expiresAt - now() > EXPIRY_MARGIN_MS) return cached.accessToken;
+  const forAccount = loginHint === null || cached?.account === normalizeAccount(loginHint);
+  if (cached && forAccount && cached.expiresAt - now() > EXPIRY_MARGIN_MS) return cached.accessToken;
 
   try {
     return (await authorize(false, loginHint, now)).accessToken;

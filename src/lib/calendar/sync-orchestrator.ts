@@ -10,6 +10,7 @@ import {
   setSyncedCalendarId,
   sourceKey,
   updateCalendarState,
+  type CalendarState,
   type CalendarSyncStatus,
 } from '../storage/calendar-store';
 import { withNamedLock } from '../storage/lock';
@@ -32,11 +33,13 @@ import {
 } from './google-api';
 import {
   GoogleAuthError,
+  bindSessionTokenAccount,
   clearSessionToken,
   connectGoogle,
   getValidAccessToken,
   revokeGoogleToken,
   type GoogleAuthErrorCode,
+  type SessionToken,
 } from './google-auth';
 import { addWeeksIso, eventStartMs, isSyncableItem, mapItemToEventBody, type GoogleEventBody } from './mapper';
 import { computeReconcilePlan, type DesiredEvent, type ExistingGoogleEvent, type ReconcileOp } from './reconcile';
@@ -67,9 +70,19 @@ interface Failure {
   message: string;
 }
 
-function describeFailure(err: unknown): Failure {
+/**
+ * The reason and user-facing message for a failure. Only GoogleAuthError messages are user copy
+ * (from strings.ts); any other error gets `fallbackMessage`, never its developer text.
+ */
+function describeFailure(err: unknown, fallbackMessage: string): Failure {
   if (err instanceof GoogleAuthError) return { reason: AUTH_REASONS[err.code], message: err.message };
-  return { reason: 'error', message: err instanceof Error ? err.message : String(err) };
+  return { reason: 'error', message: fallbackMessage };
+}
+
+/** A log line for a failure: the reason plus Google's status, never a message that could carry data. */
+function logFailure(what: string, reason: CalendarErrorReason, err: unknown): void {
+  const detail = err instanceof GoogleApiError ? `, HTTP ${err.status}${err.reason ? ` ${err.reason}` : ''}` : '';
+  console.warn(`open-canvas: ${what} failed (${reason}${detail})`);
 }
 
 function statusFor(reason: CalendarErrorReason): CalendarSyncStatus {
@@ -135,53 +148,64 @@ function sameAccount(a: string | null, b: string): boolean {
 // ---------------------------------------------------------------------------------------------
 
 async function failConnect(err: unknown): Promise<CalendarActionResult> {
-  const { reason, message } = describeFailure(err);
+  const { reason, message } = describeFailure(err, t.calendar.auth.failed);
   await updateCalendarState(
     reason === 'workspace-blocked' ? { status: 'workspace-blocked', lastError: message } : { lastError: message },
   );
   return { ok: false, reason };
 }
 
-/** Interactive sign-in. Call only for a user's click in the side panel or popup. */
-export function connectCalendar(): Promise<CalendarActionResult> {
-  return withNamedLock(CALENDAR_SYNC_LOCK, async () => {
-    let token: string;
-    try {
-      token = (await connectGoogle()).accessToken;
-    } catch (err) {
-      return failConnect(err);
-    }
-    try {
-      const email = await fetchAccountEmail(token);
-      if (!email) {
-        // Without the email there is no login hint and no calendar record: store nothing.
-        await revokeGoogleToken(token);
-        return failConnect(new GoogleAuthError('failed', t.calendar.auth.failed));
-      }
-      const { recreated } = await resolveCanvasCalendar(token, email);
-      await updateCalendarState((prev) => ({
-        // Another account's sync records and deletions don't apply to this one.
-        ...(sameAccount(prev.accountEmail, email) ? prev : DEFAULT_CALENDAR_STATE),
-        connected: true,
-        accountEmail: email,
-        status: 'idle',
-        syncStartedAt: null,
-        lastError: null,
-        notice: recreated ? 'calendar-recreated' : null,
-      }));
-      return { ok: true, email };
-    } catch (err) {
-      return failConnect(err);
-    }
-  });
+/**
+ * Interactive sign-in. Call only for a user's click in the side panel or popup. The sign-in window
+ * is open before CALENDAR_SYNC_LOCK is taken, so it never holds up a sync; the calendar and state
+ * work after it runs under the lock.
+ */
+export async function connectCalendar(): Promise<CalendarActionResult> {
+  let session: SessionToken;
+  try {
+    session = await connectGoogle();
+  } catch (err) {
+    return withNamedLock(CALENDAR_SYNC_LOCK, () => failConnect(err));
+  }
+  return withNamedLock(CALENDAR_SYNC_LOCK, () => finishConnect(session.accessToken));
 }
 
-/** Deletes the account's Canvas calendar; false when that couldn't be done. */
+async function finishConnect(token: string): Promise<CalendarActionResult> {
+  const prev = await getCalendarState();
+  let email: string | null = null;
+  try {
+    email = await fetchAccountEmail(token);
+    if (!email) throw new GoogleAuthError('failed', t.calendar.auth.failed);
+    const { recreated } = await resolveCanvasCalendar(token, email);
+    await bindSessionTokenAccount(token, email);
+    await updateCalendarState((current) => ({
+      // Another account's sync records and deletions don't apply to this one.
+      ...(sameAccount(current.accountEmail, email!) ? current : DEFAULT_CALENDAR_STATE),
+      connected: true,
+      accountEmail: email!,
+      status: 'idle',
+      syncStartedAt: null,
+      lastError: null,
+      notice: recreated ? 'calendar-recreated' : null,
+    }));
+    return { ok: true, email };
+  } catch (err) {
+    // The new sign-in's token must not outlive a failed connect: background syncs for the
+    // connected account would otherwise pick it up. A token for another (or an unknown)
+    // account is revoked; one for the connected account is just dropped.
+    if (email === null || !sameAccount(prev.accountEmail, email)) await revokeGoogleToken(token);
+    else await clearSessionToken();
+    return failConnect(err);
+  }
+}
+
+/** Deletes the account's Canvas calendar (none on record counts as done); false when that failed. */
 async function deleteCanvasCalendar(token: string | null, email: string | null): Promise<boolean> {
-  if (token === null || email === null) return false;
+  if (email === null) return true;
   try {
     const calendarId = await getSyncedCalendarId(email);
-    if (calendarId === null) return false;
+    if (calendarId === null) return true;
+    if (token === null) return false;
     await deleteCalendar(token, calendarId);
     await setSyncedCalendarId(email, null);
     return true;
@@ -325,6 +349,8 @@ async function reconcileOnce(
   token: string,
   email: string,
   snapshot: CanvasSnapshot,
+  snapshotComplete: boolean,
+  progress: SyncProgress,
   now: () => Date,
 ): Promise<number> {
   let { id: calendarId, recreated } = await resolveCanvasCalendar(token, email);
@@ -339,20 +365,30 @@ async function reconcileOnce(
     recreated = true;
     existing = [];
   }
-  if (recreated) await updateCalendarState({ notice: 'calendar-recreated' });
+  if (recreated) {
+    progress.recreated = true;
+    await updateCalendarState({ notice: 'calendar-recreated' });
+  }
 
   const desired = await buildDesiredEvents(snapshot);
+  // A record for an event Google lists as live is stale (a crash between the record and the
+  // DELETE or after an un-cancel, or the user restored it): keeping it would let a later
+  // user delete look like ours and be undone.
   const { deletedByExtension } = await getCalendarState();
+  const staleIds = existing
+    .filter((e) => e.status !== 'cancelled' && Object.hasOwn(deletedByExtension, e.id))
+    .map((e) => e.id);
   const plan = computeReconcilePlan({
     origin: snapshot.origin,
     userId: snapshot.userId,
     now: now(),
-    snapshotComplete: snapshot.complete === true,
+    snapshotComplete,
     desired,
     existing,
     deletedByExtension,
   });
-  if (plan.pruneDeletedIds.length > 0) await forgetDeletedIds(plan.pruneDeletedIds);
+  const forget = [...staleIds, ...plan.pruneDeletedIds];
+  if (forget.length > 0) await forgetDeletedIds(forget);
 
   const outcomes = await runWithConcurrency(plan.ops.map((op) => () => applyOp(token, calendarId, op)));
 
@@ -365,12 +401,23 @@ async function reconcileOnce(
   return desired.length - userDeleted - skipped;
 }
 
+interface SyncProgress {
+  /** Set once the sync had to recreate the Canvas calendar. */
+  recreated: boolean;
+}
+
 /** Runs the pass; on a rejected token, renews silently once and starts over (list and plan again). */
-async function reconcileWithRenewal(email: string, snapshot: CanvasSnapshot, now: () => Date): Promise<number> {
+async function reconcileWithRenewal(
+  email: string,
+  snapshot: CanvasSnapshot,
+  snapshotComplete: boolean,
+  progress: SyncProgress,
+  now: () => Date,
+): Promise<number> {
   for (let attempt = 0; ; attempt++) {
     const token = await getValidAccessToken(email);
     try {
-      return await reconcileOnce(token, email, snapshot, now);
+      return await reconcileOnce(token, email, snapshot, snapshotComplete, progress, now);
     } catch (err) {
       if (!(err instanceof GoogleUnauthorizedError)) throw err;
       if (attempt > 0) throw reconnectRequired();
@@ -387,25 +434,31 @@ async function runSync(
   const state = await getCalendarState();
   if (!state.connected) return { ok: false, reason: 'disconnected' };
 
+  // Written for every snapshot, throttled or not: the side panel lists courses from it.
+  const withCourses = (prev: CalendarState): CalendarState => ({
+    ...prev,
+    coursesByOrigin: { ...prev.coursesByOrigin, [snapshot.origin]: snapshot.courses },
+  });
   const key = sourceKey(snapshot.origin, snapshot.userId);
   const last = state.lastSyncBySource[key];
   if (trigger === 'auto' && last && now().getTime() - last.at < SYNC_THROTTLE_MS) {
+    await updateCalendarState(withCourses);
     return { ok: true, eventCount: last.eventCount };
   }
 
   // This lock is held for the whole sync, so a 'syncing' status found here (stale or not) was
   // left by a worker that stopped mid-sync and is safe to replace.
-  await updateCalendarState((prev) => ({
-    ...prev,
-    status: 'syncing',
-    syncStartedAt: now().getTime(),
-    coursesByOrigin: { ...prev.coursesByOrigin, [snapshot.origin]: snapshot.courses },
-  }));
-  if (snapshot.complete !== true) console.info('open-canvas: calendar snapshot incomplete; deletes skipped');
+  await updateCalendarState((prev) => ({ ...withCourses(prev), status: 'syncing', syncStartedAt: now().getTime() }));
+  // Deletes need a complete snapshot. An empty one (no courses or no items) never counts as
+  // complete, whatever the content script said.
+  const snapshotComplete =
+    snapshot.complete === true && snapshot.courses.length > 0 && snapshot.items.length > 0;
+  if (!snapshotComplete) console.info('open-canvas: calendar snapshot incomplete; deletes skipped');
 
+  const progress: SyncProgress = { recreated: false };
   try {
     if (state.accountEmail === null) throw reconnectRequired();
-    const eventCount = await reconcileWithRenewal(state.accountEmail, snapshot, now);
+    const eventCount = await reconcileWithRenewal(state.accountEmail, snapshot, snapshotComplete, progress, now);
     const at = now().getTime();
     await updateCalendarState((prev) => ({
       ...prev,
@@ -414,11 +467,13 @@ async function runSync(
       lastSyncAt: at,
       lastEventCount: eventCount,
       lastSyncBySource: { ...prev.lastSyncBySource, [key]: { at, eventCount } },
+      // A 'calendar-recreated' notice lasts until the next successful sync.
+      notice: progress.recreated ? 'calendar-recreated' : prev.notice === 'calendar-recreated' ? null : prev.notice,
     }));
     return { ok: true, eventCount };
   } catch (err) {
-    const { reason, message } = describeFailure(err);
-    console.warn(`open-canvas: calendar sync failed (${reason})`);
+    const { reason, message } = describeFailure(err, t.calendar.syncFailed);
+    logFailure('calendar sync', reason, err);
     await updateCalendarState({ status: statusFor(reason), lastError: message });
     return { ok: false, reason };
   }
@@ -502,8 +557,9 @@ async function requestSnapshot(
 }
 
 /**
- * Asks one Canvas tab per origin for a fresh snapshot and syncs each origin in turn. Resolves with
- * 'no-canvas-tab' when no tab gave a usable snapshot, and stops at the first failed sync.
+ * Asks one Canvas tab per origin for a fresh snapshot and syncs each origin in turn, every origin
+ * even after one fails. Resolves with the first failure, else 'no-canvas-tab' when no tab gave a
+ * usable snapshot ('error' if a tab's Canvas fetches failed).
  */
 export async function requestSyncFromOpenCanvasTabs(
   bypassCache: boolean,
@@ -513,16 +569,21 @@ export async function requestSyncFromOpenCanvasTabs(
 
   let synced = false;
   let fetchFailed = false;
+  let firstFailure: CalendarActionResult | null = null;
   let eventCount = 0;
   for (const tab of await canvasTabsByOrigin()) {
     const snapshot = await requestSnapshot(tab, bypassCache);
     if (snapshot === 'fetch-failed') fetchFailed = true;
     if (snapshot === null || snapshot === 'fetch-failed') continue;
     const result = await syncSnapshot(snapshot, trigger);
-    if (!result.ok) return result;
+    if (!result.ok) {
+      firstFailure ??= result;
+      continue;
+    }
     synced = true;
     eventCount += result.eventCount ?? 0;
   }
+  if (firstFailure) return firstFailure;
   if (synced) return { ok: true, eventCount };
   return { ok: false, reason: fetchFailed ? 'error' : 'no-canvas-tab' };
 }
