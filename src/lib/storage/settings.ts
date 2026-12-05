@@ -69,9 +69,9 @@ const ASSIGNMENT_COUNT_MAX = 10;
 const DARK_MODES: readonly DarkMode[] = ['always', 'never', 'device', 'schedule'];
 
 // Each validator returns the cleaned value, or undefined to drop it.
-type Validators<T> = { [K in keyof T]-?: (value: unknown) => T[K] | undefined };
+export type Validators<T> = { [K in keyof T]-?: (value: unknown) => T[K] | undefined };
 
-function isRecord(x: unknown): x is Record<string, unknown> {
+export function isRecord(x: unknown): x is Record<string, unknown> {
   return typeof x === 'object' && x !== null && !Array.isArray(x);
 }
 
@@ -115,7 +115,7 @@ const CARD_SETTINGS_VALIDATORS: Validators<CardSettings> = {
   fullWidth: bool,
 };
 
-function mergeValid<T extends object>(base: T, input: unknown, validators: Validators<T>): T {
+export function mergeValid<T extends object>(base: T, input: unknown, validators: Validators<T>): T {
   const out = structuredClone(base);
   if (!isRecord(input)) return out;
   for (const key of Object.keys(validators) as (keyof T & string)[]) {
@@ -126,12 +126,12 @@ function mergeValid<T extends object>(base: T, input: unknown, validators: Valid
   return out;
 }
 
-async function readSync(key: string): Promise<unknown> {
+export async function readSync(key: string): Promise<unknown> {
   const items = await browser.storage.sync.get(key);
   return items[key];
 }
 
-async function writeSync(key: string, value: unknown): Promise<void> {
+export async function writeSync(key: string, value: unknown): Promise<void> {
   if (new TextEncoder().encode(JSON.stringify(value)).length > SYNC_ITEM_MAX_BYTES) {
     throw new SettingsTooLargeError(key);
   }
