@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>open-canvas Google spike (dev)</title>
+    <style>
+      body { font: 14px/1.4 system-ui, sans-serif; margin: 2rem; max-width: 60rem; }
+      button { font: inherit; padding: 0.4rem 0.8rem; margin-right: 0.5rem; }
+      #status { margin: 1rem 0; }
+      #report { white-space: pre-wrap; word-break: break-word; background: #f4f4f4; padding: 1rem; border-radius: 4px; }
+    </style>
+  </head>
+  <body>
+    <h1>Google Calendar spike (development build only)</h1>
+    <p>
+      Creates a temporary "open-canvas spike" calendar in the Google account you pick, probes the
+      Calendar API, then deletes that calendar and revokes the token. Paste the JSON report back into chat.
+    </p>
+    <button id="run" type="button">Run Google Calendar spike</button>
+    <button id="copy" type="button" disabled>Copy JSON report</button>
+    <p id="status" role="status"></p>
+    <pre id="report"></pre>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

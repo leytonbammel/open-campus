@@ -11,4 +11,5 @@ export type OcMessage =
     }
   | { type: 'oc/preview-end' }
   | { type: 'oc/fetch-css'; urls: string[] } // dev only; reply: { texts: (string | null)[] }
-  | { type: 'oc/sites-changed' };
+  | { type: 'oc/sites-changed' }
+  | { type: 'oc/run-google-spike' }; // dev only; reply: SpikeReport

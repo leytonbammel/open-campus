@@ -79,12 +79,22 @@ export default defineBackground(() => {
   });
 
   if (import.meta.env.MODE === 'development') {
-    browser.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) => {
+    browser.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
       const msg = message as Partial<OcMessage> | null;
       if (msg?.type === 'oc/fetch-css' && Array.isArray(msg.urls)) {
         void fetchStylesheetTexts(msg.urls).then((texts) => {
           sendResponse({ texts });
         });
+        return true;
+      }
+      // The spike page runs in a tab, so sender.tab is set; accept it only
+      // from this extension's own pages, never from a content script.
+      if (msg?.type === 'oc/run-google-spike' && sender.url?.startsWith(browser.runtime.getURL('/'))) {
+        void import('../lib/dev/google-spike')
+          .then(({ runGoogleSpike }) => runGoogleSpike())
+          .then(sendResponse, (err: unknown) => {
+            sendResponse({ error: err instanceof Error ? err.message : String(err) });
+          });
         return true;
       }
       return undefined;
