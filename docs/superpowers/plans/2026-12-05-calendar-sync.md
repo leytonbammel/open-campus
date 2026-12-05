@@ -4,7 +4,7 @@
 
 **Goal:** Automatically sync a student's Canvas assignments, quizzes, graded discussions, and Canvas calendar events (course and personal) into a dedicated "Canvas" Google Calendar with customizable reminders, done markers, and OAuth verification readiness.
 
-**Architecture:** Pure modules handle deterministic base32hex event-id derivation, Canvas item → Google Event body mapping, and reconcile diffing from `(snapshot, existingEvents, deletedByExtension)` with zero I/O. The Canvas content script extends Project 1's same-origin data layer to gather snapshots (tracking fetch completeness across pagination caps) after page load or on demand, and the background service worker owns isolated Google OAuth, the Google Calendar REST client, Web Locks serialization, and the reconcile orchestrator. The side panel gets a **Calendar** section and the toolbar popup gets a sync status line and **Sync now** button.
+**Architecture:** Pure modules handle deterministic base32hex event-id derivation, Canvas item → Google Event body mapping, and reconcile diffing from `(snapshot, existingEvents, deletedByExtension)` with zero I/O. The Canvas content script extends Project 1's same-origin data layer to gather snapshots (tracking fetch completeness across pagination caps and empty responses) after page load or on demand, and the background service worker owns isolated Google OAuth, the Google Calendar REST client, Web Locks serialization, and the reconcile orchestrator. The side panel gets a **Calendar** section and the toolbar popup gets a sync status line and **Sync now** button.
 
 **Tech Stack:** Node 22, pnpm, WXT 0.21, TypeScript, React 19, Tailwind 4, Chrome Manifest V3 (`chrome.identity.launchWebAuthFlow`, `chrome.storage.session`/`local`/`sync`, Web Locks), Vitest 5 + happy-dom + `wxt/testing/fake-browser`, @testing-library/react.
 
@@ -17,17 +17,17 @@
 - Allowed network destinations gain `https://www.googleapis.com/`, `https://accounts.google.com/`, and `https://oauth2.googleapis.com/` — from the background service worker only, and only after the user connects Google. Still no servers, analytics, or accounts of our own.
 - Narrowest scope list defined in one constant `GOOGLE_SCOPES` starting with `['https://www.googleapis.com/auth/calendar.app.created']` (add `'email'` if the Task 2 spike shows `calendar.app.created` alone cannot reveal the account email, or adjust to the narrowest working scope and record why).
 - Pinned spec values: default reminders `1 week` (`10080` min), `24 hours` (`1440` min), `6 hours` (`360` min), `1 hour` (`60` min); Google limits of at most `5` reminders and at most `4 weeks` (`40320` min) before; sync window default `4` weeks, range `1–8` weeks (from start of local today); all-day event reminder `9:00` the day before (`900` min before `00:00` of `start.date`); done title prefix `"✓ "` with reminders removed (assignments, quizzes, graded discussions only — never Canvas calendar events); deterministic base32hex event IDs (`0-9a-v`, length `5–1024`); calendar name `"Canvas"` and description marker `"Created by open-canvas"`; auto-sync throttle `30` minutes (`30 * 60 * 1000` ms).
-- Storage boundaries: access token in `chrome.storage.session` only (never on disk); `calendarSettings` (`remindersMinutes`, `windowWeeks`, `disabledCourses` keyed by `${origin}|${courseId}`) and `calendarIds` (`Record<email, calendarId>`) in `chrome.storage.sync` (< 8,000 bytes per item); connection state, connected account email, sync timestamps, active course lists, and `deletedByExtension` in `chrome.storage.local`.
-- Anti-goals enforced in code: never touch non-"Canvas" calendars or events from other Canvas origins/users; never delete events from a failed, partial, or page-capped Canvas response; never open an interactive Google login window except on an explicit user click; never run sync on quiz-taking pages or LockDown Browser, and never block Canvas theming or dashboard load.
+- Storage boundaries: access token in `chrome.storage.session` only (never on disk); `calendarSettings` (`remindersMinutes`, `windowWeeks`, `disabledCourses` keyed by `${origin}|${courseId}`) and `calendarIds` (`Record<email, calendarId>`) in `chrome.storage.sync` (< 8,000 bytes per item); connection state, connected account email, sync timestamps (`syncStartedAt` for 5-min stale recovery), active course lists, and `deletedByExtension` in `chrome.storage.local`.
+- Anti-goals enforced in code: never touch non-"Canvas" calendars or events from other Canvas origins/users; never delete events from a failed, partial, page-capped, or empty Canvas response (no courses or no items); never open an interactive Google login window except on an explicit user click; never run sync on quiz-taking pages or LockDown Browser, and never block Canvas theming or dashboard load.
 - All user-visible strings live in `src/lib/strings.ts`. Verify every task with `pnpm test <file>`, `pnpm test`, and `pnpm typecheck`.
 - Commit after every task with a conventional-commit subject line only — never any `Co-Authored-By` or AI-credit lines.
 
 ## Review Focus
 
-1. **Paginated Canvas fetch truncated at `maxPages` (partial response disguised as HTTP 200):** `canvasGetAllComplete` reports `{ items, complete: false }` when the page cap is hit while a `rel="next"` link remains (for either the planner or active-courses fetch); the snapshot carries `complete: false` and `computeReconcilePlan` emits zero deletes while still allowing inserts and updates. Owned by **Task 3**, **Task 6**, **Task 7**, and **Task 10**.
-2. **Canvas `calendar_event` items and ungraded discussions in `/api/v1/planner/items`:** Project 1 forces `UpcomingItem.done = true` on `calendar_event` and `announcement` items for dashboard cards; calendar sync must ignore `UpcomingItem.done` and use raw submission/override completion only for assignments, quizzes, and graded discussions (`plannable.assignment_id != null || isRecord(raw.submissions)`), so calendar events keep their reminders with no `"✓ "` prefix and ungraded discussions are skipped. Owned by **Task 3** and **Task 5**.
-3. **Two Canvas tabs syncing at once and non-reentrant Web Locks:** sync uses a dedicated lock (`oc-calendar-sync`) separate from `oc-storage` so storage writes inside sync never deadlock, overlapping auto-syncs skip via the 30-min throttle, and manual/settings sync messages only the most recently active tab per distinct origin and reconciles origins sequentially. Owned by **Task 4** and **Task 10**.
-4. **Mid-sync HTTP 401 (expired/revoked token) or HTTP 404 (user deleted "Canvas" calendar in Google):** on 401, the worker clears the session token, tries one silent renewal (never interactive), and sets `"Reconnect Google"` on failure; on calendar 404, it recreates the calendar, updates `calendarIds[email]` in `storage.sync`, and surfaces `"Your Canvas calendar was removed; recreated it"` without disconnecting. Owned by **Task 10**.
+1. **Empty or page-capped Canvas responses (partial response disguised as HTTP 200):** `canvasGetAllComplete` reports `{ items, complete: false }` when the page cap is hit while a `rel="next"` link remains; `gatherCanvasSnapshot` marks `complete: false` when either fetch is truncated OR `courses.length === 0 || items.length === 0`; `computeReconcilePlan` emits zero deletes whenever `!snapshotComplete || desired.length === 0` (inserts/updates still run). Owned by **Task 3**, **Task 6**, **Task 7**, and **Task 10**.
+2. **Canvas `calendar_event` items and ungraded discussions in `/api/v1/planner/items`:** Project 1 forces `UpcomingItem.done = true` on `calendar_event` and `announcement` items for dashboard cards; calendar sync must ignore `UpcomingItem.done` and use raw submission/override completion (`completed`) only for assignments, quizzes, and graded discussions (`plannable.assignment_id != null || isRecord(raw.submissions)`), so calendar events keep their reminders with no `"✓ "` prefix and ungraded discussions are skipped. Owned by **Task 3** and **Task 5**.
+3. **409 insert conflict, past-event extensions, and MV3 crash safety:** on 409 conflict, GET the event — skip if user-deleted (`cancelled` and not in `deletedByExtension`), otherwise update (including moving a past event forward when Canvas extends its deadline into the window, while past events absent from the snapshot stay untouched); write `deletedByExtension` *before* sending DELETE; cap backoff/Retry-After waits at 10 s; treat `syncing` older than 5 min as stale. Owned by **Task 4**, **Task 6**, **Task 9**, and **Task 10**.
+4. **Mid-sync HTTP 401 under concurrency or HTTP 404 (deleted "Canvas" calendar):** on first 401, `runWithConcurrency` stops launching new ops, waits for in-flight ops, renews silently once (never interactive), and restarts the whole sync once (re-list + re-plan); a second 401 sets `"Reconnect Google"`. On calendar 404, recreate with `Intl.DateTimeFormat().resolvedOptions().timeZone`, update `calendarIds[email]`, and surface `"Your Canvas calendar was removed; recreated it"`. Owned by **Task 9** and **Task 10**.
 5. **All-day Canvas events and invalid/over-limit reminder settings:** all-day events emit `{ date: 'YYYY-MM-DD' }` with an exclusive next-day `end.date` and one `900`-minute (9:00 day-before) popup reminder; reminder arrays with >5 entries, >40320 min, negative values, or duplicates are sanitized in storage and blocked in the UI. Owned by **Task 4**, **Task 5**, and **Task 11**.
 
 ---
@@ -40,7 +40,7 @@ README.md                                 # Add Calendar sync, Privacy/Permissio
 docs/
   google-cloud-setup.md                   # Author setup guide: Cloud project, OAuth client, dev/store URIs
   google-verification.md                  # Scope justification copy + demo video script/checklist
-wxt.config.ts                             # Add `identity`, dev-only `key`, strip `google-spike` in prod
+wxt.config.ts                             # Add `identity`, dev-only `key`, splice `google-spike` in prod
 src/
   lib/
     messages.ts                           # Calendar + dev-spike OcMessage variants & reply types
@@ -55,7 +55,7 @@ src/
       mapper.ts                           # Pure item filter, sync window, Canvas item -> GoogleEventBody
       reconcile.ts                        # Pure diff engine -> insert/update/delete ops + prune list
       google-auth.ts                      # Isolated OAuth implicit flow (`launchWebAuthFlow`, session token)
-      google-api.ts                       # Google Calendar v3 REST client, 409/429 backoff, concurrency cap
+      google-api.ts                       # Google Calendar v3 REST client, 409/429 backoff (<=10s), fail-fast concurrency
       sync-orchestrator.ts                # Background connect/disconnect/sync coordinator under Web Lock
     dev/google-spike.ts                   # Dev-only real-Google API & scope probe runner
   content/calendar-sync.ts                # Snapshot gatherer, post-load auto-sync, on-demand listener
@@ -65,7 +65,9 @@ src/
     google-spike/{index.html,main.ts}     # Dev-only unlisted spike UI (excluded from production build)
     sidepanel/{App.tsx,sections/Calendar.tsx}
     popup/App.tsx                         # Compact sync status line + Sync now / Reconnect button
-tests/unit/                               # Mirrors src/ (plus updated manifest, canvas, background, UI tests)
+tests/unit/
+  helpers/upcoming-item.ts                # Shared `makeUpcomingItem(overrides)` factory for unit tests
+  ...                                     # Mirrors src/ (plus updated manifest, canvas, background, UI tests)
 ```
 
 ---
@@ -93,9 +95,10 @@ Route: gemini — no trigger
   export const MIN_WINDOW_WEEKS = 1;
   export const MAX_WINDOW_WEEKS = 8;
   export const SYNC_THROTTLE_MS = 30 * 60 * 1000;
+  export const STALE_SYNC_MS = 5 * 60 * 1000;
   export function isGoogleConfigured(): boolean;
   ```
-- Produces (`wxt.config.ts`): `buildManifest({ mode })` adds `'identity'` to `permissions`, adds fixed Base64 DER RSA public `key` only when `mode === 'development'`, and registers `hooks['entrypoints:found']` to drop `info.name === 'google-spike'` outside `'development'`.
+- Produces (`wxt.config.ts`): `buildManifest({ mode })` adds `'identity'` to `permissions`, adds fixed Base64 DER RSA public `key` only when `mode === 'development'`, and registers `hooks['entrypoints:found']` to remove `info.name === 'google-spike'` in place via `splice` outside `'development'`.
 
 - [ ] **Step 1: Update `tests/unit/manifest.test.ts` with failing assertions**
   ```ts
@@ -107,7 +110,7 @@ Route: gemini — no trigger
   ```
 - [ ] **Step 2: Run** `pnpm test tests/unit/manifest.test.ts`. Expected: FAIL (`identity` missing; `dev.key` undefined).
 - [ ] **Step 3: Implement `src/lib/calendar/config.ts` and update `wxt.config.ts`**
-  Generate a one-time 2048-bit RSA public key (SubjectPublicKeyInfo DER, Base64, no PEM headers; discard private key) as `DEV_MANIFEST_KEY` in `wxt.config.ts`, attach `key: DEV_MANIFEST_KEY` only in `mode === 'development'`, and compute its 32-char Chrome extension ID (`a`–`p` hex of first 16 bytes of SHA-256 of DER) for the setup guide. Add `hooks: { 'entrypoints:found': (wxt, infos) => { ... } }` stripping `'google-spike'` when `wxt.config.mode !== 'development'`.
+  Generate a one-time 2048-bit RSA public key (SubjectPublicKeyInfo DER, Base64, no PEM headers; discard private key) as `DEV_MANIFEST_KEY` in `wxt.config.ts`, attach `key: DEV_MANIFEST_KEY` only in `mode === 'development'`, and compute its 32-char Chrome extension ID (`a`–`p` hex of first 16 bytes of SHA-256 of DER) for the setup guide. In `hooks['entrypoints:found']`, mutate `infos` **in place** via `splice` (not reassignment) when `wxt.config.mode !== 'development'` to remove `'google-spike'`.
 - [ ] **Step 4: Write `docs/google-cloud-setup.md`**
   Step-by-step for the author: create Google Cloud project, enable Google Calendar API, configure External OAuth consent screen with `https://www.googleapis.com/auth/calendar.app.created` (note to record whether Google classifies it as sensitive, and note that non-sensitive `email` may be added after the spike if needed) and up to 100 test users, create a **Web application** OAuth client with dev redirect URI `https://<dev-extension-id>.chromiumapp.org/` (plus note for Web Store redirect URI before release), paste client ID into `src/lib/calendar/config.ts` (or `.env.local` as `VITE_GOOGLE_CLIENT_ID`), and open `chrome-extension://<dev-extension-id>/google-spike.html` in the dev build.
 - [ ] **Step 5: Verify** `pnpm test tests/unit/manifest.test.ts && pnpm typecheck && pnpm build && pnpm build:dev`. Expected: PASS; `.output/chrome-mv3/manifest.json` has `"identity"` and NO `"key"`, `"oauth2"`, or `"<all_urls>"`; `.output/chrome-mv3-dev/manifest.json` has `"key"`.
@@ -116,7 +119,7 @@ Route: gemini — no trigger
 ---
 
 ### Task 2: Dev-only real-Google spike page
-Route: gemini — no trigger
+Route: claude — token handling
 
 **Files:**
 - Create: `src/lib/dev/google-spike.ts`, `src/entrypoints/google-spike/index.html`, `src/entrypoints/google-spike/main.ts`, `tests/unit/dev/google-spike.test.ts`
@@ -149,24 +152,39 @@ Route: gemini — no trigger
     expect(report.ok).toBe(false);
     expect(launchWebAuthFlow).not.toHaveBeenCalled();
   });
-  test('runs all 11 probes in order and cleans up created calendar', async () => {
-    // Expect steps: interactive-auth, create-calendar, get-calendar, list-calendars,
-    // insert-event (base32hex id, records creator?.email), duplicate-insert-409 (status 409 => ok:true),
-    // delete-and-list-show-deleted (records status & extendedProperties), uncancel-by-update (PUT confirmed),
-    // email-probes (GET https://www.googleapis.com/oauth2/v3/userinfo & GET /calendars/primary),
-    // delete-calendar, silent-renewal (prompt=none)
+  test('runs all 12 probes in order, exercises non-interactive renewal flags, and cleans up created calendar', async () => {
+    // 1. interactive-auth (prompt=select_account)
+    // 2. create-calendar (timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone)
+    // 3. get-calendar
+    // 4. list-calendars
+    // 5. insert-event (base32hex id, description, source, reminders; records creator?.email)
+    // 6. put-then-get-roundtrip (PUT then GET; records diff of description, source & reminders returned by Google)
+    // 7. duplicate-insert-409 (status 409 => ok: true)
+    // 8. delete-and-list-show-deleted (DELETE then events.list with showDeleted=true AND timeMin/timeMax; records whether cancelled event returns inside time range and whether extendedProperties survive)
+    // 9. uncancel-by-update (PUT with status: 'confirmed')
+    // 10. email-probes (GET https://www.googleapis.com/oauth2/v3/userinfo & GET /calendars/primary)
+    // 11. delete-calendar
+    // 12. silent-renewal (interactive: false, abortOnLoadForNonInteractive: false, timeoutMsForNonInteractive: 5000, prompt=none)
     expect(report.ok).toBe(true);
     expect(report.steps.map((s) => s.step)).toEqual([
       'interactive-auth', 'create-calendar', 'get-calendar', 'list-calendars',
-      'insert-event', 'duplicate-insert-409', 'delete-and-list-show-deleted',
-      'uncancel-by-update', 'email-probes', 'delete-calendar', 'silent-renewal',
+      'insert-event', 'put-then-get-roundtrip', 'duplicate-insert-409',
+      'delete-and-list-show-deleted', 'uncancel-by-update', 'email-probes',
+      'delete-calendar', 'silent-renewal',
     ]);
+    expect(launchWebAuthFlow).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        interactive: false,
+        abortOnLoadForNonInteractive: false,
+        timeoutMsForNonInteractive: 5000,
+      }),
+    );
   });
   test('still attempts DELETE /calendars/{id} in finally when a mid-spike probe fails', async () => { /* ... */ });
   ```
 - [ ] **Step 2: Run** `pnpm test tests/unit/dev/google-spike.test.ts`. Expected: FAIL (`google-spike.ts` missing).
 - [ ] **Step 3: Implement `src/lib/dev/google-spike.ts`, `src/entrypoints/google-spike/{index.html,main.ts}`, and dev-only background handler**
-  Default `scopes` to `GOOGLE_SCOPES` (`scopes.join(' ')`). Inside `background.ts`'s `if (import.meta.env.MODE === 'development')` block, handle `oc/run-google-spike` (when `!sender.tab`) by dynamically importing `../lib/dev/google-spike` and replying with `await runGoogleSpike()` — running from the service worker simultaneously tests CORS without extra host permissions. Never include raw `access_token` in `SpikeReport`. The unlisted page renders **Run Google Calendar spike** and **Copy JSON report** buttons.
+  Default `scopes` to `GOOGLE_SCOPES` (`scopes.join(' ')`). Pass `timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone` to `POST /calendars`. Inside `background.ts`'s `if (import.meta.env.MODE === 'development')` block, handle `oc/run-google-spike` (when `!sender.tab`) by dynamically importing `../lib/dev/google-spike` and replying with `await runGoogleSpike()` — running from the service worker simultaneously tests CORS without extra host permissions. Never include raw `access_token` in `SpikeReport`. The unlisted page renders **Run Google Calendar spike** and **Copy JSON report** buttons.
 - [ ] **Step 4: Verify** `pnpm test tests/unit/dev/google-spike.test.ts && pnpm typecheck && pnpm build && pnpm build:dev`. Expected: PASS; `.output/chrome-mv3-dev/google-spike.html` exists; `.output/chrome-mv3/google-spike.html` does NOT exist.
 - [ ] **Step 5: Commit** `git add src/lib/messages.ts src/lib/dev/google-spike.ts src/entrypoints/google-spike/ src/entrypoints/background.ts tests/unit/dev/google-spike.test.ts && git commit -m "feat: add dev-only Google Calendar API spike page"`
 
@@ -175,15 +193,17 @@ Route: gemini — no trigger
 > **Spike Handoff Gate (after Task 2):**
 > - **Author action:** Follow `docs/google-cloud-setup.md`, paste `GOOGLE_CLIENT_ID`, run `pnpm build:dev`, load `.output/chrome-mv3-dev`, open `chrome-extension://<dev-id>/google-spike.html`, click **Run Google Calendar spike**, and paste the JSON report back.
 > - **Can proceed immediately against mocks (no spike dependency):** **Tasks 3, 4, 5, 6, and 7** (Canvas data layer, storage/locking, pure event-id & mapper, pure reconcile diff, content-script snapshot gatherer).
-> - **Blocked until spike results return:** **Tasks 8, 9, and 10** (Google OAuth, Google Calendar REST client, background sync orchestrator — depend on confirmed scope, whether non-sensitive `'email'` must be added to `GOOGLE_SCOPES` for `/oauth2/v3/userinfo`, `showDeleted`/un-cancel behavior, and service-worker CORS) and **Task 13** (publishing docs naming the confirmed scope). **Tasks 11 and 12** (UI) follow Task 10.
+> - **Blocked until spike results return:** **Tasks 8, 9, and 10** (Google OAuth, Google Calendar REST client, background sync orchestrator — depend on confirmed scope, whether `'email'` must be added to `GOOGLE_SCOPES` for `/oauth2/v3/userinfo`, `showDeleted` + `timeMin`/`timeMax` behavior, PUT-then-GET field normalization, and service-worker CORS) and **Task 13** (publishing docs naming the confirmed scope). **Tasks 11 and 12** (UI) follow Task 10.
 
 ---
 
 ### Task 3: Extend Canvas data layer for calendar sync
 Route: gemini — no trigger
+Review: opus — the snapshot completeness gate (canvasGetAllComplete / snapshot.complete) guards against mass deletion
 
 **Files:**
-- Modify: `src/lib/canvas/api.ts`, `src/lib/canvas/types.ts`, `src/lib/canvas/endpoints.ts`, `tests/fixtures/canvas/planner_items.json`, `tests/unit/canvas/api.test.ts`, `tests/unit/canvas/endpoints.test.ts`
+- Create: `tests/unit/helpers/upcoming-item.ts`
+- Modify: `src/lib/canvas/api.ts`, `src/lib/canvas/types.ts`, `src/lib/canvas/endpoints.ts`, `tests/fixtures/canvas/planner_items.json`, `tests/unit/canvas/api.test.ts`, `tests/unit/canvas/endpoints.test.ts`, `tests/unit/content/format.test.ts`, `tests/unit/content/card-extras.test.ts`
 
 **Interfaces:**
 - Produces (`src/lib/canvas/api.ts`):
@@ -227,8 +247,13 @@ Route: gemini — no trigger
     options?: { bypassCache?: boolean },
   ): Promise<PaginatedResult<ActiveCourse>>;
   ```
+- Produces (`tests/unit/helpers/upcoming-item.ts`):
+  ```ts
+  export function makeUpcomingItem(overrides?: Partial<UpcomingItem>): UpcomingItem;
+  ```
 
-- [ ] **Step 1: Add failing tests in `tests/unit/canvas/api.test.ts` and `tests/unit/canvas/endpoints.test.ts`**
+- [ ] **Step 1: Add `tests/unit/helpers/upcoming-item.ts`, update `format.test.ts` & `card-extras.test.ts`, and add failing tests in `api.test.ts` & `endpoints.test.ts`**
+  Create `makeUpcomingItem` with sensible defaults (`id: '1'`, `plannableType: 'assignment'`, `startAt: null`, `endAt: null`, `allDay: false`, `location: null`, `isGraded: true`, `completed: false`, etc.) and replace bare `UpcomingItem` object literals in `tests/unit/content/format.test.ts` (line 61) and `tests/unit/content/card-extras.test.ts` (lines ~126, 193, 244, 296, 428) so `pnpm typecheck` stays green.
   In `api.test.ts`:
   ```ts
   test('canvasGetAllComplete reports complete:false when page cap is hit with next link remaining, and complete:true otherwise', async () => {
@@ -236,17 +261,17 @@ Route: gemini — no trigger
     // 2 linked pages with maxPages = 2 and no next on page 2 -> { items: [1, 2], complete: true }
   });
   ```
-  In `endpoints.test.ts` (extending `planner_items.json` with calendar event `start_at`/`end_at`/`all_day`/`location_name`, a graded `discussion_topic` with `plannable.assignment_id`, and a `planner_note` — keeping existing item 5005 as an ungraded `discussion_topic` with `submissions: false` and no `assignment_id`):
-  - Update existing `UpcomingItem` `toEqual` assertions with the new fields while preserving `done: true` on `announcement` and `calendar_event` (dashboard cards contract).
-  - Assert `Office hours` (`calendar_event`) has `done: true` AND `completed: false`, plus `startAt`, `endAt`, `allDay`, `location`.
-  - Assert existing fixture item 5005 (`discussion_topic`, `submissions: false`, no `assignment_id`) has `isGraded: false` and `completed: false`; assert graded `discussion_topic` (`plannable.assignment_id != null` or `submissions` object) has `isGraded: true` and reflects `submitted`/`graded`/`marked_complete` in `completed`.
+  In `endpoints.test.ts` (extending `planner_items.json` so `calendar_event` fields `start_at`, `end_at`, `all_day`, `location_name` sit under `raw.plannable`, adding a graded `discussion_topic` with `plannable.assignment_id`, and adding a `planner_note` — keeping existing item 5005 as ungraded `discussion_topic` with `submissions: false` and no `assignment_id`):
+  - Update existing `UpcomingItem` `toEqual` assertions with the new fields while preserving `done: true` on `announcement` and `calendar_event`.
+  - Assert `Office hours` (`calendar_event`) has `done: true`, `completed: false`, and extracts `startAt`, `endAt`, `allDay`, `location` from `raw.plannable`.
+  - Assert existing fixture item 5005 (`discussion_topic`, `submissions: false`, no `assignment_id`) has `isGraded: false`, `completed: false`; assert graded `discussion_topic` (`plannable.assignment_id != null` or `submissions` object) has `isGraded: true` and reflects `submitted`/`graded`/`marked_complete` in `completed`.
   - Assert `getCalendarPlannerItems(from, to, { bypassCache })` calls `canvasGetAllComplete('/api/v1/planner/items?start_date=...&end_date=...&per_page=100')`, caches `{ items, complete }` under `planner:<fromDay>:<toDay>` (5-min TTL) unless `bypassCache: true`, and preserves `complete: false`.
   - Assert `getActiveCourses({ bypassCache })` calls `canvasGetAllComplete('/api/v1/courses?enrollment_state=active&per_page=100')`, caches `{ items, complete }` under `'active_courses'` (10-min TTL) unless `bypassCache: true`, drops entries missing `id`/`name`, and preserves `complete: false`.
 - [ ] **Step 2: Run** `pnpm test tests/unit/canvas/api.test.ts tests/unit/canvas/endpoints.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement changes in `src/lib/canvas/api.ts`, `types.ts`, and `endpoints.ts`**
-  In `api.ts`, implement `canvasGetAllComplete` returning `{ items, complete: next === null }` and have `canvasGetAll` return `(await canvasGetAllComplete(path, maxPages)).items`. In `mapUpcomingItem`, compute `isGraded` as `true` for `assignment`/`quiz`, for `discussion_topic` when `raw.plannable.assignment_id != null || isRecord(raw.submissions)`, else `false`; compute `rawCompleted = override?.marked_complete === true || submissions?.submitted === true || submissions?.graded === true`; set `completed = isGraded && rawCompleted` (always `false` for `calendar_event`, `announcement`, `planner_note`, and ungraded discussions); keep `done = isNonWork || rawCompleted` unchanged.
-- [ ] **Step 4: Verify** `pnpm test tests/unit/canvas/ tests/unit/content/format.test.ts && pnpm typecheck`. Expected: PASS.
-- [ ] **Step 5: Commit** `git add src/lib/canvas/ tests/fixtures/canvas/planner_items.json tests/unit/canvas/ && git commit -m "feat: extend Canvas data layer with completeness tracking and active courses"`
+  In `api.ts`, implement `canvasGetAllComplete` returning `{ items, complete: next === null }` and have `canvasGetAll` return `(await canvasGetAllComplete(path, maxPages)).items`. In `mapUpcomingItem`, read `start_at`, `end_at`, `all_day`, `location_name`, `location_address` from `raw.plannable` (never top-level `raw`); compute `isGraded` as `true` for `assignment`/`quiz`, for `discussion_topic` when `raw.plannable.assignment_id != null || isRecord(raw.submissions)`, else `false`; compute `rawCompleted = override?.marked_complete === true || submissions?.submitted === true || submissions?.graded === true`; set `completed = isGraded && rawCompleted` (always `false` for `calendar_event`, `announcement`, `planner_note`, and ungraded discussions); keep `done = isNonWork || rawCompleted` unchanged.
+- [ ] **Step 4: Verify** `pnpm test tests/unit/canvas/ tests/unit/content/format.test.ts tests/unit/content/card-extras.test.ts && pnpm typecheck`. Expected: PASS and `tsc --noEmit` exits 0.
+- [ ] **Step 5: Commit** `git add src/lib/canvas/ tests/fixtures/canvas/planner_items.json tests/unit/helpers/upcoming-item.ts tests/unit/canvas/ tests/unit/content/format.test.ts tests/unit/content/card-extras.test.ts && git commit -m "feat: extend Canvas data layer with completeness tracking and active courses"`
 
 ---
 
@@ -258,7 +283,7 @@ Route: claude — concurrency/locking
 - Create: `src/lib/storage/calendar-store.ts`, `tests/unit/storage/calendar-store.test.ts`
 
 **Interfaces:**
-- Consumes: `SettingsTooLargeError` (`src/lib/storage/settings.ts`); `ActiveCourse` (`src/lib/canvas/types.ts`); reminder/window constants (`src/lib/calendar/config.ts`).
+- Consumes: `SettingsTooLargeError` (`src/lib/storage/settings.ts`); `ActiveCourse` (`src/lib/canvas/types.ts`); reminder/window/`STALE_SYNC_MS` constants (`src/lib/calendar/config.ts`).
 - Produces (`src/lib/storage/lock.ts`):
   ```ts
   export function withNamedLock<T>(name: string, fn: () => Promise<T>): Promise<T>;
@@ -279,12 +304,13 @@ Route: claude — concurrency/locking
 
   export type CalendarSyncStatus =
     | 'disconnected' | 'idle' | 'syncing' | 'reconnect' | 'workspace-blocked' | 'error';
-  export type CalendarNotice = 'calendar-recreated' | null;
+  export type CalendarNotice = 'calendar-recreated' | 'calendar-delete-failed' | null;
   export interface SourceSyncRecord { at: number; eventCount: number; }
   export interface CalendarState {
     connected: boolean;
     accountEmail: string | null;
     status: CalendarSyncStatus;
+    syncStartedAt: number | null; // set when status === 'syncing'; cleared on completion/error
     notice: CalendarNotice;
     lastError: string | null;
     lastSyncAt: number | null;
@@ -295,6 +321,7 @@ Route: claude — concurrency/locking
   }
   export const DEFAULT_CALENDAR_STATE: CalendarState;
 
+  export function isSyncStale(state: CalendarState, nowMs?: number): boolean; // status === 'syncing' && (!syncStartedAt || nowMs - syncStartedAt > STALE_SYNC_MS)
   export function getCalendarSettings(): Promise<CalendarSettings>;
   export function updateCalendarSettings(patch: Partial<CalendarSettings>): Promise<CalendarSettings>;
   export function getSyncedCalendarId(email: string): Promise<string | null>;
@@ -317,7 +344,7 @@ Route: claude — concurrency/locking
     expect(await getCalendarSettings()).toEqual({
       remindersMinutes: [10080, 1440, 360, 60], windowWeeks: 4, disabledCourses: {},
     });
-    expect(await getCalendarState()).toMatchObject({ connected: false, status: 'disconnected' });
+    expect(await getCalendarState()).toMatchObject({ connected: false, status: 'disconnected', syncStartedAt: null });
   });
   test('sanitizes remindersMinutes (max 5, 0..40320, deduped, sorted desc; empty [] allowed)', async () => {
     const next = await updateCalendarSettings({ remindersMinutes: [-5, 60, 60, 40321, 40320, 1440, 360, 10080, 30] });
@@ -337,6 +364,12 @@ Route: claude — concurrency/locking
     expect(await getSyncedCalendarId('student@gmail.com')).toBeNull();
     expect(await getSyncedCalendarId('other@gmail.com')).toBe('cal-2');
   });
+  test('isSyncStale returns true when status is syncing and syncStartedAt is null or older than 5 minutes', () => {
+    const t0 = 1_000_000;
+    expect(isSyncStale({ ...DEFAULT_CALENDAR_STATE, status: 'syncing', syncStartedAt: t0 }, t0 + 5 * 60_000)).toBe(false);
+    expect(isSyncStale({ ...DEFAULT_CALENDAR_STATE, status: 'syncing', syncStartedAt: t0 }, t0 + 5 * 60_000 + 1)).toBe(true);
+    expect(isSyncStale({ ...DEFAULT_CALENDAR_STATE, status: 'syncing', syncStartedAt: null }, t0)).toBe(true);
+  });
   test('serializes concurrent updateCalendarState calls and fires watchCalendar until unsubscribed', async () => { /* ... */ });
   ```
 - [ ] **Step 2: Run** `pnpm test tests/unit/storage/lock.test.ts tests/unit/storage/calendar-store.test.ts`. Expected: FAIL.
@@ -355,7 +388,7 @@ Route: gemini — no trigger
 - Test: `tests/unit/calendar/event-id.test.ts`, `tests/unit/calendar/mapper.test.ts`
 
 **Interfaces:**
-- Consumes: `UpcomingItem`, `ActiveCourse` (`src/lib/canvas/types.ts`); `courseKey` (`src/lib/storage/calendar-store.ts`); `ALL_DAY_REMINDER_MINUTES` (`src/lib/calendar/config.ts`).
+- Consumes: `UpcomingItem`, `ActiveCourse` (`src/lib/canvas/types.ts`); `courseKey` (`src/lib/storage/calendar-store.ts`); `ALL_DAY_REMINDER_MINUTES` (`src/lib/calendar/config.ts`); `makeUpcomingItem` (`tests/unit/helpers/upcoming-item.ts`).
 - Produces (`src/lib/calendar/event-id.ts`):
   ```ts
   export function toBase32Hex(bytes: Uint8Array): string;
@@ -414,7 +447,7 @@ Route: gemini — no trigger
   test('isSyncableItem skips existing fixture ungraded discussion (id 5005) and keeps graded discussion, assignments, quizzes, active course & personal calendar events; skips announcements, planner_note, undated, inactive/disabled courses', () => { /* ... */ });
   test('maps timed assignment starting at dueAt (+30 min end) with courseCode (falling back to name), Canvas link, source, private props and [10080, 1440, 360, 60] popup reminders', () => { /* ... */ });
   test('calendar_event keeps its reminders and has no "✓ " prefix even though UpcomingItem.done is true; personal event has no course prefix', () => {
-    // item: { plannableType: 'calendar_event', done: true, completed: false, courseId: null, ... }
+    // item: makeUpcomingItem({ plannableType: 'calendar_event', done: true, completed: false, courseId: null, ... })
     expect(body.summary).toBe('Office hours');
     expect(body.summary.startsWith('✓ ')).toBe(false);
     expect(body.reminders).toEqual({
@@ -481,18 +514,19 @@ Route: claude — deleting user data (reconcile deletes)
 - [ ] **Step 1: Write failing tests in `tests/unit/calendar/reconcile.test.ts`**
   Named tests with concrete assertions:
   - `'emits insert for desired events missing from existing list'`
-  - `'emits no-op when synced fields match (including equivalent timezone offsets and reordered reminders)'`
+  - `'emits no-op when synced fields match (normalizing timezone offsets, reminder order, omitted/empty description or location, and any Google PUT-then-GET round-trip differences)'`
   - `'emits update (uncancel: false) when due date, title, description, location, reminders, done state, or user Google edit differs'`
-  - `'emits delete with endTimeMs for future owned event absent from a complete snapshot (deleted, moved past window, or course disabled)'`
+  - `'emits delete with endTimeMs for future owned event absent from a complete non-empty snapshot (deleted, moved past window, or course disabled)'`
   - `'incomplete snapshot emits zero deletes while still emitting inserts and updates'` -> `snapshotComplete: false` with a missing future event, a new desired event, and a modified desired event yields `0` `'delete'` ops, `1` `'insert'` op, and `1` `'update'` op.
+  - `'empty desired list emits zero deletes even when snapshotComplete is true (defense in depth)'` -> `desired: []`, `snapshotComplete: true` with future owned events yields `0` `'delete'` ops.
   - `'keeps user-deleted cancelled event deleted (no-op) when id is absent from deletedByExtension, even with sparse cancelled fields'`
   - `'un-cancels extension-deleted cancelled event via update (uncancel: true) when id is in deletedByExtension'`
   - `'never touches events from other Canvas origins, other Canvas users, or events without extension properties'`
-  - `'never updates or deletes existing events whose Google start is already < now'`
+  - `'never deletes existing events whose Google start is < now, but DOES update a past event forward when its item reappears in desired (extended deadline)'` -> asserts past event absent from `desired` produces 0 ops, while past event present in `desired` with future due date emits `{ kind: 'update', id, body, uncancel: false }`.
   - `'returns past deletedByExtension ids in pruneDeletedIds while keeping future ids'`
 - [ ] **Step 2: Run** `pnpm test tests/unit/calendar/reconcile.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement `computeReconcilePlan` in `src/lib/calendar/reconcile.ts`**
-  Index `existing` by `event.id` first so sparse cancelled events match by ID regardless of missing `extendedProperties`. Check ownership on non-cancelled events via `extendedProperties?.private?.ocOrigin === origin && ocUserId === userId`. Compare `start`/`end` dateTimes by epoch ms (dates by exact string) and reminder overrides sorted by `minutes`. Guard every update and delete with `startMs >= nowMs`, and guard every delete with `snapshotComplete === true`.
+  Index `existing` by `event.id` first so sparse cancelled events match by ID regardless of missing `extendedProperties`. Check ownership on non-cancelled events via `extendedProperties?.private?.ocOrigin === origin && ocUserId === userId`. Normalize comparison fields (epoch ms for `dateTime`, exact string for `date`, sorted `reminders.overrides`, `''` vs `undefined` for `description`/`location`, and any normalization revealed by Task 2's `put-then-get-roundtrip` spike) so unchanged events never rewrite on every sync. Guard every delete with `snapshotComplete === true && desired.length > 0 && startMs >= nowMs`. Past events absent from `desired` are never touched; past non-cancelled events present in `desired` (extended deadline) emit an update.
 - [ ] **Step 4: Verify** `pnpm test tests/unit/calendar/reconcile.test.ts && pnpm typecheck`. Expected: PASS.
 - [ ] **Step 5: Commit** `git add src/lib/calendar/reconcile.ts tests/unit/calendar/reconcile.test.ts && git commit -m "feat: add pure calendar reconcile diff engine"`
 
@@ -500,6 +534,7 @@ Route: claude — deleting user data (reconcile deletes)
 
 ### Task 7: Content script snapshot builder & sync trigger
 Route: gemini — no trigger
+Review: opus — the snapshot completeness gate (canvasGetAllComplete / snapshot.complete) guards against mass deletion
 
 **Files:**
 - Modify: `src/lib/messages.ts`, `src/entrypoints/canvas.content/index.ts`
@@ -543,14 +578,14 @@ Route: gemini — no trigger
   ```
 
 - [ ] **Step 1: Write failing tests in `tests/unit/content/calendar-sync.test.ts`**
-  - `'gatherCanvasSnapshot calls getSelfId, getActiveCourses and getCalendarPlannerItems(start, end) and sets complete = courses.complete && items.complete'` -> tests all 4 combinations; either `courses.complete: false` or `items.complete: false` produces `snapshot.complete === false`.
+  - `'gatherCanvasSnapshot sets complete:true only when both fetches are complete AND both courses and items are non-empty'` -> asserts `complete: false` when `courses.complete === false`, when `items.complete === false`, when `courses.items.length === 0`, OR when `items.items.length === 0`.
   - `'never sends oc/calendar-snapshot when any Canvas fetch throws'` -> reject `getCalendarPlannerItems`; assert `sendMessage` not called.
   - `'auto-syncs after page load when connected and last sync for origin|userId is older than 30 min'` -> asserts `oc/calendar-snapshot` with `trigger: 'auto'`.
   - `'skips auto-sync when disconnected or last sync for origin|userId is within 30 min'`
   - `'replies to oc/calendar-request-snapshot with { ok: true, snapshot } using bypassCache on Canvas docs, and { ok: false, reason: "not-canvas" | "fetch-failed" } otherwise'`
 - [ ] **Step 2: Run** `pnpm test tests/unit/content/calendar-sync.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement `src/lib/messages.ts` additions, `src/content/calendar-sync.ts`, and wire into `src/entrypoints/canvas.content/index.ts`**
-  In `canvas.content/index.ts`, schedule `startCalendarSync(document, window)` after the `load` event (or deferred `setTimeout(..., 0)` if `readyState === 'complete'`) only when `isCanvasDocument(document)` is true (already gated against quizzes/LockDown). Never block theming or dashboard startup.
+  In `gatherCanvasSnapshot`, compute `complete = courses.complete && items.complete && courses.items.length > 0 && items.items.length > 0`. In `canvas.content/index.ts`, schedule `startCalendarSync(document, window)` after the `load` event (or deferred `setTimeout(..., 0)` if `readyState === 'complete'`) only when `isCanvasDocument(document)` is true (already gated against quizzes/LockDown). Never block theming or dashboard startup.
 - [ ] **Step 4: Verify** `pnpm test tests/unit/content/calendar-sync.test.ts && pnpm typecheck`. Expected: PASS.
 - [ ] **Step 5: Commit** `git add src/lib/messages.ts src/content/calendar-sync.ts src/entrypoints/canvas.content/index.ts tests/unit/content/calendar-sync.test.ts && git commit -m "feat: add content-script Canvas snapshot builder and post-load sync trigger"`
 
@@ -582,21 +617,21 @@ Route: claude — access/token handling
 - [ ] **Step 1: Write failing tests in `tests/unit/calendar/google-auth.test.ts`**
   - `'connectGoogle runs interactive launchWebAuthFlow with prompt=select_account, scope=GOOGLE_SCOPES.join(" "), validates state, and stores token ONLY in storage.session'` -> asserts `storage.local` and `storage.sync` contain no token.
   - `'connectGoogle rejects mismatched OAuth state with GoogleAuthError("failed")'`
-  - `'connectGoogle classifies Workspace admin blocks (admin_policy_enforced / org_internal / admin access_denied) as workspace-blocked and user close as cancelled'`
+  - `'connectGoogle best-effort classifies admin_policy_enforced / access_denied as workspace-blocked, and window-close / no-redirect as cancelled'` -> asserts both redirect error codes (`admin_policy_enforced`, `access_denied`) map to `'workspace-blocked'`, while Chrome's no-redirect / closed-window rejection maps to `'cancelled'` (UI appends the school-account hint on both `'cancelled'` and `'error'`).
   - `'getValidAccessToken returns cached session token while >60s before expiry without calling launchWebAuthFlow'`
-  - `'getValidAccessToken silently renews (interactive: false, prompt=none, login_hint) when missing or within 60s of expiry'`
+  - `'getValidAccessToken silently renews with interactive: false, abortOnLoadForNonInteractive: false, timeoutMsForNonInteractive: 5000, prompt=none and login_hint when missing or within 60s of expiry'`
   - `'getValidAccessToken clears session token and throws reconnect-required without ever opening interactive login when silent renewal fails'`
   - `'revokeGoogleToken POSTs to https://oauth2.googleapis.com/revoke and clears storage.session even if fetch rejects'`
 - [ ] **Step 2: Run** `pnpm test tests/unit/calendar/google-auth.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement `src/lib/calendar/google-auth.ts`**
-  Keep OAuth URL building (`scope: GOOGLE_SCOPES.join(' ')`), `crypto.getRandomValues` `state` check, fragment parsing, Workspace-block classification, `browser.storage.session` (`googleAuthToken` key), silent renewal, and revocation isolated in this module. Never log or embed access tokens in error messages.
+  Keep OAuth URL building (`scope: GOOGLE_SCOPES.join(' ')`), `crypto.getRandomValues` `state` check, fragment parsing, best-effort Workspace-block classification (`admin_policy_enforced`, `access_denied`, `org_internal`), `browser.storage.session` (`googleAuthToken` key), silent renewal (`interactive: false, abortOnLoadForNonInteractive: false, timeoutMsForNonInteractive: 5000`), and revocation isolated in this module. Never log or embed access tokens in error messages.
 - [ ] **Step 4: Verify** `pnpm test tests/unit/calendar/google-auth.test.ts && pnpm typecheck`. Expected: PASS.
 - [ ] **Step 5: Commit** `git add src/lib/calendar/google-auth.ts tests/unit/calendar/google-auth.test.ts && git commit -m "feat: add isolated Google OAuth and session-token module"`
 
 ---
 
 ### Task 9: Google Calendar REST API client *(depends on Task 2 spike results)*
-Route: gemini — no trigger
+Route: claude — delete semantics, bearer-token handling, concurrency limiter
 
 **Files:**
 - Create: `src/lib/calendar/google-api.ts`
@@ -606,6 +641,7 @@ Route: gemini — no trigger
 - Consumes: `GoogleEventBody` (`src/lib/calendar/mapper.ts`); `ExistingGoogleEvent` (`src/lib/calendar/reconcile.ts`).
 - Produces (`src/lib/calendar/google-api.ts`):
   ```ts
+  export const MAX_BACKOFF_WAIT_MS = 10_000;
   export class GoogleApiError extends Error {
     constructor(public readonly status: number, public readonly reason: string, message: string);
   }
@@ -616,6 +652,7 @@ Route: gemini — no trigger
   export function createCalendar(token: string, summary: string, description: string, timeZone: string, opts?: GoogleApiOptions): Promise<GoogleCalendar>;
   export function deleteCalendar(token: string, calendarId: string, opts?: GoogleApiOptions): Promise<void>;
   export function listEventsInWindow(token: string, calendarId: string, timeMinIso: string, timeMaxIso: string, opts?: GoogleApiOptions): Promise<ExistingGoogleEvent[]>;
+  export function getEvent(token: string, calendarId: string, id: string, opts?: GoogleApiOptions): Promise<ExistingGoogleEvent | null>;
   export function insertEvent(token: string, calendarId: string, id: string, body: GoogleEventBody, opts?: GoogleApiOptions): Promise<'created' | 'conflict'>;
   export function updateEvent(token: string, calendarId: string, id: string, body: GoogleEventBody, opts?: GoogleApiOptions): Promise<void>;
   export function deleteEvent(token: string, calendarId: string, id: string, opts?: GoogleApiOptions): Promise<void>;
@@ -624,20 +661,21 @@ Route: gemini — no trigger
   ```
 
 - [ ] **Step 1: Write failing tests in `tests/unit/calendar/google-api.test.ts`**
+  - `'getEvent returns ExistingGoogleEvent on 200 and null on 404'`
   - `'insertEvent returns "created" on 200 and "conflict" on 409 without throwing'`
   - `'updateEvent sends PUT with status: "confirmed" (supports un-cancelling)'`
   - `'deleteEvent and deleteCalendar treat 404 and 410 as success'`
   - `'getCalendar returns null on 404 and throws GoogleApiError on 401'`
   - `'findCalendarByMarker paginates calendarList.list via nextPageToken and matches description marker'`
   - `'listEventsInWindow passes showDeleted=true, singleEvents=false, timeMin, timeMax and follows nextPageToken'`
-  - `'retries with exponential backoff on 429 and 403 rateLimitExceeded/userRateLimitExceeded (max 4 attempts, respects Retry-After); does not retry 401 or non-rate-limit 403'`
-  - `'runWithConcurrency caps concurrent tasks at limit (default 4) and preserves order'`
+  - `'retries with exponential backoff on 429 and 403 rateLimitExceeded/userRateLimitExceeded (respects Retry-After <= 10s); aborts immediately without sleeping when Retry-After or wait > 10s; does not retry 401 or non-rate-limit 403'`
+  - `'runWithConcurrency caps concurrent tasks at limit (default 4), stops launching queued tasks on first error, waits for in-flight tasks to finish, and rejects with the first error'`
   - `'fetchAccountEmail reads email from https://www.googleapis.com/oauth2/v3/userinfo (or spike-confirmed endpoint) and returns null if unavailable'`
 - [ ] **Step 2: Run** `pnpm test tests/unit/calendar/google-api.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement `src/lib/calendar/google-api.ts`**
-  Base URL `https://www.googleapis.com/calendar/v3`, `Authorization: Bearer ${token}`. `fetchAccountEmail` calls `https://www.googleapis.com/oauth2/v3/userinfo` (if `email` scope was added after the spike, or the spike-confirmed path). Exponential backoff: `Math.max(retryAfterMs, 500 * 2 ** attempt + jitter(0..250))`. Only add Google host permissions to `wxt.config.ts` if the Task 2 spike proved service-worker CORS requires them.
+  Base URL `https://www.googleapis.com/calendar/v3`, `Authorization: Bearer ${token}` (never embed tokens in error messages). `fetchAccountEmail` calls `https://www.googleapis.com/oauth2/v3/userinfo` (or the spike-confirmed path). Backoff wait = `Math.max(retryAfterMs, 500 * 2 ** attempt + jitter(0..250))`; if `wait > MAX_BACKOFF_WAIT_MS` (`10_000` ms), throw `GoogleApiError(status, 'rate-limit-abort', ...)` immediately without sleeping. `runWithConcurrency` stops pulling new tasks once any task rejects, awaits all in-flight tasks to settle, then rethrows the first error. Only add Google host permissions to `wxt.config.ts` if the Task 2 spike proved service-worker CORS requires them.
 - [ ] **Step 4: Verify** `pnpm test tests/unit/calendar/google-api.test.ts && pnpm typecheck`. Expected: PASS.
-- [ ] **Step 5: Commit** `git add src/lib/calendar/google-api.ts tests/unit/calendar/google-api.test.ts && git commit -m "feat: add Google Calendar REST API client with 409 and 429 handling"`
+- [ ] **Step 5: Commit** `git add src/lib/calendar/google-api.ts tests/unit/calendar/google-api.test.ts && git commit -m "feat: add Google Calendar REST API client with 409, 429 and fail-fast concurrency"`
 
 ---
 
@@ -649,7 +687,7 @@ Route: claude — deleting user data (calendar delete on disconnect) and concurr
 - Modify: `src/entrypoints/background.ts`, `tests/unit/background.test.ts`
 
 **Interfaces:**
-- Consumes: `withNamedLock` (`src/lib/storage/lock.ts`); `calendar-store.ts` (`getSyncedCalendarId(email)`, `setSyncedCalendarId(email, id)`, etc.); `event-id.ts`; `mapper.ts`; `reconcile.ts`; `google-auth.ts`; `google-api.ts`; `listCustomSites` (`src/lib/sites.ts`); `OcMessage`, `CanvasSnapshot`, `SnapshotReply`, `CalendarActionResult` (`src/lib/messages.ts`); `CALENDAR_SUMMARY`, `CALENDAR_DESCRIPTION_MARKER`, `SYNC_THROTTLE_MS` (`src/lib/calendar/config.ts`).
+- Consumes: `withNamedLock` (`src/lib/storage/lock.ts`); `calendar-store.ts` (`getSyncedCalendarId(email)`, `setSyncedCalendarId(email, id)`, `isSyncStale`, etc.); `event-id.ts`; `mapper.ts`; `reconcile.ts`; `google-auth.ts`; `google-api.ts` (`getEvent`, `runWithConcurrency`, etc.); `listCustomSites` (`src/lib/sites.ts`); `OcMessage`, `CanvasSnapshot`, `SnapshotReply`, `CalendarActionResult` (`src/lib/messages.ts`); `CALENDAR_SUMMARY`, `CALENDAR_DESCRIPTION_MARKER`, `SYNC_THROTTLE_MS` (`src/lib/calendar/config.ts`).
 - Produces (`src/lib/calendar/sync-orchestrator.ts`):
   ```ts
   export function connectCalendar(): Promise<CalendarActionResult>;
@@ -668,24 +706,25 @@ Route: claude — deleting user data (calendar delete on disconnect) and concurr
 
 - [ ] **Step 1: Write failing tests in `tests/unit/calendar/sync-orchestrator.test.ts` and `tests/unit/background.test.ts`**
   In `sync-orchestrator.test.ts`:
-  - `'connectCalendar fetches email, checks getSyncedCalendarId(email) first, then calendarList marker, creates "Canvas" only if neither exists, and saves setSyncedCalendarId(email, id)'`
+  - `'connectCalendar fetches email, checks getSyncedCalendarId(email) first, then calendarList marker, creates "Canvas" with Intl.DateTimeFormat().resolvedOptions().timeZone only if neither exists, and saves setSyncedCalendarId(email, id)'`
   - `'connectCalendar persists status="workspace-blocked" when connectGoogle throws workspace-blocked'`
-  - `'disconnectCalendar(false) revokes token, clears local state, leaves calendarIds[email] intact for future reconnect/other devices, and NEVER calls deleteCalendar'`
-  - `'disconnectCalendar(true) looks up getSyncedCalendarId(email), calls deleteCalendar BEFORE revoking token, removes calendarIds[email] via setSyncedCalendarId(email, null), and clears local state'`
-  - `'syncSnapshot recreates the Canvas calendar on 404, saves setSyncedCalendarId(email, newId), sets notice="calendar-recreated", and finishes sync'`
-  - `'syncSnapshot passes snapshot.complete to computeReconcilePlan: an incomplete snapshot runs inserts/updates and NEVER calls deleteEvent'`
-  - `'syncSnapshot falls back to updateEvent when insertEvent returns "conflict" (409)'`
-  - `'syncSnapshot records extension deletes in deletedByExtension, removes un-cancelled ids, and prunes past ids'`
-  - `'syncSnapshot retries once via silent renewal on HTTP 401 and sets status="reconnect" without interactive prompt if renewal fails'`
-  - `'overlapping auto-syncs from two tabs serialize under oc-calendar-sync lock and the second skips due to 30-min throttle'`
-  - `'requestSyncFromOpenCanvasTabs selects only the most recently active tab per distinct origin, reconciles each origin sequentially under oc-calendar-sync, and returns no-canvas-tab if none respond'`
+  - `'disconnectCalendar(false) revokes token, clears local state, leaves calendarIds[email] intact, and NEVER calls deleteCalendar'`
+  - `'disconnectCalendar(true) renews token silently (never interactively), deletes calendar BEFORE revoking, clears calendarIds[email]; if silent renewal or deleteCalendar fails, still disconnects and sets notice="calendar-delete-failed"'`
+  - `'syncSnapshot recreates the Canvas calendar on 404 using local Intl timeZone, saves setSyncedCalendarId(email, newId), sets notice="calendar-recreated", and finishes sync'`
+  - `'syncSnapshot builds desired set from snapshot window and lists existing events with timeMin=snapshot.windowStartIso and timeMax=windowStart+9w so shrinking the window deletes events beyond the new end'`
+  - `'syncSnapshot never deletes on an incomplete or empty snapshot (inserts and updates still run)'`
+  - `'syncSnapshot 409 conflict: (a) skips when GET shows cancelled and id not in deletedByExtension; (b) updates and clears deletedByExtension when GET shows cancelled and id is in deletedByExtension; (c) updates a past event forward when its item is in the snapshot (extended deadline), while past events absent from the snapshot stay untouched'`
+  - `'syncSnapshot writes deletedByExtension BEFORE calling deleteEvent, removes un-cancelled ids, and prunes past ids'`
+  - `'syncSnapshot on mid-batch HTTP 401 aborts queued ops, renews silently once, restarts full list+plan+apply once, and sets status="reconnect" on a second 401'`
+  - `'syncSnapshot records syncStartedAt, clears it on finish/error, recovers from a stale (>5 min) syncing status, and serializes overlapping auto-syncs under oc-calendar-sync (second skips via 30-min throttle)'`
+  - `'requestSyncFromOpenCanvasTabs selects only the most recently active tab per distinct origin, verifies each replied snapshot.origin matches that tab URL origin, reconciles origins sequentially under oc-calendar-sync, and returns no-canvas-tab if none respond'`
   In `background.test.ts`:
   - `'rejects oc/calendar-connect, oc/calendar-disconnect, oc/calendar-sync-now and oc/calendar-settings-changed from content scripts (sender.tab set)'`
   - `'rejects oc/calendar-snapshot when sender.tab URL origin does not match snapshot.origin'`
   - `'routes valid calendar messages to sync-orchestrator and returns replies'`
 - [ ] **Step 2: Run** `pnpm test tests/unit/calendar/sync-orchestrator.test.ts tests/unit/background.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement `src/lib/calendar/sync-orchestrator.ts` and wire handlers in `src/entrypoints/background.ts`**
-  Run `connectCalendar`, `disconnectCalendar`, and `syncSnapshot` under `withNamedLock(CALENDAR_SYNC_LOCK, ...)`. In `syncSnapshot`, resolve calendar ID via `getSyncedCalendarId(state.accountEmail)` (falling back to `findCalendarByMarker` / recreate), pass `snapshotComplete: snapshot.complete` to `computeReconcilePlan`, apply ops via `runWithConcurrency(..., 4)` (persisting every completed delete into `deletedByExtension` even if a later op fails), and update `coursesByOrigin[snapshot.origin]` from `snapshot.courses`. In `requestSyncFromOpenCanvasTabs`, query `browser.tabs.query({ url: [...manifestHosts, ...(await listCustomSites())] })`, group tabs by origin, pick the most recently active tab per origin (`active` desc, then `lastAccessed ?? 0` desc, then `id` desc; falling back to the next tab for that origin only if the first fails/`not-canvas`), and call `await syncSnapshot(snapshot, trigger)` for each origin one after another.
+  Run `connectCalendar`, `disconnectCalendar`, and `syncSnapshot` under `withNamedLock(CALENDAR_SYNC_LOCK, ...)`. Use `Intl.DateTimeFormat().resolvedOptions().timeZone` whenever calling `createCalendar`. In `syncSnapshot`: set `status: 'syncing', syncStartedAt: now().getTime()` (clearing `syncStartedAt: null` in `finally`); filter desired items against `[snapshot.windowStartIso, snapshot.windowEndIso]`; call `listEventsInWindow(token, calendarId, snapshot.windowStartIso, addWeeksIso(snapshot.windowStartIso, 9))`; pass `snapshotComplete: snapshot.complete` to `computeReconcilePlan`; write `deletedByExtension[op.id] = op.endTimeMs` to `storage.local` **before** invoking `deleteEvent`; on 409 from `insertEvent`, call `getEvent` and follow the 3-case rule; on first 401 from list or `runWithConcurrency`, clear token, renew silently once, and restart the full list+plan+apply once (second 401 -> `status: 'reconnect'`). In `disconnectCalendar(true)`, use `getValidAccessToken` (never interactive); if renewal or `deleteCalendar` throws, still revoke/clear local state and set `notice: 'calendar-delete-failed'`. In `requestSyncFromOpenCanvasTabs`, group granted tabs by origin, pick the most recently active tab per origin (`active` desc, `lastAccessed ?? 0` desc, `id` desc), verify `reply.snapshot.origin === new URL(tab.url).origin`, and call `await syncSnapshot(reply.snapshot, trigger)` sequentially.
 - [ ] **Step 4: Verify** `pnpm test tests/unit/calendar/ tests/unit/background.test.ts && pnpm typecheck`. Expected: PASS.
 - [ ] **Step 5: Commit** `git add src/lib/calendar/sync-orchestrator.ts src/entrypoints/background.ts tests/unit/calendar/sync-orchestrator.test.ts tests/unit/background.test.ts && git commit -m "feat: add background calendar sync orchestrator and message routing"`
 
@@ -699,7 +738,7 @@ Route: gemini — no trigger
 - Modify: `src/entrypoints/sidepanel/App.tsx`, `src/lib/strings.ts`, `tests/unit/sidepanel/App.test.tsx`
 
 **Interfaces:**
-- Consumes: `getCalendarSettings`, `updateCalendarSettings`, `getCalendarState`, `watchCalendar`, `courseKey` (`src/lib/storage/calendar-store.ts`); `OcMessage`, `CalendarActionResult` (`src/lib/messages.ts`); `MAX_REMINDERS`, `MAX_REMINDER_MINUTES`, `MIN_WINDOW_WEEKS`, `MAX_WINDOW_WEEKS` (`src/lib/calendar/config.ts`).
+- Consumes: `getCalendarSettings`, `updateCalendarSettings`, `getCalendarState`, `watchCalendar`, `isSyncStale`, `courseKey` (`src/lib/storage/calendar-store.ts`); `OcMessage` (`oc/calendar-connect`, `oc/calendar-disconnect`, `oc/calendar-sync-now`, `oc/calendar-settings-changed`, `oc/calendar-has-canvas-tab`), `CalendarActionResult` (`src/lib/messages.ts`); `MAX_REMINDERS`, `MAX_REMINDER_MINUTES`, `MIN_WINDOW_WEEKS`, `MAX_WINDOW_WEEKS` (`src/lib/calendar/config.ts`).
 - Produces: default export `CalendarSection` (`src/entrypoints/sidepanel/sections/Calendar.tsx`); adds `'calendar'` tab to `TABS` in `src/entrypoints/sidepanel/App.tsx`; adds `t.calendar` and `t.sidepanel.tabs.calendar` in `src/lib/strings.ts`.
 
 - [ ] **Step 1: Write failing tests in `tests/unit/sidepanel/Calendar.test.tsx` and update `tests/unit/sidepanel/App.test.tsx`**
@@ -710,10 +749,11 @@ Route: gemini — no trigger
     - `'Disconnect opens inline keep-vs-delete choice and sends deleteCalendar: false or true only on explicit choice'`
     - `'enforces Google reminder limits (max 5, max 4 weeks / 40320 min, no duplicates) and triggers oc/calendar-settings-changed'`
     - `'changing Sync ahead (1–8 weeks) or toggling a course saves origin|courseId in disabledCourses and triggers oc/calendar-settings-changed'`
-    - `'shows "Open Canvas to sync" when no Canvas tab is open, "Reconnect Google" on status=reconnect, Workspace error copy on status=workspace-blocked, and "Your Canvas calendar was removed; recreated it" on notice=calendar-recreated'`
+    - `'shows "Open Canvas to sync" when oc/calendar-has-canvas-tab returns false, "Reconnect Google" on status=reconnect, Workspace error copy on status=workspace-blocked, school-account hint on connect cancel/error, "Your Canvas calendar was removed; recreated it" on notice=calendar-recreated, and "Couldn\'t delete the Canvas calendar; you can remove it in Google Calendar." on notice=calendar-delete-failed'`
+    - `'treats stale syncing status (>5 min) as idle so Sync now remains actionable'`
 - [ ] **Step 2: Run** `pnpm test tests/unit/sidepanel/Calendar.test.tsx tests/unit/sidepanel/App.test.tsx`. Expected: FAIL.
 - [ ] **Step 3: Add `t.calendar` strings and implement `Calendar.tsx` and `App.tsx`**
-  Use the spec's exact strings (`"Connect Google Calendar"`, `"Connected as"`, `"Disconnect"`, `"Sync now"`, `"Reconnect Google"`, `"Your school blocks this app — connect a personal Google account"`, `"Open Canvas to sync"`, `"Your Canvas calendar was removed; recreated it"`). Populate the course toggle list strictly from `state.coursesByOrigin` (never `knownCourses` or dashboard cards); display `course.courseCode || course.name` and show an empty-state hint before the first sync.
+  Use the spec's exact strings (`"Connect Google Calendar"`, `"Connected as"`, `"Disconnect"`, `"Sync now"`, `"Reconnect Google"`, `"Your school blocks this app — connect a personal Google account"`, `"Open Canvas to sync"`, `"Your Canvas calendar was removed; recreated it"`, `"Couldn't delete the Canvas calendar; you can remove it in Google Calendar."`, and on connect cancel/failure include `"If you're using a school account, your school may block this app — try a personal Google account."`). Populate courses strictly from `state.coursesByOrigin` (`course.courseCode || course.name`). Treat `isSyncStale(state)` as idle.
 - [ ] **Step 4: Verify** `pnpm test tests/unit/sidepanel/ && pnpm typecheck`. Expected: PASS.
 - [ ] **Step 5: Commit** `git add src/lib/strings.ts src/entrypoints/sidepanel/App.tsx src/entrypoints/sidepanel/sections/Calendar.tsx tests/unit/sidepanel/App.test.tsx tests/unit/sidepanel/Calendar.test.tsx && git commit -m "feat: add Calendar settings section to side panel"`
 
@@ -726,7 +766,7 @@ Route: gemini — no trigger
 - Modify: `src/entrypoints/popup/App.tsx`, `src/lib/strings.ts`, `tests/unit/popup/App.test.tsx`
 
 **Interfaces:**
-- Consumes: `getCalendarState`, `watchCalendar` (`src/lib/storage/calendar-store.ts`); `OcMessage`, `CalendarActionResult` (`src/lib/messages.ts`); `t.popup` (`src/lib/strings.ts`).
+- Consumes: `getCalendarState`, `watchCalendar`, `isSyncStale` (`src/lib/storage/calendar-store.ts`); `OcMessage` (`oc/calendar-sync-now`, `oc/calendar-connect`, `oc/calendar-has-canvas-tab`), `CalendarActionResult` (`src/lib/messages.ts`); `t.popup` (`src/lib/strings.ts`).
 - Produces: compact Calendar status bar above the footer in `src/entrypoints/popup/App.tsx` (adds no extra `switch`, `combobox`, or initial `alert`).
 
 - [ ] **Step 1: Add failing tests in `tests/unit/popup/App.test.tsx`**
@@ -737,7 +777,7 @@ Route: gemini — no trigger
   - `'hides Sync now and shows no alert when Google Calendar is disconnected'`
 - [ ] **Step 2: Run** `pnpm test tests/unit/popup/App.test.tsx`. Expected: FAIL.
 - [ ] **Step 3: Update `src/lib/strings.ts` and `src/entrypoints/popup/App.tsx`**
-  Load `getCalendarState()`, subscribe via `watchCalendar`, and query `{ type: 'oc/calendar-has-canvas-tab' }` when connected. Render one status line above the footer when connected or in `reconnect`/`workspace-blocked` state with the matching action button (`"Sync now"` / `"Syncing…"` / `"Open Canvas to sync"` / `"Reconnect Google"`).
+  Load `getCalendarState()`, subscribe via `watchCalendar`, and query `{ type: 'oc/calendar-has-canvas-tab' }` when connected. Treat `isSyncStale(state)` as idle rather than stuck `"Syncing…"`. Render one status line above the footer when connected or in `reconnect`/`workspace-blocked` state with the matching action button (`"Sync now"` / `"Syncing…"` / `"Open Canvas to sync"` / `"Reconnect Google"`).
 - [ ] **Step 4: Verify** `pnpm test tests/unit/popup/App.test.tsx && pnpm typecheck`. Expected: PASS.
 - [ ] **Step 5: Commit** `git add src/lib/strings.ts src/entrypoints/popup/App.tsx tests/unit/popup/App.test.tsx && git commit -m "feat: add calendar sync status and Sync now button to popup"`
 
