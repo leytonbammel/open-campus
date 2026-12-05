@@ -4,6 +4,7 @@ import { browser } from 'wxt/browser';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import App from '../../../src/entrypoints/sidepanel/App';
 import { endPreview } from '../../../src/lib/preview';
+import { requestSidepanelTab } from '../../../src/lib/sidepanel-nav';
 import { updateSettings } from '../../../src/lib/storage/settings';
 import { listThemes, saveTheme } from '../../../src/lib/storage/themes-store';
 import { REPO_URL, t } from '../../../src/lib/strings';
@@ -148,5 +149,17 @@ describe('Side panel App', () => {
       await Promise.resolve();
     });
     expect(sendMessage.mock.calls.at(-1)).toEqual([77, { type: 'oc/preview-end' }]);
+  });
+
+  test('opens to requested tab from session storage on mount and switches live when already open', async () => {
+    await requestSidepanelTab('calendar');
+    render(<App />);
+
+    expect(await screen.findByRole('heading', { name: t.calendar.heading })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: t.sidepanel.tabs.calendar }).getAttribute('aria-selected')).toBe('true');
+
+    await requestSidepanelTab('sites');
+    expect(await screen.findByText(t.sites.help)).toBeTruthy();
+    expect(screen.getByRole('tab', { name: t.sidepanel.tabs.sites }).getAttribute('aria-selected')).toBe('true');
   });
 });

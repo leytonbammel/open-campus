@@ -1,4 +1,10 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import {
+  consumeSidepanelTab,
+  SIDEPANEL_TABS,
+  watchSidepanelTab,
+  type SidepanelTab,
+} from '@/lib/sidepanel-nav';
 import { getTheme } from '@/lib/storage/themes-store';
 import { t } from '@/lib/strings';
 import type { Theme } from '@/lib/themes/schema';
@@ -10,9 +16,9 @@ import Sites from './sections/Sites';
 import ThemeEditor, { createNewThemeDraft } from './sections/ThemeEditor';
 import Themes from './sections/Themes';
 
-type TabKey = 'themes' | 'darkMode' | 'cards' | 'calendar' | 'sites' | 'about';
+type TabKey = SidepanelTab;
 
-const TABS: readonly TabKey[] = ['themes', 'darkMode', 'cards', 'calendar', 'sites', 'about'];
+const TABS: readonly TabKey[] = SIDEPANEL_TABS;
 
 interface EditorState {
   theme: Theme;
@@ -31,8 +37,31 @@ export default function App() {
   useEffect(() => {
     document.title = t.app.name;
     mountedRef.current = true;
+    let cancelled = false;
+
+    const applyRequestedTab = (nextTab: TabKey) => {
+      openSeqRef.current++;
+      setActiveTab(nextTab);
+      if (nextTab !== 'themes') {
+        setEditorState(null);
+        setEditorError(null);
+      }
+    };
+
+    const unsubscribe = watchSidepanelTab((tab) => {
+      if (!cancelled) applyRequestedTab(tab);
+    });
+
+    void consumeSidepanelTab()
+      .then((tab) => {
+        if (!cancelled && tab !== null) applyRequestedTab(tab);
+      })
+      .catch(() => {});
+
     return () => {
+      cancelled = true;
       mountedRef.current = false;
+      unsubscribe();
     };
   }, []);
 

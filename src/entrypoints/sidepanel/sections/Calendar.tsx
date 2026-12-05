@@ -6,14 +6,19 @@ import {
   MAX_WINDOW_WEEKS,
   MIN_WINDOW_WEEKS,
 } from '@/lib/calendar/config';
-import type { CalendarActionResult, CalendarErrorReason, OcMessage } from '@/lib/messages';
+import {
+  fallbackCalendarErrorForReason,
+  formatSidepanelSyncStatus,
+  getCalendarDisplayedError,
+  getEffectiveCalendarStatus,
+} from '@/lib/calendar/status';
+import type { CalendarActionResult, OcMessage } from '@/lib/messages';
 import {
   courseKey,
   DEFAULT_CALENDAR_SETTINGS,
   DEFAULT_CALENDAR_STATE,
   getCalendarSettings,
   getCalendarState,
-  isSyncStale,
   updateCalendarSettings,
   watchCalendar,
   type CalendarSettings,
@@ -37,13 +42,6 @@ const REMINDER_UNIT_OPTIONS = [
   { value: String(MINUTES_PER_WEEK), label: t.calendar.reminderUnits.weeks },
 ] as const;
 
-function formatTimeHHMM(epochMs: number): string {
-  const date = new Date(epochMs);
-  const hh = String(date.getHours()).padStart(2, '0');
-  const mm = String(date.getMinutes()).padStart(2, '0');
-  return `${hh}:${mm}`;
-}
-
 function formatReminderMinutes(minutes: number): string {
   const u = t.calendar.reminderUnits;
   if (minutes === 0) return t.calendar.reminderAtEvent;
@@ -65,24 +63,6 @@ function formatReminderMinutes(minutes: number): string {
 function formatWeeksOption(weeks: number): string {
   const u = t.calendar.reminderUnits;
   return `${weeks} ${weeks === 1 ? u.week : u.weeks}`;
-}
-
-function fallbackErrorForReason(reason: CalendarErrorReason, isConnect: boolean): string | null {
-  switch (reason) {
-    case 'workspace-blocked':
-      return t.calendar.auth.workspaceBlocked;
-    case 'reconnect':
-      return t.calendar.auth.reconnectRequired;
-    case 'not-configured':
-      return t.calendar.auth.notConfigured;
-    case 'cancelled':
-      return `${t.calendar.auth.cancelled} ${t.calendar.auth.schoolAccountHint}`;
-    case 'no-canvas-tab':
-    case 'disconnected':
-      return null;
-    case 'error':
-      return isConnect ? `${t.calendar.auth.failed} ${t.calendar.auth.schoolAccountHint}` : t.calendar.syncFailed;
-  }
 }
 
 export default function CalendarSection() {
@@ -239,7 +219,7 @@ export default function CalendarSection() {
       if (!mountedRef.current) return;
       if (latestState) setState(latestState);
       if (reply && !reply.ok && !latestState?.lastError) {
-        setLocalError(fallbackErrorForReason(reply.reason, true));
+        setLocalError(fallbackCalendarErrorForReason(reply.reason, true));
       }
     } catch {
       if (mountedRef.current) {
@@ -284,7 +264,7 @@ export default function CalendarSection() {
         if (reply.reason === 'no-canvas-tab') {
           setHasCanvasTab(false);
         } else if (!latestState?.lastError) {
-          setLocalError(fallbackErrorForReason(reply.reason, false));
+          setLocalError(fallbackCalendarErrorForReason(reply.reason, false));
         }
       } else if (reply?.ok) {
         setHasCanvasTab(true);
@@ -339,18 +319,9 @@ export default function CalendarSection() {
     commitSettingsPatch({ disabledCourses: nextDisabled });
   }
 
-  const effectiveStatus = isSyncStale(state) ? 'idle' : state.status;
+  const effectiveStatus = getEffectiveCalendarStatus(state);
   const isSyncing = effectiveStatus === 'syncing' || busy === 'sync';
-
-  const displayedError =
-    state.lastError ??
-    (effectiveStatus === 'workspace-blocked'
-      ? t.calendar.auth.workspaceBlocked
-      : effectiveStatus === 'reconnect'
-        ? t.calendar.auth.reconnectRequired
-        : effectiveStatus === 'error'
-          ? t.calendar.syncFailed
-          : localError);
+  const displayedError = getCalendarDisplayedError(state, localError);
 
   const courseEntries = Object.entries(state.coursesByOrigin).flatMap(([origin, courses]) =>
     courses.map((course) => ({
@@ -482,13 +453,7 @@ export default function CalendarSection() {
 
             <div className="flex items-center justify-between gap-2 border-t border-slate-200 pt-2.5 dark:border-slate-700">
               <p className="text-xs text-slate-600 dark:text-slate-400">
-                {isSyncing
-                  ? t.calendar.syncing
-                  : state.lastSyncAt !== null
-                    ? `${t.calendar.lastSynced} ${formatTimeHHMM(state.lastSyncAt)} · ${state.lastEventCount} ${
-                        state.lastEventCount === 1 ? t.calendar.eventSingular : t.calendar.eventPlural
-                      }`
-                    : t.calendar.notSyncedYet}
+                {formatSidepanelSyncStatus(state, isSyncing)}
               </p>
 
               {effectiveStatus === 'reconnect' || effectiveStatus === 'workspace-blocked' ? (

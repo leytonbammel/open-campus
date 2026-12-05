@@ -151,6 +151,7 @@ export const t = {
     siteOfferHint: "Is this your school's Canvas? Turn on open-canvas for this site:",
     useOnSite: 'Use on this site',
     siteNotEnabled: 'open-canvas was not turned on for this site.',
+    calendarSynced: 'Synced',
   },
   sidepanel: {
     navLabel: 'Settings sections',
