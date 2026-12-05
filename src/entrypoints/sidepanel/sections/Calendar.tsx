@@ -157,10 +157,23 @@ export default function CalendarSection() {
 
     void refreshCanvasTab();
 
+    const onFocus = () => {
+      void refreshCanvasTab();
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshCanvasTab();
+      }
+    };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
     return () => {
       cancelled = true;
       mountedRef.current = false;
       unsubscribe();
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   }, []);
 
@@ -490,7 +503,7 @@ export default function CalendarSection() {
               ) : (
                 <button
                   type="button"
-                  disabled={isSyncing || !hasCanvasTab || busy !== null}
+                  disabled={isSyncing || busy !== null}
                   onClick={() => void handleSyncNow()}
                   className="shrink-0 cursor-pointer rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-800 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700 dark:focus-visible:ring-offset-slate-900"
                 >

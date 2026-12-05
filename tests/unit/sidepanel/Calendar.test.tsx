@@ -253,7 +253,7 @@ describe('Side panel Calendar section', () => {
 
     const { unmount } = render(<CalendarSection />);
     const openCanvasBtn = (await screen.findByRole('button', { name: 'Open Canvas to sync' })) as HTMLButtonElement;
-    expect(openCanvasBtn.disabled).toBe(true);
+    expect(openCanvasBtn.disabled).toBe(false);
     expect(screen.getByText('Your Canvas calendar was removed; recreated it')).toBeTruthy();
     unmount();
 
@@ -376,5 +376,54 @@ describe('Side panel Calendar section', () => {
     await waitFor(() => {
       expect(sendMessage).toHaveBeenCalledWith({ type: 'oc/calendar-sync-now' });
     });
+  });
+
+  test('refreshes "Open Canvas to sync" hint on focus/visibilitychange and keeps Sync now clickable', async () => {
+    await updateCalendarState({
+      connected: true,
+      accountEmail: 'student@gmail.com',
+      status: 'idle',
+    });
+
+    let hasTab = false;
+    const sendMessage = mockSendMessage((msg) => {
+      if (msg.type === 'oc/calendar-has-canvas-tab') return { hasCanvasTab: hasTab };
+      if (msg.type === 'oc/calendar-sync-now') {
+        return hasTab ? { ok: true, eventCount: 3 } : { ok: false, reason: 'no-canvas-tab' };
+      }
+      return { ok: true };
+    });
+
+    const { unmount } = render(<CalendarSection />);
+
+    // Initially no Canvas tab -> shows "Open Canvas to sync" and remains clickable.
+    const openCanvasBtn = (await screen.findByRole('button', { name: 'Open Canvas to sync' })) as HTMLButtonElement;
+    expect(openCanvasBtn.disabled).toBe(false);
+
+    // Canvas tab appears and window focus fires -> hint clears to "Sync now".
+    hasTab = true;
+    fireEvent(window, new Event('focus'));
+    const syncNowBtn = await screen.findByRole('button', { name: 'Sync now' });
+    expect(syncNowBtn).toBeTruthy();
+
+    // Canvas tab closes; clicking "Sync now" sends oc/calendar-sync-now and shows "Open Canvas to sync".
+    hasTab = false;
+    fireEvent.click(syncNowBtn);
+    await waitFor(() => {
+      expect(sendMessage).toHaveBeenCalledWith({ type: 'oc/calendar-sync-now' });
+    });
+    expect(await screen.findByRole('button', { name: 'Open Canvas to sync' })).toBeTruthy();
+
+    // Canvas tab reappears and visibilitychange fires -> hint clears again.
+    hasTab = true;
+    fireEvent(document, new Event('visibilitychange'));
+    expect(await screen.findByRole('button', { name: 'Sync now' })).toBeTruthy();
+
+    // Listeners are cleaned up on unmount.
+    sendMessage.mockClear();
+    unmount();
+    fireEvent(window, new Event('focus'));
+    fireEvent(document, new Event('visibilitychange'));
+    expect(sendMessage).not.toHaveBeenCalled();
   });
 });
