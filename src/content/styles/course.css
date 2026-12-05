@@ -1,0 +1,69 @@
+/* Course navigation sidebar and course home layout (scoped under html.oc-themed) */
+
+html.oc-themed #left-side,
+html.oc-themed #sticky-container {
+  background-color: var(--oc-bg-0);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+html.oc-themed #section-tabs {
+  background-color: var(--oc-bg-0);
+  color: var(--oc-text-0);
+}
+
+html.oc-themed #section-tabs .section a {
+  color: var(--oc-link);
+}
+
+html.oc-themed #section-tabs .section a:hover,
+html.oc-themed #section-tabs .section a:focus {
+  background-color: var(--oc-bg-2);
+  color: var(--oc-link);
+}
+
+html.oc-themed #section-tabs .section a.active {
+  color: var(--oc-text-0);
+  border-left-color: var(--oc-link);
+}
+
+html.oc-themed #section-tabs .section a.active:hover,
+html.oc-themed #section-tabs .section a.active:focus {
+  background-color: var(--oc-bg-2);
+  color: var(--oc-text-0);
+}
+
+html.oc-themed #section-tabs .nav-badge {
+  background-color: var(--oc-link);
+  color: var(--oc-bg-0);
+}
+
+/* Course home content and right sidebar */
+html.oc-themed #course_home_content,
+html.oc-themed #wiki_page_show,
+html.oc-themed #course_show_secondary,
+html.oc-themed #sidebar_content {
+  background-color: var(--oc-bg-0);
+  color: var(--oc-text-0);
+}
+
+html.oc-themed #right-side .button-sidebar-wide {
+  background-color: var(--oc-bg-2);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+html.oc-themed #right-side .button-sidebar-wide:hover,
+html.oc-themed #right-side .button-sidebar-wide:focus {
+  background-color: var(--oc-bg-1);
+  color: var(--oc-text-0);
+  border-color: var(--oc-link);
+}
+
+html.oc-themed #sidebar_content table.summary,
+html.oc-themed #sidebar_content table.summary th,
+html.oc-themed #sidebar_content table.summary td {
+  background-color: var(--oc-bg-1);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}

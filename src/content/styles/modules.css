@@ -1,0 +1,70 @@
+/* Course modules and item-group lists (scoped under html.oc-themed) */
+
+html.oc-themed #context_modules_sortable_container,
+html.oc-themed .item-group-container {
+  background-color: var(--oc-bg-0);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+html.oc-themed .item-group-condensed,
+html.oc-themed .context_module {
+  background-color: var(--oc-bg-1);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+html.oc-themed .item-group-condensed .ig-header,
+html.oc-themed .context_module .ig-header {
+  background-color: var(--oc-bg-2);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+html.oc-themed .ig-header .ig-header-title,
+html.oc-themed .ig-header .name,
+html.oc-themed .ig-header .element_toggler,
+html.oc-themed .ig-header .ig-header-admin {
+  color: var(--oc-text-0);
+  text-shadow: none;
+}
+
+html.oc-themed .ig-list {
+  background-color: var(--oc-bg-1);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+html.oc-themed .ig-row {
+  background-color: var(--oc-bg-1);
+  color: var(--oc-text-1);
+  border-color: var(--oc-border);
+}
+
+html.oc-themed .ig-row:hover {
+  background-color: var(--oc-bg-2);
+}
+
+html.oc-themed .ig-row .ig-title,
+html.oc-themed .ig-row a.ig-title {
+  color: var(--oc-link);
+}
+
+html.oc-themed .ig-row .title.locked_title,
+html.oc-themed .ig-row .ig-title.locked_title {
+  color: var(--oc-text-1);
+}
+
+html.oc-themed .ig-row .ig-details,
+html.oc-themed .ig-row .ig-details__item,
+html.oc-themed .ig-row .module_item_icons,
+html.oc-themed .context_module .requirements_message,
+html.oc-themed .context_module .prerequisites {
+  color: var(--oc-text-1);
+}
+
+html.oc-themed .ig-empty-msg {
+  background-color: var(--oc-bg-1);
+  color: var(--oc-text-1);
+  border-color: var(--oc-border);
+}

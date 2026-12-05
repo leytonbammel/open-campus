@@ -1,0 +1,73 @@
+/* Assignments list and single assignment view (scoped under html.oc-themed) */
+
+/* Assignments list header toggle (Show By Date / Show By Type) */
+html.oc-themed .header-bar input[class*="radioInput__input"] + [class*="radioInput__control"] {
+  background-color: var(--oc-bg-2);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+html.oc-themed .header-bar input[class*="radioInput__input"] + [class*="radioInput__control"] [class*="radioInput__label"] {
+  color: var(--oc-text-0);
+}
+
+html.oc-themed .header-bar input[class*="radioInput__input"]:checked + [class*="radioInput__control"] {
+  background-color: var(--oc-link);
+  color: var(--oc-bg-0);
+  border-color: var(--oc-link);
+}
+
+html.oc-themed .header-bar input[class*="radioInput__input"]:checked + [class*="radioInput__control"] [class*="radioInput__facade"] {
+  background-color: var(--oc-link);
+}
+
+html.oc-themed .header-bar input[class*="radioInput__input"]:checked + [class*="radioInput__control"] [class*="radioInput__label"] {
+  color: var(--oc-bg-0);
+}
+
+/* Assignments list groups and rows */
+html.oc-themed #ag-list,
+html.oc-themed #assignment_groups {
+  background-color: var(--oc-bg-0);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+html.oc-themed #ag-list .ig-row .ig-details__item [class*="-text"],
+html.oc-themed #ag-list .ig-row .score-display,
+html.oc-themed #ag-list .ig-row .score-display b,
+html.oc-themed #ag-list .ig-row time,
+html.oc-themed #ag-list .ig-row .visible-desktop {
+  color: var(--oc-text-1);
+}
+
+/* Single assignment view (classic and Assignments 2 student view) */
+html.oc-themed #assignment_show,
+html.oc-themed .assignment-title,
+html.oc-themed .student-assignment-overview,
+html.oc-themed [data-testid="assignments-2-student-view"] {
+  background-color: var(--oc-bg-0);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+/* Inline-styled submission preview container requires !important */
+html.oc-themed [data-testid="attempt-tab"] > div {
+  background-color: var(--oc-bg-1) !important;
+  border-top-color: var(--oc-border) !important;
+  color: var(--oc-text-0);
+}
+
+/* Inline-styled fixed footer requires !important */
+html.oc-themed #assignments-student-footer {
+  background-color: var(--oc-bg-1) !important;
+  color: var(--oc-text-0);
+  border-color: var(--oc-border) !important;
+}
+
+html.oc-themed .rubric_container,
+html.oc-themed .rubric_container .criterion {
+  background-color: var(--oc-bg-1);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}

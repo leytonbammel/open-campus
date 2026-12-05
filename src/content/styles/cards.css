@@ -1,0 +1,128 @@
+/* Themed dashboard card surfaces (scoped under html.oc-themed) */
+html.oc-themed .ic-DashboardCard {
+  background: var(--oc-bg-1);
+  border: 1px solid var(--oc-border);
+}
+
+html.oc-themed .ic-DashboardCard__header_content {
+  background: var(--oc-bg-1);
+}
+
+html.oc-themed .ic-DashboardCard__header-title,
+html.oc-themed .ic-DashboardCard__header-title span {
+  color: var(--oc-text-0);
+}
+
+html.oc-themed .ic-DashboardCard__header-subtitle,
+html.oc-themed .ic-DashboardCard__header-term {
+  color: var(--oc-text-1);
+}
+
+html.oc-themed .ic-DashboardCard__action {
+  color: var(--oc-text-1);
+}
+
+html.oc-themed .ic-DashboardCard__action:hover {
+  color: var(--oc-link);
+}
+
+/* Theme-palette card titles. Canvas paints the title in the raw card color, which is only
+ * 3.1-5.2:1 on bg-1; mixing it toward --oc-text-0 keeps the hue and reaches 4.5:1 for every
+ * preset palette color, light and dark (tests/unit/themes/semantic-tones.test.ts). Outranks
+ * the unthemed .oc-card-colored title rule below. */
+html.oc-themed .oc-card-colored .ic-DashboardCard__header-title span {
+  color: color-mix(in srgb, var(--oc-card-color) 70%, var(--oc-text-0)) !important;
+}
+
+html.oc-themed .ic-DashboardCard__box__header {
+  background: var(--oc-bg-0);
+  border-bottom-color: var(--oc-border);
+  color: var(--oc-text-0);
+}
+
+/* Card-feature rules (exempt from html.oc-themed so card features work even when theming is off) */
+.oc-card-colored .ic-DashboardCard__header_hero {
+  background-color: var(--oc-card-color) !important;
+}
+
+.oc-card-colored:not(.oc-card-has-image) .ic-DashboardCard__header_image {
+  background-image: none !important;
+}
+
+.oc-card-colored:not(.oc-card-has-image) .ic-DashboardCard__header_hero {
+  opacity: 1 !important;
+}
+
+.oc-card-colored .ic-DashboardCard__header-button-bg {
+  background-color: var(--oc-card-color) !important;
+}
+
+.oc-card-colored .ic-DashboardCard__header-title span {
+  color: var(--oc-card-color) !important;
+}
+
+.oc-card-has-image .ic-DashboardCard__header_image,
+.oc-card-has-image .ic-DashboardCard__header > .ic-DashboardCard__header_hero {
+  background-image: var(--oc-card-image) !important;
+  background-size: cover !important;
+  background-position: center !important;
+  background-repeat: no-repeat !important;
+}
+
+.oc-card-colored.oc-card-has-image:not(.oc-card-no-overlay)
+  .ic-DashboardCard__header_image
+  .ic-DashboardCard__header_hero {
+  opacity: 0.6 !important;
+}
+
+.oc-card-no-overlay .ic-DashboardCard__header_image .ic-DashboardCard__header_hero {
+  opacity: 0 !important;
+}
+
+.oc-card-gradient.oc-card-colored .ic-DashboardCard__header_hero {
+  background-image: linear-gradient(
+    135deg,
+    var(--oc-card-color) 0%,
+    color-mix(in srgb, var(--oc-card-color) 70%, #000000) 100%
+  ) !important;
+}
+
+.oc-card-gradient.oc-card-has-image .ic-DashboardCard__header > .ic-DashboardCard__header_hero,
+.oc-card-gradient.oc-card-has-image .ic-DashboardCard__header_image {
+  background-image:
+    linear-gradient(180deg, rgba(0, 0, 0, 0) 35%, rgba(0, 0, 0, 0.45) 100%),
+    var(--oc-card-image) !important;
+}
+
+html.oc-cards-condensed .ic-DashboardCard__header_hero {
+  height: 84px;
+}
+
+html.oc-cards-condensed .ic-DashboardCard__header_content {
+  padding: 8px 12px 0;
+}
+
+html.oc-cards-condensed .ic-DashboardCard__action-container {
+  margin-top: 4px;
+  padding: 0 0 8px;
+  height: 2rem;
+}
+
+html.oc-dashboard-full .ic-Layout-columns,
+html.oc-dashboard-full .ic-Layout-contentMain {
+  max-width: none;
+}
+
+html.oc-dashboard-full #right-side-wrapper {
+  display: none;
+}
+
+.oc-card-extras-host {
+  position: relative;
+  --oc-grade-hover-opacity: 0;
+}
+
+.oc-card-extras-host:hover,
+.oc-card-extras-host:focus-within {
+  --oc-grade-hover-opacity: 1;
+}

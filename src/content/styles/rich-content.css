@@ -1,0 +1,68 @@
+/* Teacher- and user-written rich HTML content across Canvas (scoped under html.oc-themed) */
+
+/* Candidate colors for rich-content contrast fixes: genuinely light/dark on every preset */
+html.oc-themed {
+  --oc-fix-light: #f5f7fa;
+  --oc-fix-dark: #1f2328;
+  --oc-fix-link-light: #8ab4f8;
+  --oc-fix-link-dark: #0b5cad;
+}
+
+html.oc-themed.oc-dark {
+  --oc-fix-light: var(--oc-text-0);
+  --oc-fix-link-light: var(--oc-link);
+}
+
+html.oc-themed .user_content,
+html.oc-themed .show-content,
+html.oc-themed .syllabus_content,
+html.oc-themed #course_syllabus,
+html.oc-themed .ic-announcement-row__content,
+html.oc-themed .ic-discussion-row__content {
+  color: var(--oc-text-0);
+}
+
+html.oc-themed :is(.user_content, .show-content, .syllabus_content, #course_syllabus) blockquote {
+  border-left-color: var(--oc-border);
+  color: var(--oc-text-1);
+}
+
+html.oc-themed :is(.user_content, .show-content, .syllabus_content, #course_syllabus) pre,
+html.oc-themed :is(.user_content, .show-content, .syllabus_content, #course_syllabus) code {
+  background-color: var(--oc-bg-2);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+/* Images and embedded media in rich content are never filtered or inverted. */
+html.oc-themed :is(.user_content, .show-content, .syllabus_content, #course_syllabus, .ic-announcement-row__content, .ic-discussion-row__content) :is(img, video, svg, picture) {
+  filter: none;
+}
+
+/* Per-element contrast fixes applied by src/content/rich-content.ts only when WCAG ratio < 4.5 */
+html.oc-themed [data-oc-fix="light"] {
+  color: var(--oc-fix-light) !important;
+}
+
+html.oc-themed [data-oc-fix="dark"] {
+  color: var(--oc-fix-dark) !important;
+}
+
+html.oc-themed [data-oc-fix-link="light"] {
+  color: var(--oc-fix-link-light) !important;
+}
+
+html.oc-themed [data-oc-fix-link="dark"] {
+  color: var(--oc-fix-link-dark) !important;
+}
+
+/* Fallback when neither candidate reaches 4.5:1 (mid-grey backgrounds such as #808080) */
+html.oc-themed [data-oc-fix="black"],
+html.oc-themed [data-oc-fix-link="black"] {
+  color: #000 !important;
+}
+
+html.oc-themed [data-oc-fix="white"],
+html.oc-themed [data-oc-fix-link="white"] {
+  color: #fff !important;
+}

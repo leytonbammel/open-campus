@@ -1,0 +1,60 @@
+/* Course and user files pages (scoped under html.oc-themed) */
+
+/* React / InstUI Files table */
+html.oc-themed #files-table,
+html.oc-themed #files-table tbody[class*="view-body"],
+html.oc-themed #files-table tr[data-testid="table-row"],
+html.oc-themed #files-table tbody th[class*="view-rowHeader"],
+html.oc-themed #files-table td[class*="view-cell"] {
+  background-color: var(--oc-bg-1);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+html.oc-themed #files-table tr[data-testid="table-row"]:hover,
+html.oc-themed #files-table tr[data-testid="table-row"]:hover th[class*="view-rowHeader"],
+html.oc-themed #files-table tr[data-testid="table-row"]:hover td[class*="view-cell"] {
+  background-color: var(--oc-bg-2);
+}
+
+html.oc-themed #files-table th[class*="colHeader"] {
+  background-color: var(--oc-bg-2);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+html.oc-themed #files-table td[data-testid="table-cell-name"] svg {
+  color: var(--oc-text-1);
+}
+
+html.oc-themed #files-table [data-testid="friendly-date-time"] {
+  color: var(--oc-text-1);
+}
+
+/* Classic Files UI fallback */
+html.oc-themed .ef-main,
+html.oc-themed .ef-header,
+html.oc-themed .ef-directory,
+html.oc-themed .ef-folder-content,
+html.oc-themed .ef-folder-list {
+  background-color: var(--oc-bg-0);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+html.oc-themed .ef-directory-header {
+  background-color: var(--oc-bg-2);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+html.oc-themed .ef-item-row {
+  background-color: var(--oc-bg-1);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+html.oc-themed .ef-item-row:hover,
+html.oc-themed .ef-item-row.ef-item-selected {
+  background-color: var(--oc-bg-2);
+}

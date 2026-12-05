@@ -1,0 +1,105 @@
+/* Dashboard header, tabs, course cards, and right sidebar / to-do (scoped under html.oc-themed) */
+
+/* Widget dashboard root and header */
+html.oc-themed [data-widget-dashboard-dark-root],
+html.oc-themed [data-widget-dashboard-dark-root] > [class*="-view"] {
+  background-color: var(--oc-bg-0);
+  color: var(--oc-text-0);
+}
+
+html.oc-themed [data-testid="dashboard-heading"] {
+  background-color: var(--oc-bg-0);
+  color: var(--oc-text-0);
+}
+
+html.oc-themed [data-testid="dashboard-tabs"] [class*="tabs__container"] {
+  background-color: var(--oc-bg-0);
+  color: var(--oc-text-0);
+}
+
+html.oc-themed [data-testid="dashboard-tabs"] [role="tab"] {
+  background-color: transparent;
+  color: var(--oc-text-1);
+}
+
+html.oc-themed [data-testid="dashboard-tabs"] [role="tab"][aria-selected="true"] {
+  color: var(--oc-text-0);
+}
+
+html.oc-themed [data-testid="dashboard-tabs"] [role="tab"][aria-selected="true"]::after {
+  background-color: var(--oc-link);
+}
+
+html.oc-themed [data-testid="dashboard-tabs"] [role="tabpanel"],
+html.oc-themed [data-testid="dashboard-tabs"] [role="tabpanel"] [class*="panel__content"] {
+  background-color: var(--oc-bg-0);
+  color: var(--oc-text-0);
+  border-top-color: var(--oc-border);
+}
+
+/* Classic Canvas dashboard header */
+html.oc-themed #dashboard_header_container,
+html.oc-themed .ic-Dashboard-header,
+html.oc-themed .ic-Dashboard-header__layout {
+  background-color: var(--oc-bg-0);
+  color: var(--oc-text-0);
+  border-bottom-color: var(--oc-border);
+}
+
+html.oc-themed .ic-Dashboard-header__title {
+  color: var(--oc-text-0);
+}
+
+/* Dashboard cards: override Canvas inline course-color title spans when card colors are not active */
+html.oc-themed .ic-DashboardCard:not(.oc-card-colored) .ic-DashboardCard__header-title,
+html.oc-themed .ic-DashboardCard:not(.oc-card-colored) .ic-DashboardCard__header-title span {
+  color: var(--oc-text-0) !important;
+}
+
+html.oc-themed .ic-DashboardCard__action svg,
+html.oc-themed .ic-DashboardCard__action path {
+  fill: currentColor;
+}
+
+html.oc-themed .ic-DashboardCard__header-button {
+  color: #ffffff;
+}
+
+html.oc-themed .ic-DashboardCard__action-badge {
+  background-color: var(--oc-link);
+  color: var(--oc-bg-0);
+}
+
+/* Right sidebar: To-Do, Coming Up, Recent Feedback */
+html.oc-themed #right-side h2,
+html.oc-themed #right-side .h2,
+html.oc-themed .todo-list-header {
+  color: var(--oc-text-0);
+  border-bottom-color: var(--oc-border);
+}
+
+html.oc-themed .to-do-list li,
+html.oc-themed .Sidebar__TodoListContainer,
+html.oc-themed .events_list .event-details {
+  color: var(--oc-text-1);
+  border-color: var(--oc-border);
+}
+
+html.oc-themed .ToDoSidebarItem__Title,
+html.oc-themed .todo-list-item a {
+  color: var(--oc-link);
+}
+
+html.oc-themed .ToDoSidebarItem__Info,
+html.oc-themed .ToDoSidebarItem__Info li {
+  color: var(--oc-text-2);
+}
+
+/* List-view / Planner dashboard cards */
+html.oc-themed .PlannerHeader,
+html.oc-themed .Day-styles__root,
+html.oc-themed .PlannerItem-styles__root {
+  background-color: var(--oc-bg-1);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}

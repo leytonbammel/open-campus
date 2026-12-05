@@ -1,0 +1,238 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { browser } from 'wxt/browser';
+import { fakeBrowser } from 'wxt/testing/fake-browser';
+import background from '../../src/entrypoints/background';
+import { PREVIEW_PORT_NAME } from '../../src/lib/messages';
+import { updateCardSettings, updateSettings } from '../../src/lib/storage/settings';
+import { refreshThemeCache } from '../../src/lib/storage/theme-cache-store';
+import { saveTheme } from '../../src/lib/storage/themes-store';
+import { DEFAULT_DARK_ID, DEFAULT_LIGHT_ID, PRESETS } from '../../src/lib/themes/presets';
+import { resolveTheme, type ThemeCache } from '../../src/lib/themes/theme-cache';
+
+const USER_A = 'user:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+
+async function storedCache(): Promise<ThemeCache | undefined> {
+  return (await fakeBrowser.storage.local.get('themeCache')).themeCache as ThemeCache | undefined;
+}
+
+let onConnectListeners: Array<(port: unknown) => void> = [];
+let onPermissionsRemoved: Array<() => void> = [];
+let onPermissionsAdded: Array<() => void> = [];
+
+const SCHOOL = 'https://canvas.school.edu/*';
+
+function mockSiteApis(origins: string[] = []) {
+  vi.spyOn(browser.runtime, 'getManifest').mockReturnValue({
+    manifest_version: 3,
+    name: 'open-canvas',
+    version: '0.1.0',
+    host_permissions: ['https://*.instructure.com/*'],
+  } as ReturnType<typeof browser.runtime.getManifest>);
+  const getAll = vi.spyOn(browser.permissions, 'getAll').mockResolvedValue({ origins, permissions: [] } as never);
+  vi.spyOn(browser.scripting, 'getRegisteredContentScripts').mockResolvedValue([] as never);
+  const register = vi
+    .spyOn(browser.scripting, 'registerContentScripts')
+    .mockResolvedValue(undefined as never);
+  return { getAll, register };
+}
+
+beforeEach(() => {
+  fakeBrowser.reset();
+  onConnectListeners = [];
+  onPermissionsRemoved = [];
+  onPermissionsAdded = [];
+  vi.spyOn(browser.runtime.onConnect, 'addListener').mockImplementation((fn) => {
+    onConnectListeners.push(fn as (port: unknown) => void);
+  });
+  vi.spyOn(browser.permissions.onRemoved, 'addListener').mockImplementation((fn) => {
+    onPermissionsRemoved.push(fn as () => void);
+  });
+  vi.spyOn(browser.permissions.onAdded, 'addListener').mockImplementation((fn) => {
+    onPermissionsAdded.push(fn as () => void);
+  });
+  mockSiteApis();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('refreshThemeCache', () => {
+  test('missing saved theme id falls back', async () => {
+    await updateSettings({ lightThemeId: 'user:00000000-0000-0000-0000-000000000000' });
+    expect((await refreshThemeCache()).light.id).toBe(DEFAULT_LIGHT_ID);
+  });
+
+  test('resolves saved themes and writes the cache to local storage', async () => {
+    await saveTheme({ ...PRESETS[0]!, id: USER_A, name: 'Mine' });
+    await updateSettings({ darkThemeId: USER_A, themingEnabled: true, darkMode: 'always' });
+    const cache = await refreshThemeCache();
+    expect(cache).toMatchObject({ enabled: true, mode: 'always' });
+    expect(cache.light.id).toBe(DEFAULT_LIGHT_ID);
+    expect(cache.dark).toEqual(resolveTheme({ ...PRESETS[0]!, id: USER_A, name: 'Mine' }));
+    expect(await storedCache()).toEqual(cache);
+  });
+
+  test('overlapping refreshes land in call order', async () => {
+    const realGet = fakeBrowser.storage.sync.get.bind(fakeBrowser.storage.sync);
+    let releaseFirst: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    let calls = 0;
+    vi.spyOn(fakeBrowser.storage.sync, 'get').mockImplementation((async (keys: unknown) => {
+      const result = await realGet(keys as string);
+      // The first refresh reads settings, then stalls before it can write.
+      if (calls++ === 0) await gate;
+      return result;
+    }) as typeof fakeBrowser.storage.sync.get);
+
+    const first = refreshThemeCache();
+    await updateSettings({ themingEnabled: true });
+    const second = refreshThemeCache();
+    await new Promise((r) => setTimeout(r, 10));
+    releaseFirst();
+    await Promise.all([first, second]);
+
+    expect((await storedCache())?.enabled).toBe(true);
+  });
+
+  test('a failed refresh does not block later ones', async () => {
+    const spy = vi.spyOn(fakeBrowser.storage.sync, 'get').mockRejectedValueOnce(new Error('boom'));
+    await expect(refreshThemeCache()).rejects.toThrow('boom');
+    spy.mockRestore();
+    await updateSettings({ themingEnabled: true });
+    expect((await refreshThemeCache()).enabled).toBe(true);
+  });
+
+  test('defaults produce the default presets', async () => {
+    const cache = await refreshThemeCache();
+    expect(cache.light.id).toBe(DEFAULT_LIGHT_ID);
+    expect(cache.dark.id).toBe(DEFAULT_DARK_ID);
+    expect(cache.enabled).toBe(false);
+  });
+});
+
+describe('background', () => {
+  test('refreshes the cache on install, startup, and relevant storage changes', async () => {
+    background.main();
+
+    await fakeBrowser.runtime.onInstalled.trigger({ reason: 'install' });
+    await vi.waitFor(async () => expect((await storedCache())?.light.id).toBe(DEFAULT_LIGHT_ID));
+
+    await fakeBrowser.storage.local.remove('themeCache');
+    await fakeBrowser.runtime.onStartup.trigger();
+    await vi.waitFor(async () => expect(await storedCache()).toBeDefined());
+
+    await updateSettings({ themingEnabled: true });
+    await vi.waitFor(async () => expect((await storedCache())?.enabled).toBe(true));
+
+    // Card settings don't feed the theme cache, so they don't rebuild it.
+    await fakeBrowser.storage.local.remove('themeCache');
+    await updateCardSettings({ gradient: true });
+    await new Promise((r) => setTimeout(r, 10));
+    expect(await storedCache()).toBeUndefined();
+
+    await fakeBrowser.storage.local.remove('themeCache');
+    await updateSettings({ lightThemeId: USER_A });
+    await vi.waitFor(async () => expect((await storedCache())?.light.id).toBe(DEFAULT_LIGHT_ID));
+    await saveTheme({ ...PRESETS[1]!, id: USER_A, name: 'Mine' });
+    await vi.waitFor(async () => expect((await storedCache())?.light.id).toBe(USER_A));
+  });
+
+  test('ignores unrelated storage changes', async () => {
+    background.main();
+    await fakeBrowser.storage.sync.set({ unrelated: 1 });
+    await fakeBrowser.storage.local.set({ other: 1 });
+    await new Promise((r) => setTimeout(r, 10));
+    expect(await storedCache()).toBeUndefined();
+  });
+
+  test('sends oc/preview-end to recorded tab ids only when oc-preview port disconnects', async () => {
+    background.main();
+    const sendMessage = vi.spyOn(browser.tabs, 'sendMessage').mockResolvedValue(undefined);
+
+    const makeMockPort = (name: string, sender?: { tab?: { id: number } }) => {
+      const messageListeners: Array<(msg: unknown) => void> = [];
+      const disconnectListeners: Array<() => void> = [];
+      return {
+        name,
+        sender,
+        onMessage: { addListener: (fn: (msg: unknown) => void) => messageListeners.push(fn) },
+        onDisconnect: { addListener: (fn: () => void) => disconnectListeners.push(fn) },
+        emitMessage: (msg: unknown) => messageListeners.forEach((fn) => fn(msg)),
+        emitDisconnect: () => disconnectListeners.forEach((fn) => fn()),
+      };
+    };
+
+    // Unrelated port name is ignored
+    const otherPort = makeMockPort('other-port');
+    onConnectListeners.forEach((fn) => fn(otherPort));
+    otherPort.emitMessage({ tabIds: [1] });
+    otherPort.emitDisconnect();
+    expect(sendMessage).not.toHaveBeenCalled();
+
+    // Content-script sender (has sender.tab) is ignored
+    const contentPort = makeMockPort(PREVIEW_PORT_NAME, { tab: { id: 99 } });
+    onConnectListeners.forEach((fn) => fn(contentPort));
+    contentPort.emitMessage({ tabIds: [99] });
+    contentPort.emitDisconnect();
+    expect(sendMessage).not.toHaveBeenCalled();
+
+    // Preview port sends preview-end only to valid non-negative integer tab ids on disconnect
+    const previewPort = makeMockPort(PREVIEW_PORT_NAME);
+    onConnectListeners.forEach((fn) => fn(previewPort));
+    previewPort.emitMessage({ tabIds: [10] });
+    previewPort.emitMessage({ tabIds: 'not-an-array' });
+    previewPort.emitMessage(null);
+    previewPort.emitMessage({ tabIds: [20, -1, 1.5, Number.NaN, '30', null, 0] });
+    previewPort.emitDisconnect();
+
+    expect(sendMessage).toHaveBeenCalledTimes(2);
+    expect(sendMessage).toHaveBeenNthCalledWith(1, 20, { type: 'oc/preview-end' });
+    expect(sendMessage).toHaveBeenNthCalledWith(2, 0, { type: 'oc/preview-end' });
+  });
+
+  test('syncs custom site scripts on install, startup, sites-changed and permission changes', async () => {
+    const { getAll, register } = mockSiteApis([SCHOOL]);
+    background.main();
+
+    await fakeBrowser.runtime.onInstalled.trigger({ reason: 'install' });
+    await vi.waitFor(() => expect(register).toHaveBeenCalledTimes(1));
+    expect(register).toHaveBeenCalledWith([expect.objectContaining({ id: 'oc-custom-sites', matches: [SCHOOL] })]);
+
+    await fakeBrowser.runtime.onStartup.trigger();
+    await vi.waitFor(() => expect(register).toHaveBeenCalledTimes(2));
+
+    // The sender waits for the sync to finish before reloading the tab.
+    await browser.runtime.sendMessage({ type: 'oc/sites-changed' });
+    expect(register).toHaveBeenCalledTimes(3);
+
+    onPermissionsRemoved.forEach((fn) => fn());
+    await vi.waitFor(() => expect(register).toHaveBeenCalledTimes(4));
+
+    onPermissionsAdded.forEach((fn) => fn());
+    await vi.waitFor(() => expect(register).toHaveBeenCalledTimes(5));
+    expect(getAll).toHaveBeenCalledTimes(5);
+  });
+
+  test('a failing sync does not throw out of the listeners', async () => {
+    vi.spyOn(browser.permissions, 'getAll').mockRejectedValue(new Error('boom'));
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    background.main();
+
+    await expect(fakeBrowser.runtime.onStartup.trigger()).resolves.toBeDefined();
+    await expect(browser.runtime.sendMessage({ type: 'oc/sites-changed' })).resolves.toBeUndefined();
+    expect(() => onPermissionsRemoved.forEach((fn) => fn())).not.toThrow();
+    await vi.waitFor(() =>
+      expect(consoleError).toHaveBeenCalledWith('open-canvas: failed to sync custom site scripts', expect.any(Error)),
+    );
+  });
+
+  test('ignores unrelated runtime messages', async () => {
+    const { getAll } = mockSiteApis([SCHOOL]);
+    background.main();
+    await expect(browser.runtime.sendMessage({ type: 'oc/preview-end' })).resolves.toBeUndefined();
+    expect(getAll).not.toHaveBeenCalled();
+  });
+});

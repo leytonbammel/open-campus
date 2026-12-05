@@ -1,0 +1,148 @@
+/* Calendar page: grid, headers, mini-calendar, and sidebar list (scoped under html.oc-themed)
+ * Event chips (.fc-event) and calendar list swatches (.context-list-toggle-box) keep their
+ * Canvas course colors. */
+
+/* Calendar top toolbar */
+html.oc-themed #calendar_header,
+html.oc-themed #calendar_header .header-bar-outer-container,
+html.oc-themed #calendar_header .sticky-toolbar,
+html.oc-themed #calendar_header .header-bar {
+  background-color: var(--oc-bg-0);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+/* Main calendar grid (leave #calendar-app transparent to avoid a band above weekday headers) */
+html.oc-themed #calendar-app .fc-view-container,
+html.oc-themed #calendar-app .fc-view {
+  background-color: var(--oc-bg-1);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+html.oc-themed #calendar-app .fc-head-container,
+html.oc-themed #calendar-app .fc-day-header,
+html.oc-themed #calendar-app .fc-widget-header {
+  background-color: var(--oc-bg-2);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+html.oc-themed #calendar-app .fc-widget-content,
+html.oc-themed #calendar-app .fc-day {
+  background-color: var(--oc-bg-1);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+html.oc-themed #calendar-app .fc-bg .fc-other-month {
+  background-color: var(--oc-bg-0);
+}
+
+html.oc-themed #calendar-app .fc-content-skeleton table,
+html.oc-themed #calendar-app .fc-content-skeleton thead,
+html.oc-themed #calendar-app .fc-content-skeleton tbody,
+html.oc-themed #calendar-app .fc-content-skeleton td,
+html.oc-themed #calendar-app .fc-day-top {
+  background-color: transparent;
+  border-color: var(--oc-border);
+}
+
+html.oc-themed #calendar-app .fc-day-number {
+  color: var(--oc-text-0);
+}
+
+html.oc-themed #calendar-app .fc-day-top.fc-other-month .fc-day-number {
+  color: var(--oc-text-2);
+}
+
+html.oc-themed #calendar-app .fc-month-view .fc-bg .fc-today,
+html.oc-themed #calendar-app .fc-unthemed td.fc-today,
+html.oc-themed #calendar-app .fc-bg td.fc-today {
+  background-color: var(--oc-bg-2);
+}
+
+html.oc-themed #calendar-app .fc-divider,
+html.oc-themed #calendar-app .fc-popover,
+html.oc-themed #calendar-app .fc-popover .fc-header,
+html.oc-themed #calendar-app .fc-list-heading td,
+html.oc-themed #calendar-app .fc-list-empty {
+  background-color: var(--oc-bg-1);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+html.oc-themed #calendar-app .agenda-wrapper,
+html.oc-themed #calendar-app .agenda-day,
+html.oc-themed #calendar-app .agenda-date {
+  background-color: var(--oc-bg-1);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+/* Right sidebar: mini calendar */
+html.oc-themed #minical {
+  background-color: var(--oc-bg-1);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+  text-shadow: none;
+}
+
+html.oc-themed #minical .fc-toolbar,
+html.oc-themed #minical .fc-header {
+  background-color: var(--oc-bg-2);
+  background-image: none;
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+  text-shadow: none;
+}
+
+html.oc-themed #minical .fc-toolbar h2,
+html.oc-themed #minical .fc-header h2,
+html.oc-themed #minical .fc-button {
+  color: var(--oc-text-0);
+  background-color: transparent;
+  border-color: transparent;
+}
+
+html.oc-themed #minical .fc-widget-content,
+html.oc-themed #minical .fc-day,
+html.oc-themed #minical td {
+  background-color: var(--oc-bg-1);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+html.oc-themed #minical .fc-day-top {
+  background-color: transparent;
+}
+
+html.oc-themed #minical .fc-other-month,
+html.oc-themed #minical .fc-other-month .day-number-text {
+  color: var(--oc-text-2);
+}
+
+html.oc-themed #minical .fc-today {
+  background-color: var(--oc-bg-1);
+}
+
+/* Right sidebar: calendars list and undated events */
+html.oc-themed #calendar-list-holder,
+html.oc-themed #other-calendars-list-holder,
+html.oc-themed #undated-events {
+  background-color: var(--oc-bg-1);
+  color: var(--oc-text-0);
+  border-color: var(--oc-border);
+}
+
+html.oc-themed #calendars-context-list .context_list_context,
+html.oc-themed #other-calendars-context-list .context_list_context,
+html.oc-themed #calendars-context-list label,
+html.oc-themed #other-calendars-context-list label {
+  color: var(--oc-text-0);
+}
+
+html.oc-themed #calendars-context-list .context_list_context:hover,
+html.oc-themed #other-calendars-context-list .context_list_context:hover {
+  background-color: var(--oc-bg-2);
+}
