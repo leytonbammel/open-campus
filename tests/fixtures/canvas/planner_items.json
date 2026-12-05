@@ -112,7 +112,11 @@
     "submissions": false,
     "plannable": {
       "id": 5007,
-      "title": "Office hours"
+      "title": "Office hours",
+      "start_at": "2026-12-09T16:00:00Z",
+      "end_at": "2026-12-09T17:00:00Z",
+      "all_day": false,
+      "location_name": "Science Hall 204"
     },
     "html_url": "/calendar?event_id=5007",
     "planner_override": null
@@ -154,6 +158,39 @@
       "title": "Missing ID item"
     },
     "html_url": "/courses/101/assignments/missing",
+    "planner_override": null
+  },
+  {
+    "context_type": "Course",
+    "course_id": 102,
+    "plannable_id": 5010,
+    "plannable_type": "discussion_topic",
+    "plannable_date": "2026-12-10T23:59:00Z",
+    "submissions": {
+      "submitted": true,
+      "graded": false,
+      "missing": false
+    },
+    "plannable": {
+      "id": 5010,
+      "title": "Graded discussion",
+      "assignment_id": 7001
+    },
+    "html_url": "/courses/102/discussion_topics/5010",
+    "planner_override": null
+  },
+  {
+    "context_type": "User",
+    "course_id": null,
+    "plannable_id": 5011,
+    "plannable_type": "planner_note",
+    "plannable_date": "2026-12-11T15:00:00Z",
+    "submissions": false,
+    "plannable": {
+      "id": 5011,
+      "title": "Study for midterm"
+    },
+    "html_url": "/planner",
     "planner_override": null
   }
 ]

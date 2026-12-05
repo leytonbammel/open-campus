@@ -5,21 +5,25 @@ import plannerItemsFixture from '../../fixtures/canvas/planner_items.json';
 
 vi.mock('../../../src/lib/canvas/api', () => ({
   canvasGetAll: vi.fn(),
+  canvasGetAllComplete: vi.fn(),
 }));
 
 vi.mock('../../../src/lib/canvas/cache', () => ({
   cached: vi.fn((_name: string, _ttlMs: number, load: () => Promise<unknown>) => load()),
 }));
 
-import { canvasGetAll } from '../../../src/lib/canvas/api';
+import { canvasGetAll, canvasGetAllComplete } from '../../../src/lib/canvas/api';
 import { cached } from '../../../src/lib/canvas/cache';
 import {
+  getActiveCourses,
+  getCalendarPlannerItems,
   getCourseScores,
   getDashboardCards,
   getUpcomingItems,
 } from '../../../src/lib/canvas/endpoints';
 
 const mockCanvasGetAll = vi.mocked(canvasGetAll);
+const mockCanvasGetAllComplete = vi.mocked(canvasGetAllComplete);
 const mockCached = vi.mocked(cached);
 
 const FIVE_MIN = 5 * 60 * 1000;
@@ -95,34 +99,104 @@ describe('getUpcomingItems', () => {
 
     const items = await getUpcomingItems(new Date('2026-12-03T12:00:00.000Z'));
 
-    expect(items).toHaveLength(8);
+    expect(items).toHaveLength(10);
     expect(items[0]).toEqual({
+      id: '5001',
+      plannableType: 'assignment',
       courseId: '101',
       title: 'Problem Set 4',
       dueAt: '2026-12-05T23:59:00Z',
+      startAt: null,
+      endAt: null,
+      allDay: false,
+      location: null,
+      isGraded: true,
+      completed: false,
       url: `${location.origin}/courses/101/assignments/5001`,
       done: false,
       missing: false,
     });
     expect(items.find((i) => i.title === 'Submitted essay')?.done).toBe(true);
+    expect(items.find((i) => i.title === 'Submitted essay')?.completed).toBe(true);
     expect(items.find((i) => i.title === 'Graded quiz')?.done).toBe(true);
+    expect(items.find((i) => i.title === 'Graded quiz')?.completed).toBe(true);
     expect(items.find((i) => i.title === 'Missing lab')?.missing).toBe(true);
     expect(items.find((i) => i.title === 'Missing lab')?.done).toBe(false);
-    expect(items.find((i) => i.title === 'Marked complete reading')?.done).toBe(true);
-    expect(items.find((i) => i.title === 'Welcome announcement')?.done).toBe(true);
+    expect(items.find((i) => i.title === 'Marked complete reading')).toMatchObject({
+      id: '5005',
+      plannableType: 'discussion_topic',
+      isGraded: false,
+      completed: false,
+      done: true,
+    });
+    expect(items.find((i) => i.title === 'Welcome announcement')).toMatchObject({
+      id: '5006',
+      plannableType: 'announcement',
+      isGraded: false,
+      completed: false,
+      done: true,
+    });
     expect(items.find((i) => i.title === 'Office hours')).toEqual({
+      id: '5007',
+      plannableType: 'calendar_event',
       courseId: null,
       title: 'Office hours',
       dueAt: '2026-12-09T16:00:00Z',
+      startAt: '2026-12-09T16:00:00Z',
+      endAt: '2026-12-09T17:00:00Z',
+      allDay: false,
+      location: 'Science Hall 204',
+      isGraded: false,
+      completed: false,
       url: `${location.origin}/calendar?event_id=5007`,
       done: true,
       missing: false,
     });
     expect(items.find((i) => i.title === 'External phishing link')).toEqual({
+      id: '5008',
+      plannableType: 'assignment',
       courseId: '101',
       title: 'External phishing link',
       dueAt: null,
+      startAt: null,
+      endAt: null,
+      allDay: false,
+      location: null,
+      isGraded: true,
+      completed: false,
       url: '#',
+      done: false,
+      missing: false,
+    });
+    expect(items.find((i) => i.title === 'Graded discussion')).toEqual({
+      id: '5010',
+      plannableType: 'discussion_topic',
+      courseId: '102',
+      title: 'Graded discussion',
+      dueAt: '2026-12-10T23:59:00Z',
+      startAt: null,
+      endAt: null,
+      allDay: false,
+      location: null,
+      isGraded: true,
+      completed: true,
+      url: `${location.origin}/courses/102/discussion_topics/5010`,
+      done: true,
+      missing: false,
+    });
+    expect(items.find((i) => i.title === 'Study for midterm')).toEqual({
+      id: '5011',
+      plannableType: 'planner_note',
+      courseId: null,
+      title: 'Study for midterm',
+      dueAt: '2026-12-11T15:00:00Z',
+      startAt: null,
+      endAt: null,
+      allDay: false,
+      location: null,
+      isGraded: false,
+      completed: false,
+      url: `${location.origin}/planner`,
       done: false,
       missing: false,
     });
@@ -153,6 +227,193 @@ describe('getUpcomingItems', () => {
     const items = await getUpcomingItems(new Date('2026-12-03T12:00:00.000Z'));
 
     expect(items.map((i) => i.url)).toEqual(['#', '#']);
+  });
+
+  test('treats discussion_topic as graded when submissions is an object or assignment_id is set, and reads calendar fields only from raw.plannable', async () => {
+    mockCanvasGetAll.mockResolvedValueOnce([
+      {
+        course_id: 101,
+        plannable_id: 10,
+        plannable_type: 'discussion_topic',
+        plannable_date: '2026-12-10T12:00:00Z',
+        submissions: { submitted: false, graded: true, missing: false },
+        plannable: { id: 10, title: 'Discussion via submissions object' },
+        html_url: '/courses/101/discussion_topics/10',
+        planner_override: null,
+      },
+      {
+        course_id: 101,
+        plannable_id: 11,
+        plannable_type: 'discussion_topic',
+        plannable_date: '2026-12-10T12:00:00Z',
+        submissions: false,
+        plannable: { id: 11, title: 'Discussion marked complete via assignment_id', assignment_id: 88 },
+        html_url: '/courses/101/discussion_topics/11',
+        planner_override: { marked_complete: true },
+      },
+      {
+        course_id: null,
+        plannable_id: 12,
+        plannable_type: 'calendar_event',
+        plannable_date: '2026-12-12T00:00:00Z',
+        start_at: '2026-12-01T00:00:00Z',
+        end_at: '2026-12-01T01:00:00Z',
+        all_day: false,
+        location_name: 'Top-level should be ignored',
+        submissions: false,
+        plannable: {
+          id: 12,
+          title: 'Campus holiday',
+          start_at: '2026-12-12T00:00:00Z',
+          end_at: '2026-12-13T00:00:00Z',
+          all_day: true,
+          location_name: 'Main Quad',
+          location_address: '100 College Ave',
+        },
+        html_url: '/calendar?event_id=12',
+        planner_override: { marked_complete: true },
+      },
+      {
+        course_id: 101,
+        plannable_id: 13,
+        plannable_type: 'wiki_page',
+        plannable_date: '2026-12-14T12:00:00Z',
+        submissions: false,
+        plannable: { id: 13, title: 'Syllabus page' },
+        html_url: '/courses/101/pages/syllabus',
+        planner_override: null,
+      },
+    ]);
+
+    const items = await getUpcomingItems(new Date('2026-12-03T12:00:00.000Z'));
+
+    expect(items[0]).toMatchObject({
+      id: '10',
+      isGraded: true,
+      completed: true,
+      done: true,
+    });
+    expect(items[1]).toMatchObject({
+      id: '11',
+      isGraded: true,
+      completed: true,
+      done: true,
+    });
+    expect(items[2]).toMatchObject({
+      id: '12',
+      plannableType: 'calendar_event',
+      startAt: '2026-12-12T00:00:00Z',
+      endAt: '2026-12-13T00:00:00Z',
+      allDay: true,
+      location: 'Main Quad, 100 College Ave',
+      isGraded: false,
+      completed: false,
+      done: true,
+    });
+    expect(items[3]).toMatchObject({
+      id: '13',
+      plannableType: 'other',
+      isGraded: false,
+      completed: false,
+      done: false,
+    });
+  });
+});
+
+describe('getCalendarPlannerItems', () => {
+  test('fetches paginated planner items with start_date and end_date, caches under planner:<from>:<to>, and preserves complete:false', async () => {
+    mockCanvasGetAllComplete.mockResolvedValueOnce({
+      items: [plannerItemsFixture[0]],
+      complete: false,
+    });
+
+    // 2026-12-04T02:00:00.000Z is 2026-12-03 20:00 in America/Chicago (local time).
+    const from = new Date('2026-12-04T02:00:00.000Z');
+    const to = new Date('2027-01-01T02:00:00.000Z');
+    const result = await getCalendarPlannerItems(from, to);
+
+    expect(mockCached).toHaveBeenLastCalledWith(
+      'planner:2026-12-03:2026-12-31',
+      FIVE_MIN,
+      expect.any(Function),
+    );
+    expect(mockCanvasGetAllComplete).toHaveBeenLastCalledWith(
+      '/api/v1/planner/items?start_date=2026-12-04T02:00:00.000Z&end_date=2027-01-01T02:00:00.000Z&per_page=100',
+    );
+    expect(result.complete).toBe(false);
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0]!.id).toBe('5001');
+  });
+
+  test('passes bypassCache option to cached when bypassCache:true', async () => {
+    mockCanvasGetAllComplete.mockResolvedValueOnce({
+      items: [],
+      complete: true,
+    });
+
+    const from = new Date('2026-12-04T02:00:00.000Z');
+    const to = new Date('2027-01-01T02:00:00.000Z');
+    const result = await getCalendarPlannerItems(from, to, { bypassCache: true });
+
+    expect(mockCached).toHaveBeenLastCalledWith(
+      'planner:2026-12-03:2026-12-31',
+      FIVE_MIN,
+      expect.any(Function),
+      Date.now,
+      { bypassCache: true },
+    );
+    expect(result).toEqual({ items: [], complete: true });
+  });
+});
+
+describe('getActiveCourses', () => {
+  test('fetches active courses, drops entries missing id or name, caches under active_courses, and preserves complete:false', async () => {
+    mockCanvasGetAllComplete.mockResolvedValueOnce({
+      items: [
+        { id: 101, name: 'Intro to CS', course_code: 'CS 101' },
+        { id: '202', name: 'Calculus II' },
+        { name: 'Missing ID', course_code: 'BAD 1' },
+        { id: 303, name: '   ', course_code: 'BAD 2' },
+        { id: 304, course_code: 'BAD 3' },
+        null,
+      ],
+      complete: false,
+    });
+
+    const result = await getActiveCourses();
+
+    expect(mockCached).toHaveBeenLastCalledWith('active_courses', TEN_MIN, expect.any(Function));
+    expect(mockCanvasGetAllComplete).toHaveBeenLastCalledWith(
+      '/api/v1/courses?enrollment_state=active&per_page=100',
+    );
+    expect(result).toEqual({
+      items: [
+        { courseId: '101', name: 'Intro to CS', courseCode: 'CS 101' },
+        { courseId: '202', name: 'Calculus II', courseCode: '' },
+      ],
+      complete: false,
+    });
+  });
+
+  test('passes bypassCache option to cached when bypassCache:true', async () => {
+    mockCanvasGetAllComplete.mockResolvedValueOnce({
+      items: [{ id: 101, name: 'Intro to CS', course_code: 'CS 101' }],
+      complete: true,
+    });
+
+    const result = await getActiveCourses({ bypassCache: true });
+
+    expect(mockCached).toHaveBeenLastCalledWith(
+      'active_courses',
+      TEN_MIN,
+      expect.any(Function),
+      Date.now,
+      { bypassCache: true },
+    );
+    expect(result).toEqual({
+      items: [{ courseId: '101', name: 'Intro to CS', courseCode: 'CS 101' }],
+      complete: true,
+    });
   });
 });
 

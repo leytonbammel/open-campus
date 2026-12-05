@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { formatDue, formatScore, pickItems } from '../../../src/content/cards/format';
 import type { CourseScore, UpcomingItem } from '../../../src/lib/canvas/types';
 import { DEFAULT_CARD_SETTINGS, type CardSettings } from '../../../src/lib/storage/settings';
+import { makeUpcomingItem } from '../helpers/upcoming-item';
 
 const now = new Date(2026, 11, 3, 10, 0); // Thu Dec 3 2026 10:00 (America/Chicago)
 
@@ -58,15 +59,7 @@ describe('formatScore', () => {
 });
 
 describe('pickItems', () => {
-  const item = (overrides: Partial<UpcomingItem>): UpcomingItem => ({
-    courseId: '1',
-    title: 'Assignment',
-    dueAt: new Date(2026, 11, 5, 12, 0).toISOString(),
-    url: 'https://canvas.example.edu/courses/1/assignments/1',
-    done: false,
-    missing: false,
-    ...overrides,
-  });
+  const item = (overrides: Partial<UpcomingItem>): UpcomingItem => makeUpcomingItem(overrides);
 
   test('filters by course, done, dueAt, pastDue, sorts ascending, and caps at assignmentCount', () => {
     const cs: CardSettings = {
