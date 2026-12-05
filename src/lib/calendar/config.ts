@@ -1,0 +1,25 @@
+export const GOOGLE_CLIENT_ID: string =
+  import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
+
+// Single constant so adding 'email' (if the spike shows calendar.app.created cannot reveal email) is a one-line change.
+export const GOOGLE_SCOPES: readonly string[] = [
+  'https://www.googleapis.com/auth/calendar.app.created',
+];
+
+export const CALENDAR_SUMMARY = 'Canvas';
+export const CALENDAR_DESCRIPTION_MARKER = 'Created by open-canvas';
+export const DEFAULT_REMINDERS_MINUTES: readonly number[] = [
+  10080, 1440, 360, 60,
+];
+export const MAX_REMINDERS = 5;
+export const MAX_REMINDER_MINUTES = 40320;
+export const ALL_DAY_REMINDER_MINUTES = 900;
+export const DEFAULT_WINDOW_WEEKS = 4;
+export const MIN_WINDOW_WEEKS = 1;
+export const MAX_WINDOW_WEEKS = 8;
+export const SYNC_THROTTLE_MS = 30 * 60 * 1000;
+export const STALE_SYNC_MS = 5 * 60 * 1000;
+
+export function isGoogleConfigured(): boolean {
+  return GOOGLE_CLIENT_ID.trim().length > 0;
+}
