@@ -8,6 +8,15 @@ export const t = {
     donePrefix: '✓ ',
     openInCanvas: 'Open in Canvas: ',
     sourceTitle: 'Canvas',
+    auth: {
+      notConfigured: 'Google Calendar sync is not set up in this build.',
+      cancelled: 'Google sign-in was cancelled.',
+      failed: "Couldn't sign in to Google.",
+      workspaceBlocked: 'Your school blocks this app — connect a personal Google account.',
+      reconnectRequired: 'Google sign-in expired. Reconnect Google to keep syncing.',
+      schoolAccountHint:
+        "If you're using a school account, your school may block this app — try a personal Google account.",
+    },
   },
   cards: {
     gradeLabel: 'Current grade',

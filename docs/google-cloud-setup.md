@@ -6,7 +6,7 @@ This guide walks you through creating the Google Cloud project and OAuth client 
 >
 > - **Dev extension ID:** `oohcmdmlcoggkohklgnkcheofnnllnfe`
 > - **Dev OAuth redirect URI:** `https://oohcmdmlcoggkohklgnkcheofnnllnfe.chromiumapp.org/`
-> - **Initial OAuth scope:** `https://www.googleapis.com/auth/calendar.app.created`
+> - **OAuth scopes:** `https://www.googleapis.com/auth/calendar.app.created` and `email`
 
 The development build includes a fixed public key in `wxt.config.ts` so your unpacked dev extension always gets the same ID (`oohcmdmlcoggkohklgnkcheofnnllnfe`).
 
@@ -41,9 +41,9 @@ Google uses the OAuth consent screen to show students what your extension is ask
      ```text
      https://www.googleapis.com/auth/calendar.app.created
      ```
+   - Also add the `email` scope (non-sensitive) alongside `calendar.app.created`: tick `.../auth/userinfo.email` in the table, or paste `https://www.googleapis.com/auth/userinfo.email` into the same box. The extension needs it to show which account is connected and to renew sign-in silently, because `calendar.app.created` alone cannot read the account's email.
    - Click **Add to table**, then click **Update**, and then **Save**.
    - **Important — record the scope classification:** Look at which section Google puts `calendar.app.created` under (**Non-sensitive scopes** vs. **Sensitive scopes**) and write that down. Whether it is classified as sensitive determines whether Google requires a full verification review before public launch.
-   - *Note:* If our early Google spike shows that `calendar.app.created` alone cannot reveal the signed-in user's email address, you will come back here later and also add the non-sensitive `email` scope (`https://www.googleapis.com/auth/userinfo.email`).
 5. Open the **Audience** (or **Test users**) tab:
    - While the app's publishing status is **Testing**, only listed test users can sign in (Google allows up to **100 test users**).
    - Click **Add users**, add your own Google email address (and any extra test accounts you want to try), and click **Save**.

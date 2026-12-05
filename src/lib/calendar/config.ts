@@ -1,9 +1,11 @@
 export const GOOGLE_CLIENT_ID: string =
   import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
 
-// Single constant so adding 'email' (if the spike shows calendar.app.created cannot reveal email) is a one-line change.
+// calendar.app.created alone cannot read the account's email (the spike's /oauth2/v3/userinfo
+// probe returned 401), so the non-sensitive `email` scope is requested too.
 export const GOOGLE_SCOPES: readonly string[] = [
   'https://www.googleapis.com/auth/calendar.app.created',
+  'email',
 ];
 
 export const CALENDAR_SUMMARY = 'Canvas';
