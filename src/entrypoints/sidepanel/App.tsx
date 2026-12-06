@@ -15,6 +15,7 @@ import DarkModeSection from './sections/DarkMode';
 import Sites from './sections/Sites';
 import ThemeEditor, { createNewThemeDraft } from './sections/ThemeEditor';
 import Themes from './sections/Themes';
+import TodoSection from './sections/Todo';
 
 type TabKey = SidepanelTab;
 
@@ -160,6 +161,8 @@ export default function App() {
         return <DarkModeSection />;
       case 'cards':
         return <CardsSection />;
+      case 'todo':
+        return <TodoSection />;
       case 'calendar':
         return <CalendarSection />;
       case 'sites':

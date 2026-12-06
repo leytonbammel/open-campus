@@ -1,11 +1,19 @@
 import { browser } from 'wxt/browser';
 
-export type SidepanelTab = 'themes' | 'darkMode' | 'cards' | 'calendar' | 'sites' | 'about';
+export type SidepanelTab =
+  | 'themes'
+  | 'darkMode'
+  | 'cards'
+  | 'todo'
+  | 'calendar'
+  | 'sites'
+  | 'about';
 
 export const SIDEPANEL_TABS: readonly SidepanelTab[] = [
   'themes',
   'darkMode',
   'cards',
+  'todo',
   'calendar',
   'sites',
   'about',

@@ -36,7 +36,7 @@ afterEach(async () => {
 });
 
 describe('Side panel App', () => {
-  test('sets document.title from strings and renders tablist with 6 sections', async () => {
+  test('sets document.title from strings and renders tablist with 7 sections', async () => {
     document.title = '';
     render(<App />);
 
@@ -52,6 +52,7 @@ describe('Side panel App', () => {
       t.sidepanel.tabs.themes,
       t.sidepanel.tabs.darkMode,
       t.sidepanel.tabs.cards,
+      t.sidepanel.tabs.todo,
       t.sidepanel.tabs.calendar,
       t.sidepanel.tabs.sites,
       t.sidepanel.tabs.about,
@@ -59,7 +60,7 @@ describe('Side panel App', () => {
     expect(tabs[0]!.getAttribute('aria-selected')).toBe('true');
   });
 
-  test('switches tabs to Dark mode, Cards, Calendar, Sites, and About section', async () => {
+  test('switches tabs to Dark mode, Cards, To-do, Calendar, Sites, and About section', async () => {
     render(<App />);
 
     fireEvent.click(screen.getByRole('tab', { name: t.sidepanel.tabs.darkMode }));
@@ -67,6 +68,9 @@ describe('Side panel App', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: t.sidepanel.tabs.cards }));
     expect(await screen.findByRole('switch', { name: t.cards.toggles.useThemePalette })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('tab', { name: t.sidepanel.tabs.todo }));
+    expect(await screen.findByRole('switch', { name: t.todo.enableLabel })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('tab', { name: t.sidepanel.tabs.calendar }));
     expect(await screen.findByRole('heading', { name: t.calendar.heading })).toBeTruthy();

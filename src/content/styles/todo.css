@@ -1,0 +1,27 @@
+/* Dashboard to-do list sidebar layout (scoped under html.oc-todo-active / html.oc-todo-column) */
+
+html.oc-todo-active .Sidebar__TodoListContainer {
+  display: none !important;
+}
+
+html.oc-todo-column:not(.oc-dashboard-full) #right-side-wrapper {
+  display: block;
+}
+
+@media only screen and (min-width: 992px) {
+  html.oc-todo-column:not(.oc-dashboard-full) #not_right_side {
+    display: flex;
+    align-items: flex-start;
+  }
+
+  html.oc-todo-column:not(.oc-dashboard-full) #content-wrapper {
+    flex: 1 1 0%;
+    min-width: 0;
+  }
+
+  html.oc-todo-column:not(.oc-dashboard-full) #right-side-wrapper {
+    flex: 0 0 288px;
+    width: 288px;
+    box-sizing: border-box;
+  }
+}

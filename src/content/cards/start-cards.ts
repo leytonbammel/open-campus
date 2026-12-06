@@ -1,18 +1,13 @@
-import { getCourseScores, getUpcomingItems } from '../../lib/canvas/endpoints';
-import type { CourseScore, UpcomingItem } from '../../lib/canvas/types';
+import { getCourseScores } from '../../lib/canvas/endpoints';
+import type { CourseScore } from '../../lib/canvas/types';
 import { getCardSettings, watchSettings, type CardSettings } from '../../lib/storage/settings';
 import type { ResolvedTheme } from '../../lib/themes/theme-cache';
 import { currentResolved, onResolvedChange } from '../theme-runtime';
+import { getTodoStore, type TodoStoreState } from '../todo/todo-store';
 import { findCards, type CardRef } from './card-dom';
 import { mountCardExtras } from './card-extras';
 import { applyCardLook, applyDashboardLayout, computeCardLook } from './card-look';
 import { recordKnownCourses } from './known-courses';
-
-const PAST_DUE_LOOKBACK_DAYS = 14;
-
-function computeItemsFrom(now: Date): Date {
-  return new Date(now.getFullYear(), now.getMonth(), now.getDate() - PAST_DUE_LOOKBACK_DAYS);
-}
 
 export function startCards(
   doc: Document,
@@ -23,10 +18,12 @@ export function startCards(
   let theme: ResolvedTheme | null = currentResolved();
   let rafId: number | null = null;
 
+  const todoStore = getTodoStore();
+  let todoState: TodoStoreState = todoStore.getState();
+
   let scores: Map<string, CourseScore> = new Map();
-  let items: UpcomingItem[] = [];
   let scoresRequested = false;
-  let itemsRequested = false;
+  let todoRequested = false;
   let knownCoursesRequested = false;
 
   const scheduleFrame = (cb: () => void): number => {
@@ -61,18 +58,12 @@ export function startCards(
         });
     }
 
-    if (cs.showAssignments && !itemsRequested) {
-      itemsRequested = true;
-      const from = computeItemsFrom(new Date());
+    if ((cs.showAssignments || cs.showCounts) && !todoRequested) {
+      todoRequested = true;
       void Promise.resolve()
-        .then(() => getUpcomingItems(from))
-        .then((nextItems) => {
-          if (stopped) return;
-          items = nextItems;
-          scheduleApply();
-        })
+        .then(() => todoStore.ensureLoaded())
         .catch((err: unknown) => {
-          console.error('open-canvas: failed to fetch upcoming items', err);
+          console.error('open-canvas: failed to fetch to-do items for cards', err);
         });
     }
   };
@@ -82,10 +73,11 @@ export function startCards(
     applyDashboardLayout(doc, cardSettings);
     const cards = findCards(doc);
     const now = new Date();
+    const todoModel = todoState.status === 'ready' ? todoState.model : null;
     for (const card of cards) {
       const look = computeCardLook(card, cardSettings, theme);
       applyCardLook(card, look, cardSettings);
-      mountCardExtras(card, scores.get(card.courseId), items, cardSettings, now);
+      mountCardExtras(card, scores.get(card.courseId), todoModel, cardSettings, now);
     }
     if (cards.length > 0 && !knownCoursesRequested) {
       knownCoursesRequested = true;
@@ -112,6 +104,12 @@ export function startCards(
   if (observeTarget) {
     observer.observe(observeTarget, { childList: true, subtree: true });
   }
+
+  const stopTodo = todoStore.subscribe((nextState) => {
+    if (stopped) return;
+    todoState = nextState;
+    scheduleApply();
+  });
 
   const stopSettings = watchSettings((_s, nextCs) => {
     if (stopped) return;
@@ -147,6 +145,7 @@ export function startCards(
       rafId = null;
     }
     observer.disconnect();
+    stopTodo();
     stopSettings();
     stopTheme();
   };

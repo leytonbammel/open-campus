@@ -9,6 +9,7 @@ import {
   computeCardLook,
 } from '../../../src/content/cards/card-look';
 import { startCards } from '../../../src/content/cards/start-cards';
+import { resetTodoStoreForTest } from '../../../src/content/todo/todo-store';
 import { applyResolved, startThemeRuntime } from '../../../src/content/theme-runtime';
 import {
   DEFAULT_CARD_SETTINGS,
@@ -71,6 +72,7 @@ async function flushFrame(): Promise<void> {
 
 beforeEach(() => {
   fakeBrowser.reset();
+  resetTodoStoreForTest();
   document.documentElement.className = '';
   document.documentElement.removeAttribute('style');
   document.body.innerHTML = FIXTURE_HTML;
@@ -81,6 +83,7 @@ beforeEach(() => {
 afterEach(() => {
   for (const stop of stops) stop();
   stops = [];
+  resetTodoStoreForTest();
   applyResolved(document, null);
   document.documentElement.className = '';
   document.body.innerHTML = '';

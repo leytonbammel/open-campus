@@ -49,7 +49,8 @@
     },
     "plannable": {
       "id": 5003,
-      "title": "Graded quiz"
+      "title": "Graded quiz",
+      "assignment_id": 7000
     },
     "html_url": "/courses/101/quizzes/5003",
     "planner_override": null

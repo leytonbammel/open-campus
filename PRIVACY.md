@@ -16,7 +16,9 @@ When you visit a Canvas site that open-canvas is enabled on (`*.instructure.com`
 
 - **Active courses:** course names, course codes, and course IDs.
 - **Grades:** current course grades (when you enable grades on dashboard cards).
-- **Upcoming items and calendar events:** assignments, quizzes, graded discussions, and Canvas calendar events (both course events and your personal Canvas calendar events), including titles, due/start/end times, all-day flags, locations, completion/submission status, Canvas page URLs, and your Canvas site origin and Canvas user ID.
+- **Upcoming items, missing submissions, and calendar events:** assignments, quizzes, graded discussions, missing submissions, and Canvas calendar events (both course events and your personal Canvas calendar events), including titles, due/start/end times, all-day flags, locations, completion/submission/override status, Canvas page URLs, and your Canvas site origin and Canvas user ID.
+
+Only when you explicitly click a checkbox in the dashboard to-do list, open-canvas sends a same-origin write (`POST` or `PUT` to `/api/v1/planner/overrides` on your own Canvas site, authenticated with your existing browser session and CSRF token) to mark that planner item complete or incomplete in Canvas. No writes are ever sent automatically.
 
 open-canvas never runs on quiz-taking pages (`/courses/.../quizzes/.../take`, `quiz-lti`, `canvadocs`) or LockDown Browser / Respondus.
 
@@ -40,7 +42,7 @@ When you connect, open-canvas requests two Google OAuth scopes:
 
 open-canvas makes network requests only to the following destinations:
 
-- **Your own Canvas site:** Same-origin API requests using your existing browser session to read courses, grades, upcoming items, and Canvas calendar events.
+- **Your own Canvas site:** Same-origin API requests using your existing browser session to read courses, grades, upcoming items, missing submissions, and Canvas calendar events, and — only when you click a checkbox in the dashboard to-do list — to mark that planner item complete or incomplete.
 - **Google (only after you click "Connect Google Calendar", and only from the background service worker):**
   - `https://accounts.google.com/` — Google OAuth sign-in and silent token renewal.
   - `https://www.googleapis.com/` — Google Calendar API v3 (creating/reading/updating/deleting the **"Canvas"** calendar and its events) and OAuth2 userinfo (reading your account email).
@@ -69,6 +71,7 @@ open-canvas uses Chrome's built-in storage areas to keep your settings and sync 
   - Transient UI state (such as a requested side panel tab).
 - **`chrome.storage.sync` (synced across your Chrome profiles if Chrome Sync is enabled):**
   - Theme, dark mode, and dashboard card settings.
+  - `todoSettings`: dashboard to-do list toggle, upcoming and missing lookback windows, and whether to include older work Canvas marks missing.
   - `calendarSettings`: reminder times, sync window length (1–8 weeks), and per-course disabled toggles.
   - `calendarIds`: mapping of connected Google account email to the ID of the **"Canvas"** calendar created by open-canvas.
 - **`chrome.storage.local` (this browser only):**

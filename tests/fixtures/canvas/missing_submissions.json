@@ -1,0 +1,43 @@
+[
+  {
+    "id": 8001,
+    "course_id": 101,
+    "name": "Old Essay",
+    "due_at": "2026-10-15T23:59:00Z",
+    "html_url": "/courses/101/assignments/8001",
+    "is_quiz_assignment": false,
+    "planner_override": null
+  },
+  {
+    "id": 8002,
+    "course_id": 101,
+    "name": "Missing Midterm Quiz",
+    "due_at": "2026-10-20T18:00:00Z",
+    "html_url": "/courses/101/quizzes/9002",
+    "is_quiz_assignment": true,
+    "quiz_id": 9002,
+    "planner_override": null
+  },
+  {
+    "id": 8003,
+    "course_id": 102,
+    "name": "Missing Discussion",
+    "due_at": "2026-10-25T23:59:00Z",
+    "html_url": "/courses/102/discussion_topics/9003",
+    "discussion_topic": {
+      "id": 9003
+    },
+    "planner_override": null
+  },
+  {
+    "id": 8004,
+    "course_id": 102,
+    "name": "Already Checked Off Missing",
+    "due_at": "2026-10-10T23:59:00Z",
+    "html_url": "/courses/102/assignments/8004",
+    "planner_override": {
+      "id": 305,
+      "marked_complete": true
+    }
+  }
+]

@@ -70,6 +70,7 @@ describe('card settings', () => {
       hideOverlay: false,
       showGrades: false,
       gradesOnHover: false,
+      showCounts: false,
       showAssignments: false,
       assignmentCount: 3,
       showPastDue: false,
