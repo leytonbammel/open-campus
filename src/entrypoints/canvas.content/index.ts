@@ -23,6 +23,9 @@ export default defineContentScript({
 
     void startThemeRuntime(document, window);
     void pruneCache().catch(() => undefined);
+    // Registered now so Sync now works while the page loads; the snapshot work itself waits for
+    // the load event and a Canvas page (see startCalendarSync).
+    startCalendarSync(document, window);
 
     const initRichContent = () => {
       if (isCanvasDocument(document)) {
@@ -46,17 +49,6 @@ export default defineContentScript({
       } else {
         initCards();
       }
-    }
-
-    const initCalendarSync = () => {
-      if (isCanvasDocument(document)) {
-        startCalendarSync(document, window);
-      }
-    };
-    if (document.readyState === 'complete') {
-      window.setTimeout(initCalendarSync, 0);
-    } else {
-      window.addEventListener('load', () => window.setTimeout(initCalendarSync, 0), { once: true });
     }
 
     if (import.meta.env.MODE === 'development') {

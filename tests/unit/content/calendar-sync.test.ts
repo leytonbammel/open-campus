@@ -369,6 +369,67 @@ describe('startCalendarSync', () => {
     }
   });
 
+  test('a snapshot request that arrives while the page is loading is answered after the load event', async () => {
+    vi.spyOn(selfModule, 'getSelfId').mockResolvedValue('42');
+    const getCourses = vi
+      .spyOn(endpoints, 'getActiveCourses')
+      .mockResolvedValue({ items: [makeCourse()], complete: true });
+    vi.spyOn(endpoints, 'getCalendarPlannerItems').mockResolvedValue({ items: [makeItem()], complete: true });
+    // At document_start the body isn't parsed yet, so the page doesn't look like Canvas.
+    setCanvasDom(false);
+    const readyStateSpy = vi.spyOn(document, 'readyState', 'get').mockReturnValue('loading');
+    try {
+      track(startCalendarSync(document, window));
+      let reply: SnapshotReply | null = null;
+      void sendSnapshotRequest(false).then((r) => {
+        reply = r;
+      });
+      await flushAsync();
+      expect(reply).toBeNull();
+      expect(getCourses).not.toHaveBeenCalled();
+
+      setCanvasDom(true);
+      readyStateSpy.mockReturnValue('complete');
+      window.dispatchEvent(new Event('load'));
+      await flushAsync();
+      expect(reply).toMatchObject({ ok: true, snapshot: { origin: ORIGIN, userId: '42' } });
+      expect(getCourses).toHaveBeenCalledWith({ bypassCache: false });
+    } finally {
+      readyStateSpy.mockRestore();
+    }
+  });
+
+  test('a snapshot request gives up with "not-canvas" when the page does not load in time', async () => {
+    const getSelf = vi.spyOn(selfModule, 'getSelfId').mockResolvedValue('42');
+    const timers: Array<{ cb: () => void; ms: number }> = [];
+    const fakeWin = Object.create(window, {
+      navigator: { value: window.navigator },
+      location: { value: window.location },
+      setTimeout: {
+        value: (cb: () => void, ms: number) => {
+          timers.push({ cb, ms });
+          return timers.length;
+        },
+      },
+      clearTimeout: { value: () => {} },
+      addEventListener: { value: () => {} },
+      removeEventListener: { value: () => {} },
+    }) as Window;
+    const readyStateSpy = vi.spyOn(document, 'readyState', 'get').mockReturnValue('interactive');
+    try {
+      track(startCalendarSync(document, fakeWin));
+      const replied = sendSnapshotRequest(true);
+      await flushAsync();
+      const wait = timers.find((t) => t.ms === 15_000);
+      expect(wait).toBeDefined();
+      wait!.cb();
+      await expect(replied).resolves.toEqual({ ok: false, reason: 'not-canvas' });
+      expect(getSelf).not.toHaveBeenCalled();
+    } finally {
+      readyStateSpy.mockRestore();
+    }
+  });
+
   test('replies to oc/calendar-request-snapshot with { ok: true, snapshot } using bypassCache on Canvas docs, and { ok: false, reason: "not-canvas" | "fetch-failed" } otherwise', async () => {
     vi.spyOn(selfModule, 'getSelfId').mockResolvedValue('42');
     const getCourses = vi

@@ -1146,6 +1146,45 @@ describe('Canvas tabs', () => {
     );
   });
 
+  test('requestSyncFromOpenCanvasTabs falls back to the next most recent tab of an origin when a tab gives no usable reply', async () => {
+    await connectState();
+    mockTabs([
+      { id: 1, url: `${ORIGIN}/courses/1/quizzes/5/take`, active: true },
+      { id: 2, url: `${ORIGIN}/about`, active: false, lastAccessed: 900 },
+      { id: 3, url: `${ORIGIN}/`, active: false, lastAccessed: 800 },
+      { id: 4, url: `${ORIGIN}/courses`, active: false, lastAccessed: 700 },
+      { id: 5, url: `${ORIGIN}/courses/2`, active: false, lastAccessed: 600 },
+    ]);
+    const a = item('a', 9);
+    const send = replyWith({
+      1: { ok: false, reason: 'not-canvas' },
+      2: new Error('Could not establish connection'),
+      3: undefined,
+      4: { ok: true, snapshot: snapshot([a]) },
+      5: { ok: true, snapshot: snapshot([a]) },
+    });
+
+    await expect(requestSyncFromOpenCanvasTabs(true, 'manual')).resolves.toEqual({ ok: true, eventCount: 1 });
+    expect(send.mock.calls.map((c) => c[0])).toEqual([1, 2, 3, 4]);
+    expect(fake.lists).toHaveLength(1);
+    expect(fake.event(await idOf(a))?.status).toBe('confirmed');
+  });
+
+  test('requestSyncFromOpenCanvasTabs reports no-canvas-tab only after every tab of the origin gave no usable reply', async () => {
+    await connectState();
+    mockTabs([
+      { id: 1, url: `${ORIGIN}/courses/1/quizzes/5/take`, active: true },
+      { id: 2, url: `${ORIGIN}/about`, active: false },
+    ]);
+    const send = replyWith({ 1: { ok: false, reason: 'not-canvas' }, 2: { ok: false, reason: 'not-canvas' } });
+    await expect(requestSyncFromOpenCanvasTabs(true, 'manual')).resolves.toEqual({
+      ok: false,
+      reason: 'no-canvas-tab',
+    });
+    expect(send.mock.calls.map((c) => c[0])).toEqual([1, 2]);
+    expect(fake.log).toEqual([]);
+  });
+
   test('requestSyncFromOpenCanvasTabs tries every origin when one fails and reports the first failure', async () => {
     await connectState();
     vi.spyOn(console, 'warn').mockImplementation(() => {});

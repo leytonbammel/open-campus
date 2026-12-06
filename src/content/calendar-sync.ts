@@ -44,6 +44,25 @@ function isAllowedCanvasPage(doc: Document, win: Window): boolean {
   return true;
 }
 
+/** How long a snapshot request waits for the page's load event before giving up. */
+const PAGE_LOAD_WAIT_MS = 15_000;
+
+/** Resolves true once the page has loaded, or false if it hasn't within `timeoutMs`. */
+function whenPageLoaded(doc: Document, win: Window, timeoutMs: number): Promise<boolean> {
+  if (doc.readyState === 'complete') return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const onLoad = () => {
+      win.clearTimeout(timer);
+      resolve(true);
+    };
+    const timer = win.setTimeout(() => {
+      win.removeEventListener('load', onLoad);
+      resolve(false);
+    }, timeoutMs);
+    win.addEventListener('load', onLoad, { once: true });
+  });
+}
+
 function scheduleDeferred(win: Window, cb: () => void): () => void {
   const idleWin = win as Window & {
     requestIdleCallback?: (callback: () => void, options?: { timeout?: number }) => number;
@@ -100,6 +119,9 @@ export async function gatherCanvasSnapshot(options: {
  * Registers the snapshot request message listener and schedules an automatic post-load
  * Canvas snapshot sync when Google Calendar is connected and the last sync for this
  * origin and user is older than `SYNC_THROTTLE_MS`. Returns a cleanup function.
+ *
+ * Safe to call at document_start: a snapshot request that arrives before the page has loaded
+ * waits for the load event (up to PAGE_LOAD_WAIT_MS) and only then checks for a Canvas page.
  */
 export function startCalendarSync(doc: Document = document, win: Window = window): () => void {
   let stopped = false;
@@ -114,22 +136,18 @@ export function startCalendarSync(doc: Document = document, win: Window = window
     const msg = message as Partial<OcMessage> | null;
     if (msg?.type !== 'oc/calendar-request-snapshot' || sender?.tab) return undefined;
 
-    if (!isAllowedCanvasPage(doc, win)) {
-      const reply: SnapshotReply = { ok: false, reason: 'not-canvas' };
-      sendResponse(reply);
-      return undefined;
-    }
-
     const bypassCache = msg.bypassCache === true;
-    void getCalendarSettings()
-      .then((settings) =>
-        gatherCanvasSnapshot({ windowWeeks: settings.windowWeeks, bypassCache }),
-      )
-      .then(
-        (snapshot): SnapshotReply => ({ ok: true, snapshot }),
-        (): SnapshotReply => ({ ok: false, reason: 'fetch-failed' }),
-      )
-      .then(sendResponse);
+    const reply = async (): Promise<SnapshotReply> => {
+      const loaded = await whenPageLoaded(doc, win, PAGE_LOAD_WAIT_MS);
+      if (!loaded || stopped || !isAllowedCanvasPage(doc, win)) return { ok: false, reason: 'not-canvas' };
+      try {
+        const settings = await getCalendarSettings();
+        return { ok: true, snapshot: await gatherCanvasSnapshot({ windowWeeks: settings.windowWeeks, bypassCache }) };
+      } catch {
+        return { ok: false, reason: 'fetch-failed' };
+      }
+    };
+    void reply().then(sendResponse);
     return true;
   };
 

@@ -549,6 +549,12 @@ interface CanvasTab {
   origin: string;
 }
 
+interface CanvasOrigin {
+  origin: string;
+  /** The origin's open tabs, most recently active first. */
+  tabs: CanvasTab[];
+}
+
 function tabOrigin(tab: Browser.tabs.Tab): string | null {
   if (tab.id === undefined || !tab.url) return null;
   try {
@@ -567,18 +573,22 @@ function moreRecent(a: Browser.tabs.Tab, b: Browser.tabs.Tab): boolean {
   return (a.id ?? 0) > (b.id ?? 0);
 }
 
-/** One open Canvas tab per origin, the most recently active one. */
-async function canvasTabsByOrigin(): Promise<CanvasTab[]> {
+/** The open Canvas tabs grouped by origin, each origin's most recently active tab first. */
+async function canvasTabsByOrigin(): Promise<CanvasOrigin[]> {
   const patterns = [...CANVAS_TAB_PATTERNS, ...(await listCustomSites())];
   const tabs = await browser.tabs.query({ url: patterns });
-  const best = new Map<string, Browser.tabs.Tab>();
+  const byOrigin = new Map<string, Browser.tabs.Tab[]>();
   for (const tab of tabs) {
     const origin = tabOrigin(tab);
     if (origin === null) continue;
-    const current = best.get(origin);
-    if (!current || moreRecent(tab, current)) best.set(origin, tab);
+    byOrigin.set(origin, [...(byOrigin.get(origin) ?? []), tab]);
   }
-  return [...best].map(([origin, tab]) => ({ origin, tabId: tab.id! }));
+  return [...byOrigin].map(([origin, originTabs]) => ({
+    origin,
+    tabs: originTabs
+      .sort((a, b) => (moreRecent(a, b) ? -1 : moreRecent(b, a) ? 1 : 0))
+      .map((tab) => ({ origin, tabId: tab.id! })),
+  }));
 }
 
 export async function hasOpenCanvasTab(): Promise<boolean> {
@@ -604,9 +614,25 @@ async function requestSnapshot(
 }
 
 /**
- * Asks one Canvas tab per origin for a fresh snapshot and syncs each origin in turn, every origin
- * even after one fails. Resolves with the first failure, else 'no-canvas-tab' when no tab gave a
- * usable snapshot ('error' if a tab's Canvas fetches failed).
+ * The origin's snapshot from its most recently active tab that gives a usable reply: a tab on a
+ * quiz or non-Canvas page, or one without the content script, is passed over for the next one.
+ * A tab whose Canvas fetches failed ends the search with 'fetch-failed'.
+ */
+async function requestOriginSnapshot(
+  { tabs }: CanvasOrigin,
+  bypassCache: boolean,
+): Promise<CanvasSnapshot | 'fetch-failed' | null> {
+  for (const tab of tabs) {
+    const snapshot = await requestSnapshot(tab, bypassCache);
+    if (snapshot !== null) return snapshot;
+  }
+  return null;
+}
+
+/**
+ * Asks each origin's Canvas tabs for a fresh snapshot (see requestOriginSnapshot) and syncs each
+ * origin in turn, every origin even after one fails. Resolves with the first failure, else
+ * 'no-canvas-tab' when no tab gave a usable snapshot ('error' if a tab's Canvas fetches failed).
  */
 export async function requestSyncFromOpenCanvasTabs(
   bypassCache: boolean,
@@ -618,8 +644,8 @@ export async function requestSyncFromOpenCanvasTabs(
   let fetchFailed = false;
   let firstFailure: CalendarActionResult | null = null;
   let eventCount = 0;
-  for (const tab of await canvasTabsByOrigin()) {
-    const snapshot = await requestSnapshot(tab, bypassCache);
+  for (const origin of await canvasTabsByOrigin()) {
+    const snapshot = await requestOriginSnapshot(origin, bypassCache);
     if (snapshot === 'fetch-failed') fetchFailed = true;
     if (snapshot === null || snapshot === 'fetch-failed') continue;
     const result = await syncSnapshot(snapshot, trigger);
