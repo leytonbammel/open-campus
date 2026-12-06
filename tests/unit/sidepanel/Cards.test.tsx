@@ -30,6 +30,7 @@ describe('Side panel Cards section', () => {
       'hideOverlay',
       'showGrades',
       'gradesOnHover',
+      'showCounts',
       'showAssignments',
       'showPastDue',
       'fullWidth',
@@ -51,6 +52,7 @@ describe('Side panel Cards section', () => {
       expect(saved.hideOverlay).toBe(true);
       expect(saved.showGrades).toBe(true);
       expect(saved.gradesOnHover).toBe(true);
+      expect(saved.showCounts).toBe(true);
       expect(saved.showAssignments).toBe(true);
       expect(saved.showPastDue).toBe(true);
       expect(saved.fullWidth).toBe(true);
@@ -65,6 +67,7 @@ describe('Side panel Cards section', () => {
     const hint = document.getElementById(hintId!);
     expect(hint?.textContent).toBe(t.cards.toggleHints.fullWidth);
     expect(t.cards.toggleHints.fullWidth).toMatch(/To-Do/);
+    expect(t.cards.toggles.showPastDue).toBe('Show missing assignments first');
   });
 
   test('clicking one switch 4 times quickly settles on the 4th click in storage and UI', async () => {

@@ -40,7 +40,7 @@ const TOGGLE_GROUPS: readonly ToggleGroup[] = [
   {
     id: 'extras',
     heading: t.cards.extrasHeading,
-    keys: ['showGrades', 'gradesOnHover', 'showAssignments', 'showPastDue'],
+    keys: ['showGrades', 'gradesOnHover', 'showCounts', 'showAssignments', 'showPastDue'],
     includeAssignmentCount: true,
   },
   {
