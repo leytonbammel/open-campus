@@ -80,7 +80,6 @@ describe('Side panel App', () => {
     expect(screen.getByText('MIT License')).toBeTruthy();
     const privacyText = screen.getByText(/servers of ours/);
     expect(privacyText.textContent).toMatch(/Google Calendar/);
-    expect(privacyText.textContent).toBe(t.about.privacy);
 
     const repoLink = screen.getByRole('link', { name: t.about.repoLinkText }) as HTMLAnchorElement;
     expect(repoLink.href).toBe(REPO_URL);

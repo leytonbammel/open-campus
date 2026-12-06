@@ -74,7 +74,8 @@ Complete every item before submitting to Google OAuth verification and the Chrom
 
 - [ ] **Decide product name & trademark (open item):** The working name `open-canvas` contains `"Canvas"`, which is a trademark of Instructure, Inc. Google's OAuth brand verification and the Chrome Web Store may flag or reject trademarked names. Choose the final public app/store name (and update the secondary calendar name if needed) before submitting.
 - [ ] **Host `PRIVACY.md` at a public HTTPS URL:** Publish `PRIVACY.md` (for example, via GitHub Pages) at a stable public URL, and enter that Privacy Policy URL (and Homepage URL) in the Google OAuth consent screen and the Chrome Web Store listing.
-- [ ] **Verify OAuth consent screen & scopes:** In Google Cloud Console (**Google Auth platform → Data Access**), confirm both `https://www.googleapis.com/auth/calendar.app.created` and `https://www.googleapis.com/auth/userinfo.email` are listed, and note whether Google classifies `calendar.app.created` as Sensitive.
+- [ ] **Verify OAuth consent screen & scopes:** In Google Cloud Console (**Google Auth platform → Data Access**), confirm both `https://www.googleapis.com/auth/calendar.app.created` and `https://www.googleapis.com/auth/userinfo.email` are listed.
+- [ ] **Confirm `calendar.app.created` scope classification:** `calendar.app.created` is expected to be classified as a **Sensitive** scope (which requires full Google OAuth verification). Confirm its actual classification on the Google Cloud Console **Data Access** page before submitting.
 - [ ] **Add the Chrome Web Store redirect URI:** After creating the Chrome Web Store listing and obtaining the production extension ID, add `https://<your-web-store-extension-id>.chromiumapp.org/` to the Web application OAuth client's **Authorized redirect URIs** (keep the dev URI `https://oohcmdmlcoggkohklgnkcheofnnllnfe.chromiumapp.org/` alongside it).
 - [ ] **Set the production `VITE_GOOGLE_CLIENT_ID`:** Ensure the production build (`pnpm build`) is built with the final `VITE_GOOGLE_CLIENT_ID` configured.
 - [ ] **Run manual release checks on the strict-host build:** Build with `OC_STRICT_HOSTS=1 pnpm build:dev` (keeps production host permissions without `<all_urls>`, proving Google CORS works) and verify on a real Canvas + Google account:
@@ -84,6 +85,6 @@ Complete every item before submitting to Google OAuth verification and the Chrom
   - [ ] Move a due date in Canvas → sync moves the event
   - [ ] Submit/complete an item → sync adds `✓ ` prefix and removes reminders
   - [ ] Delete an event in Google Calendar → next sync keeps it deleted
-  - [ ] Disconnect (keep/delete prompt defaults to keep, token revoked)
+  - [ ] Disconnect (keep/delete prompt defaults to keep, asks Google to revoke token and clears local token)
 - [ ] **Record and upload the demo video** following Section 2 above, and paste the link and Section 1 scope justifications into Google's verification form.
 - [ ] **Verify production build output:** Run `pnpm test && pnpm typecheck && pnpm build`, and confirm `.output/chrome-mv3/manifest.json` contains **no `key`** field and `.output/chrome-mv3/` contains **no `google-spike.html`**.

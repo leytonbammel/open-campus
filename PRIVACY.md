@@ -81,9 +81,11 @@ open-canvas uses Chrome's built-in storage areas to keep your settings and sync 
 
 You can stop Google Calendar sync and revoke access at any time:
 
-1. **In open-canvas:** Open the side panel → **Calendar** tab → click **Disconnect**. You will be asked whether to **keep** or **delete** the **"Canvas"** calendar in Google Calendar (defaulting to **keep**). Confirming revokes the Google OAuth token via `https://oauth2.googleapis.com/revoke` and clears the session token and local connection state.
-2. **In your Google Account:** You can also remove open-canvas's access directly at [https://myaccount.google.com/permissions](https://myaccount.google.com/permissions).
-3. **Removing all local data:** Uninstalling open-canvas from Chrome deletes all extension storage.
+1. **In open-canvas:** Open the side panel → **Calendar** tab → click **Disconnect**. You will be asked whether to **keep** or **delete** the **"Canvas"** calendar in Google Calendar (defaulting to **keep**). Confirming asks Google to revoke access via `https://oauth2.googleapis.com/revoke`, always deletes the access token from `chrome.storage.session` (even if the revoke request fails), and resets the local calendar connection state (`calendarState` in `chrome.storage.local`).
+   - **What survives Disconnect:** `calendarSettings` (reminders, sync window, disabled courses) stays in `chrome.storage.sync`. Unless you choose to delete the **"Canvas"** calendar (and deletion succeeds), `calendarIds` (account email → calendar ID) also stays in `chrome.storage.sync`, and the **"Canvas"** calendar and its events stay in Google Calendar.
+   - **How to remove them:** Choose **Delete the "Canvas" calendar** when disconnecting (or delete the **"Canvas"** calendar directly in Google Calendar), and uninstall the extension to remove device data (see item 3 below).
+2. **In your Google Account:** You can confirm that access was revoked — or remove open-canvas's access directly — at [https://myaccount.google.com/permissions](https://myaccount.google.com/permissions).
+3. **Uninstalling the extension:** Uninstalling open-canvas removes the data stored on this device (`chrome.storage.local` and `chrome.storage.session`). Settings in `chrome.storage.sync` (including `calendarSettings` and `calendarIds`) are handled by Chrome Sync and may be restored if you reinstall the extension on a synced browser. The **"Canvas"** calendar and its events stay in Google Calendar until you delete them.
 
 ---
 
