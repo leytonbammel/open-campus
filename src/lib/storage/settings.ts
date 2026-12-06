@@ -32,6 +32,7 @@ export interface CardSettings {
   hideOverlay: boolean;
   showGrades: boolean;
   gradesOnHover: boolean;
+  showCounts: boolean;
   showAssignments: boolean;
   assignmentCount: number;
   showPastDue: boolean;
@@ -48,6 +49,7 @@ export const DEFAULT_CARD_SETTINGS: CardSettings = {
   hideOverlay: false,
   showGrades: false,
   gradesOnHover: false,
+  showCounts: false,
   showAssignments: false,
   assignmentCount: 3,
   showPastDue: false,
@@ -106,6 +108,7 @@ const CARD_SETTINGS_VALIDATORS: Validators<CardSettings> = {
   hideOverlay: bool,
   showGrades: bool,
   gradesOnHover: bool,
+  showCounts: bool,
   showAssignments: bool,
   assignmentCount: (v) =>
     typeof v === 'number' && Number.isFinite(v)

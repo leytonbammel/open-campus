@@ -1,8 +1,15 @@
-import type { CourseScore, UpcomingItem } from '../../lib/canvas/types';
+import type { CourseScore } from '../../lib/canvas/types';
 import type { CardSettings } from '../../lib/storage/settings';
 import { t } from '../../lib/strings';
+import { countsByCourse, type TodoModel } from '../../lib/todo/model';
 import type { CardRef } from './card-dom';
-import { formatDue, formatScore, pickItems } from './format';
+import {
+  formatCardCounts,
+  formatDue,
+  formatMissingDue,
+  formatScore,
+  pickCardTodoItems,
+} from './format';
 
 const HOST_TAG = 'oc-card-extras';
 const HOST_CARD_CLASS = 'oc-card-extras-host';
@@ -35,14 +42,34 @@ export const CARD_EXTRAS_CSS = `
   opacity: var(--oc-grade-hover-opacity, 0);
   transition: opacity 0.15s ease;
 }
+.counts {
+  margin: 0;
+  padding: 6px 12px 6px;
+  border-top: 1px solid var(--oc-border, rgba(128, 128, 128, 0.25));
+  color: var(--oc-text-1, #4f4b44);
+  font-size: 11px;
+  font-weight: 500;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: baseline;
+}
+.counts-missing {
+  color: var(--oc-overdue-color, #c62828);
+  font-weight: 600;
+}
 .assignments {
   list-style: none;
   margin: 0;
   padding: 6px 12px 10px;
-  border-top: 1px solid rgba(128, 128, 128, 0.2);
+  border-top: 1px solid var(--oc-border, rgba(128, 128, 128, 0.25));
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+.counts + .assignments {
+  border-top: none;
+  padding-top: 2px;
 }
 .assignment-link {
   display: flex;
@@ -65,14 +92,13 @@ export const CARD_EXTRAS_CSS = `
 .assignment-due {
   flex-shrink: 0;
   font-size: 11px;
-  opacity: 0.78;
+  color: var(--oc-text-1, #4f4b44);
   white-space: nowrap;
 }
 .assignment-due.overdue {
   /* Dark themes set a lighter same-hue tone on html (base.css); custom properties cross the shadow boundary. */
   color: var(--oc-overdue-color, #c62828);
   font-weight: 600;
-  opacity: 1;
 }
 `;
 
@@ -113,34 +139,49 @@ function getOrCreateRoot(card: CardRef): { host: HTMLElement; container: HTMLEle
 export function mountCardExtras(
   card: CardRef,
   score: CourseScore | undefined,
-  items: UpcomingItem[],
+  todoModel: TodoModel | null,
   cs: CardSettings,
   now: Date,
 ): void {
-  if (!cs.showGrades && !cs.showAssignments) {
+  if (!cs.showGrades && !cs.showAssignments && !cs.showCounts) {
     removeCardExtras(card);
     return;
   }
 
   const scoreText = cs.showGrades ? formatScore(score) : null;
   const hoverOnly = scoreText !== null && cs.gradesOnHover;
-  const renderedItems: Array<{ title: string; url: string; dueText: string; overdue: boolean }> = [];
 
-  if (cs.showAssignments) {
-    const picked = pickItems(items, card.courseId, cs, now);
+  const counts =
+    cs.showCounts && todoModel !== null
+      ? formatCardCounts(
+          countsByCourse(todoModel).get(card.courseId) ?? { upcoming: 0, missing: 0 },
+        )
+      : null;
+
+  const renderedItems: Array<{ title: string; url: string; dueText: string; overdue: boolean }> = [];
+  if (cs.showAssignments && todoModel !== null) {
+    const picked = pickCardTodoItems(todoModel, card.courseId, cs);
     for (const item of picked) {
-      if (!item.dueAt) continue;
-      const due = formatDue(item.dueAt, now);
-      renderedItems.push({
-        title: item.title,
-        url: item.url,
-        dueText: due.text,
-        overdue: due.overdue,
-      });
+      if (item.section === 'missing') {
+        renderedItems.push({
+          title: item.title,
+          url: item.url,
+          dueText: formatMissingDue(item.dueAt),
+          overdue: true,
+        });
+      } else {
+        const due = formatDue(item.dueAt, now);
+        renderedItems.push({
+          title: item.title,
+          url: item.url,
+          dueText: due.text,
+          overdue: due.overdue,
+        });
+      }
     }
   }
 
-  const signature = JSON.stringify([scoreText, hoverOnly, renderedItems]);
+  const signature = JSON.stringify([scoreText, hoverOnly, counts, renderedItems]);
   const { host, container } = getOrCreateRoot(card);
   if (renderedSignatures.get(host) === signature) {
     return;
@@ -156,6 +197,35 @@ export function mountCardExtras(
     badge.textContent = scoreText;
     badge.setAttribute('aria-label', `${t.cards.gradeLabel}: ${scoreText}`);
     container.appendChild(badge);
+  }
+
+  if (counts !== null) {
+    const line = doc.createElement('div');
+    line.className = 'counts';
+    if (counts.emptyText !== null) {
+      const span = doc.createElement('span');
+      span.textContent = counts.emptyText;
+      line.appendChild(span);
+    } else {
+      if (counts.upcomingText !== null) {
+        const upcomingSpan = doc.createElement('span');
+        upcomingSpan.textContent = counts.upcomingText;
+        line.appendChild(upcomingSpan);
+      }
+      if (counts.upcomingText !== null && counts.missingText !== null) {
+        const sep = doc.createElement('span');
+        sep.setAttribute('aria-hidden', 'true');
+        sep.textContent = '·';
+        line.appendChild(sep);
+      }
+      if (counts.missingText !== null) {
+        const missingSpan = doc.createElement('span');
+        missingSpan.className = 'counts-missing';
+        missingSpan.textContent = counts.missingText;
+        line.appendChild(missingSpan);
+      }
+    }
+    container.appendChild(line);
   }
 
   if (renderedItems.length > 0) {

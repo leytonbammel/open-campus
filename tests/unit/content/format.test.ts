@@ -1,7 +1,15 @@
 import { describe, expect, test } from 'vitest';
-import { formatDue, formatScore, pickItems } from '../../../src/content/cards/format';
+import {
+  formatCardCounts,
+  formatDue,
+  formatMissingDue,
+  formatScore,
+  pickCardTodoItems,
+  pickItems,
+} from '../../../src/content/cards/format';
 import type { CourseScore, UpcomingItem } from '../../../src/lib/canvas/types';
 import { DEFAULT_CARD_SETTINGS, type CardSettings } from '../../../src/lib/storage/settings';
+import type { TodoItem, TodoModel } from '../../../src/lib/todo/model';
 import { makeUpcomingItem } from '../helpers/upcoming-item';
 
 const now = new Date(2026, 11, 3, 10, 0); // Thu Dec 3 2026 10:00 (America/Chicago)
@@ -97,5 +105,72 @@ describe('pickItems', () => {
 
     const picked = pickItems(items, '1', cs, now);
     expect(picked.map((i) => i.title)).toEqual(['Past due', 'Future']);
+  });
+});
+
+describe('formatMissingDue, formatCardCounts & pickCardTodoItems', () => {
+  test('formatMissingDue formats date or falls back to "missing"', () => {
+    expect(formatMissingDue(new Date(2026, 11, 2, 23, 59).toISOString())).toBe('missing · Dec 2');
+    expect(formatMissingDue('invalid')).toBe('missing');
+  });
+
+  test('formatCardCounts omits zero parts and returns Nothing due when both are zero', () => {
+    expect(formatCardCounts({ upcoming: 3, missing: 1 })).toEqual({
+      upcomingText: '3 upcoming',
+      missingText: '1 missing',
+      emptyText: null,
+    });
+    expect(formatCardCounts({ upcoming: 2, missing: 0 })).toEqual({
+      upcomingText: '2 upcoming',
+      missingText: null,
+      emptyText: null,
+    });
+    expect(formatCardCounts({ upcoming: 0, missing: 4 })).toEqual({
+      upcomingText: null,
+      missingText: '4 missing',
+      emptyText: null,
+    });
+    expect(formatCardCounts({ upcoming: 0, missing: 0 })).toEqual({
+      upcomingText: null,
+      missingText: null,
+      emptyText: 'Nothing due',
+    });
+  });
+
+  test('pickCardTodoItems places missing first when showPastDue is true, skips checked items, and caps at assignmentCount', () => {
+    const todo = (overrides: Partial<TodoItem>): TodoItem => ({
+      key: 'assignment:1',
+      plannableType: 'assignment',
+      id: '1',
+      assignmentId: '1',
+      courseId: '1',
+      title: 'Item',
+      dueAt: new Date(2026, 11, 4, 12, 0).toISOString(),
+      url: 'https://canvas.example.edu/courses/1/assignments/1',
+      overrideId: null,
+      section: 'upcoming',
+      checked: false,
+      ...overrides,
+    });
+
+    const model: TodoModel = {
+      missing: [
+        todo({ key: 'assignment:m1', id: 'm1', title: 'Missing 1', section: 'missing' }),
+        todo({ key: 'assignment:m2', id: 'm2', title: 'Missing Checked', section: 'missing', checked: true }),
+        todo({ key: 'assignment:m3', id: 'm3', courseId: '2', title: 'Other Course Missing', section: 'missing' }),
+      ],
+      upcoming: [
+        todo({ key: 'assignment:u1', id: 'u1', title: 'Upcoming 1', section: 'upcoming' }),
+        todo({ key: 'assignment:u2', id: 'u2', title: 'Upcoming 2', section: 'upcoming' }),
+      ],
+    };
+
+    expect(
+      pickCardTodoItems(model, '1', { showPastDue: true, assignmentCount: 2 }).map((i) => i.title),
+    ).toEqual(['Missing 1', 'Upcoming 1']);
+
+    expect(
+      pickCardTodoItems(model, '1', { showPastDue: false, assignmentCount: 2 }).map((i) => i.title),
+    ).toEqual(['Upcoming 1', 'Upcoming 2']);
   });
 });

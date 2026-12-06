@@ -5,14 +5,19 @@ import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { findCards } from '../../../src/content/cards/card-dom';
 import { mountCardExtras } from '../../../src/content/cards/card-extras';
 import { startCards } from '../../../src/content/cards/start-cards';
+import { getTodoStore, resetTodoStoreForTest } from '../../../src/content/todo/todo-store';
+import * as cache from '../../../src/lib/canvas/cache';
 import * as endpoints from '../../../src/lib/canvas/endpoints';
+import * as write from '../../../src/lib/canvas/write';
 import type { CourseScore, UpcomingItem } from '../../../src/lib/canvas/types';
 import { DEFAULT_CARD_SETTINGS, type CardSettings } from '../../../src/lib/storage/settings';
+import type { TodoItem, TodoModel } from '../../../src/lib/todo/model';
 import { makeUpcomingItem } from '../helpers/upcoming-item';
 
 const FIXTURE_PATH = resolve(process.cwd(), 'tests/fixtures/dom/dashboard-cards.html');
 const FIXTURE_HTML = readFileSync(FIXTURE_PATH, 'utf8');
 const NOW = new Date(2026, 11, 3, 10, 0); // Thu Dec 3 2026 10:00
+const EMPTY_MODEL: TodoModel = { missing: [], upcoming: [] };
 
 let stops: Array<() => void> = [];
 
@@ -46,6 +51,23 @@ function track(stop: () => void): () => void {
   return stop;
 }
 
+function makeTodoItem(overrides: Partial<TodoItem>): TodoItem {
+  return {
+    key: 'assignment:1',
+    plannableType: 'assignment',
+    id: '1',
+    assignmentId: '1',
+    courseId: '101',
+    title: 'Problem Set 1',
+    dueAt: new Date(2026, 11, 4, 17, 0).toISOString(),
+    url: 'https://canvas.example.edu/courses/101/assignments/1',
+    overrideId: null,
+    section: 'upcoming',
+    checked: false,
+    ...overrides,
+  };
+}
+
 async function flushFrame(): Promise<void> {
   await new Promise<void>((r) => setTimeout(r, 0));
   await new Promise<void>((r) => {
@@ -60,6 +82,7 @@ async function flushFrame(): Promise<void> {
 
 beforeEach(() => {
   fakeBrowser.reset();
+  resetTodoStoreForTest();
   document.documentElement.className = '';
   document.body.innerHTML = FIXTURE_HTML;
   stops = [];
@@ -69,6 +92,7 @@ beforeEach(() => {
 afterEach(() => {
   for (const stop of stops) stop();
   stops = [];
+  resetTodoStoreForTest();
   document.documentElement.className = '';
   document.body.innerHTML = '';
   vi.restoreAllMocks();
@@ -79,8 +103,8 @@ describe('mountCardExtras', () => {
     const [card] = findCards(document);
     const cs: CardSettings = { ...DEFAULT_CARD_SETTINGS, showGrades: true };
 
-    mountCardExtras(card!, { courseId: card!.courseId, score: 80, grade: null }, [], cs, NOW);
-    mountCardExtras(card!, { courseId: card!.courseId, score: 81, grade: null }, [], cs, NOW);
+    mountCardExtras(card!, { courseId: card!.courseId, score: 80, grade: null }, EMPTY_MODEL, cs, NOW);
+    mountCardExtras(card!, { courseId: card!.courseId, score: 81, grade: null }, EMPTY_MODEL, cs, NOW);
 
     expect(card!.el.querySelectorAll('oc-card-extras')).toHaveLength(1);
     expect(card!.el.querySelector('oc-card-extras')!.shadowRoot!.textContent).toContain('81%');
@@ -91,7 +115,7 @@ describe('mountCardExtras', () => {
     const [card] = findCards(document);
     const cs: CardSettings = { ...DEFAULT_CARD_SETTINGS, showGrades: true };
 
-    mountCardExtras(card!, { courseId: card!.courseId, score: null, grade: null }, [], cs, NOW);
+    mountCardExtras(card!, { courseId: card!.courseId, score: null, grade: null }, EMPTY_MODEL, cs, NOW);
 
     const shadow = card!.el.querySelector('oc-card-extras')!.shadowRoot!;
     expect(shadow.querySelector('.grade')).toBeNull();
@@ -107,7 +131,7 @@ describe('mountCardExtras', () => {
       gradesOnHover: true,
     };
 
-    mountCardExtras(card!, { courseId: card!.courseId, score: 93.5, grade: 'A' }, [], cs, NOW);
+    mountCardExtras(card!, { courseId: card!.courseId, score: 93.5, grade: 'A' }, EMPTY_MODEL, cs, NOW);
 
     const badge = card!.el.querySelector('oc-card-extras')!.shadowRoot!.querySelector('.grade')!;
     expect(badge.textContent).toBe('93.5%');
@@ -116,7 +140,7 @@ describe('mountCardExtras', () => {
     expect(card!.el.classList.contains('oc-card-extras-host')).toBe(true);
   });
 
-  test('renders upcoming assignments safely with textContent and noopener links', () => {
+  test('renders missing-first assignments safely with textContent, noopener links, and red missing label', () => {
     const [card] = findCards(document);
     const cs: CardSettings = {
       ...DEFAULT_CARD_SETTINGS,
@@ -124,28 +148,32 @@ describe('mountCardExtras', () => {
       showPastDue: true,
       assignmentCount: 3,
     };
-    const items: UpcomingItem[] = [
-      makeUpcomingItem({
-        id: '1',
-        courseId: card!.courseId,
-        title: '<b>Lab & 1</b>',
-        dueAt: new Date(2026, 11, 2, 23, 59).toISOString(),
-        url: 'https://canvas.example.edu/courses/101/assignments/1',
-        done: false,
-        missing: true,
-      }),
-      makeUpcomingItem({
-        id: '2',
-        courseId: card!.courseId,
-        title: 'Quiz 2',
-        dueAt: new Date(2026, 11, 3, 23, 59).toISOString(),
-        url: 'https://canvas.example.edu/courses/101/assignments/2',
-        done: false,
-        missing: false,
-      }),
-    ];
+    const model: TodoModel = {
+      missing: [
+        makeTodoItem({
+          key: 'assignment:1',
+          id: '1',
+          courseId: card!.courseId,
+          title: '<b>Lab & 1</b>',
+          dueAt: new Date(2026, 11, 2, 23, 59).toISOString(),
+          url: 'https://canvas.example.edu/courses/101/assignments/1',
+          section: 'missing',
+        }),
+      ],
+      upcoming: [
+        makeTodoItem({
+          key: 'assignment:2',
+          id: '2',
+          courseId: card!.courseId,
+          title: 'Quiz 2',
+          dueAt: new Date(2026, 11, 3, 23, 59).toISOString(),
+          url: 'https://canvas.example.edu/courses/101/assignments/2',
+          section: 'upcoming',
+        }),
+      ],
+    };
 
-    mountCardExtras(card!, undefined, items, cs, NOW);
+    mountCardExtras(card!, undefined, model, cs, NOW);
 
     const shadow = card!.el.querySelector('oc-card-extras')!.shadowRoot!;
     const links = shadow.querySelectorAll<HTMLAnchorElement>('a.assignment-link');
@@ -155,7 +183,7 @@ describe('mountCardExtras', () => {
     expect(links[0]!.hasAttribute('target')).toBe(false);
     expect(links[0]!.querySelector('b')).toBeNull();
     expect(links[0]!.textContent).toContain('<b>Lab & 1</b>');
-    expect(links[0]!.textContent).toContain('overdue · Dec 2');
+    expect(links[0]!.textContent).toContain('missing · Dec 2');
     expect(links[0]!.querySelector('.overdue')).not.toBeNull();
 
     expect(links[1]!.textContent).toContain('Quiz 2');
@@ -163,12 +191,40 @@ describe('mountCardExtras', () => {
     expect(links[1]!.querySelector('.overdue')).toBeNull();
   });
 
-  test('removes existing host when both showGrades and showAssignments are off', () => {
+  test('renders due and missing count line when showCounts is true and omits counts while model is null', () => {
+    const [card] = findCards(document);
+    const cs: CardSettings = { ...DEFAULT_CARD_SETTINGS, showCounts: true };
+
+    // Not ready yet: must not flash "Nothing due"
+    mountCardExtras(card!, undefined, null, cs, NOW);
+    const shadow = card!.el.querySelector('oc-card-extras')!.shadowRoot!;
+    expect(shadow.querySelector('.counts')).toBeNull();
+
+    // Ready with 0 items: shows "Nothing due"
+    mountCardExtras(card!, undefined, EMPTY_MODEL, cs, NOW);
+    expect(shadow.querySelector('.counts')?.textContent).toBe('Nothing due');
+
+    // Ready with 2 upcoming and 1 missing
+    const model: TodoModel = {
+      missing: [makeTodoItem({ key: 'assignment:m1', courseId: card!.courseId, section: 'missing' })],
+      upcoming: [
+        makeTodoItem({ key: 'assignment:u1', courseId: card!.courseId, section: 'upcoming' }),
+        makeTodoItem({ key: 'assignment:u2', courseId: card!.courseId, section: 'upcoming' }),
+      ],
+    };
+    mountCardExtras(card!, undefined, model, cs, NOW);
+    const countsEl = shadow.querySelector('.counts')!;
+    expect(countsEl.textContent).toContain('2 upcoming');
+    expect(countsEl.textContent).toContain('1 missing');
+    expect(countsEl.querySelector('.counts-missing')?.textContent).toBe('1 missing');
+  });
+
+  test('removes existing host when showGrades, showAssignments, and showCounts are all off', () => {
     const [card] = findCards(document);
     mountCardExtras(
       card!,
       { courseId: card!.courseId, score: 90, grade: null },
-      [],
+      EMPTY_MODEL,
       { ...DEFAULT_CARD_SETTINGS, showGrades: true },
       NOW,
     );
@@ -177,8 +233,8 @@ describe('mountCardExtras', () => {
     mountCardExtras(
       card!,
       { courseId: card!.courseId, score: 90, grade: null },
-      [],
-      { ...DEFAULT_CARD_SETTINGS, showGrades: false, showAssignments: false },
+      EMPTY_MODEL,
+      { ...DEFAULT_CARD_SETTINGS, showGrades: false, showAssignments: false, showCounts: false },
       NOW,
     );
     expect(card!.el.querySelector('oc-card-extras')).toBeNull();
@@ -193,25 +249,27 @@ describe('mountCardExtras', () => {
       showAssignments: true,
     };
     const score: CourseScore = { courseId: card!.courseId, score: 91, grade: 'A-' };
-    const items: UpcomingItem[] = [
-      makeUpcomingItem({
-        id: '5',
-        courseId: card!.courseId,
-        title: 'Problem Set 1',
-        dueAt: new Date(2026, 11, 4, 17, 0).toISOString(),
-        url: 'https://canvas.example.edu/courses/101/assignments/5',
-        done: false,
-        missing: false,
-      }),
-    ];
+    const model: TodoModel = {
+      missing: [],
+      upcoming: [
+        makeTodoItem({
+          key: 'assignment:5',
+          id: '5',
+          courseId: card!.courseId,
+          title: 'Problem Set 1',
+          dueAt: new Date(2026, 11, 4, 17, 0).toISOString(),
+          url: 'https://canvas.example.edu/courses/101/assignments/5',
+        }),
+      ],
+    };
 
-    mountCardExtras(card!, score, items, cs, NOW);
+    mountCardExtras(card!, score, model, cs, NOW);
     const shadow = card!.el.querySelector('oc-card-extras')!.shadowRoot!;
     const link = shadow.querySelector<HTMLAnchorElement>('a.assignment-link')!;
     link.focus();
     expect(shadow.activeElement).toBe(link);
 
-    mountCardExtras(card!, score, items, cs, NOW);
+    mountCardExtras(card!, score, model, cs, NOW);
 
     const linkAfter = shadow.querySelector<HTMLAnchorElement>('a.assignment-link')!;
     expect(linkAfter).toBe(link);
@@ -220,15 +278,35 @@ describe('mountCardExtras', () => {
 });
 
 describe('startCards extras integration', () => {
-  test('does not fetch when both showGrades and showAssignments are off', async () => {
+  function mockTodoEndpoints(plannerItems: UpcomingItem[], missingItems: UpcomingItem[] = []) {
+    const coursesSpy = vi.spyOn(endpoints, 'getActiveCourses').mockResolvedValue({
+      items: [
+        { courseId: '101', name: 'Intro CS', courseCode: 'CS 101' },
+        { courseId: '102', name: 'Calc II', courseCode: 'MATH 202' },
+      ],
+      complete: true,
+    });
+    const plannerSpy = vi.spyOn(endpoints, 'getCalendarPlannerItems').mockResolvedValue({
+      items: plannerItems,
+      complete: true,
+    });
+    const missingSpy = vi.spyOn(endpoints, 'getMissingSubmissions').mockResolvedValue({
+      items: missingItems,
+      complete: true,
+    });
+    return { coursesSpy, plannerSpy, missingSpy };
+  }
+
+  test('does not fetch when showGrades, showAssignments, and showCounts are all off', async () => {
     const scoresSpy = vi.spyOn(endpoints, 'getCourseScores').mockResolvedValue(new Map());
-    const itemsSpy = vi.spyOn(endpoints, 'getUpcomingItems').mockResolvedValue([]);
+    const { plannerSpy } = mockTodoEndpoints([]);
 
     await fakeBrowser.storage.sync.set({
       cardSettings: {
         ...DEFAULT_CARD_SETTINGS,
         showGrades: false,
         showAssignments: false,
+        showCounts: false,
       },
     });
 
@@ -236,242 +314,86 @@ describe('startCards extras integration', () => {
     await flushFrame();
 
     expect(scoresSpy).not.toHaveBeenCalled();
-    expect(itemsSpy).not.toHaveBeenCalled();
+    expect(plannerSpy).not.toHaveBeenCalled();
     expect(document.querySelectorAll('oc-card-extras')).toHaveLength(0);
   });
 
-  test('fetches once per page load and renders grades and assignments', async () => {
+  test('fetches once via shared todo-store and updates card counts immediately when an item is checked off', async () => {
     const scores = new Map<string, CourseScore>([
       ['101', { courseId: '101', score: 92.5, grade: 'A-' }],
     ]);
+    const pastDue = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
     const futureDue = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
-    const items: UpcomingItem[] = [
+
+    const scoresSpy = vi.spyOn(endpoints, 'getCourseScores').mockResolvedValue(scores);
+    const { plannerSpy } = mockTodoEndpoints([
       makeUpcomingItem({
         id: '10',
+        assignmentId: '10',
         courseId: '101',
         title: 'Homework 1',
         dueAt: futureDue,
         url: 'https://canvas.example.edu/courses/101/assignments/10',
-        done: false,
-        missing: false,
       }),
-    ];
-
-    const scoresSpy = vi.spyOn(endpoints, 'getCourseScores').mockResolvedValue(scores);
-    const itemsSpy = vi.spyOn(endpoints, 'getUpcomingItems').mockResolvedValue(items);
-
-    await fakeBrowser.storage.sync.set({
-      cardSettings: {
-        ...DEFAULT_CARD_SETTINGS,
-        showGrades: true,
-        showAssignments: true,
-        showPastDue: false,
-      },
-    });
-
-    track(startCards(document));
-    await flushFrame();
-
-    expect(scoresSpy).toHaveBeenCalledTimes(1);
-    expect(itemsSpy).toHaveBeenCalledTimes(1);
-
-    const fromArg = itemsSpy.mock.calls[0]![0]!;
-    expect(fromArg.getHours()).toBe(0);
-    expect(fromArg.getMinutes()).toBe(0);
-    expect(fromArg.getSeconds()).toBe(0);
-    expect(fromArg.getMilliseconds()).toBe(0);
-
-    const [c0] = findCards(document);
-    const shadow = c0!.el.querySelector('oc-card-extras')!.shadowRoot!;
-    expect(shadow.textContent).toContain('92.5%');
-    expect(shadow.textContent).toContain('Homework 1');
-
-    // Trigger a DOM mutation — should not refetch
-    const dummy = document.createElement('div');
-    document.body.appendChild(dummy);
-    await flushFrame();
-
-    expect(scoresSpy).toHaveBeenCalledTimes(1);
-    expect(itemsSpy).toHaveBeenCalledTimes(1);
-  });
-
-  test('fetches items once with (today - 14 days) even as showPastDue toggles on/off/on', async () => {
-    const pastDue = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
-    const futureDue = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString();
-    const itemsSpy = vi.spyOn(endpoints, 'getUpcomingItems').mockResolvedValue([
       makeUpcomingItem({
-        id: '1',
+        id: '11',
+        assignmentId: '11',
         courseId: '101',
         title: 'Late Lab',
         dueAt: pastDue,
-        url: 'https://canvas.example.edu/courses/101/assignments/1',
-        done: false,
         missing: true,
-      }),
-      makeUpcomingItem({
-        id: '2',
-        courseId: '101',
-        title: 'Upcoming Quiz',
-        dueAt: futureDue,
-        url: 'https://canvas.example.edu/courses/101/assignments/2',
-        done: false,
-        missing: false,
+        url: 'https://canvas.example.edu/courses/101/assignments/11',
       }),
     ]);
-    vi.spyOn(endpoints, 'getCourseScores').mockResolvedValue(new Map());
-
-    const today = new Date();
-    const expectedFrom = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 14);
-
-    await fakeBrowser.storage.sync.set({
-      cardSettings: {
-        ...DEFAULT_CARD_SETTINGS,
-        showAssignments: true,
-        showPastDue: false,
-      },
-    });
-
-    track(startCards(document));
-    await flushFrame();
-
-    expect(itemsSpy).toHaveBeenCalledTimes(1);
-    expect(itemsSpy.mock.calls[0]![0]!.getTime()).toBe(expectedFrom.getTime());
-
-    const [c0] = findCards(document);
-    const getText = () => c0!.el.querySelector('oc-card-extras')!.shadowRoot!.textContent ?? '';
-    expect(getText()).toContain('Upcoming Quiz');
-    expect(getText()).not.toContain('Late Lab');
-
-    // Turn showPastDue on
-    await fakeBrowser.storage.sync.set({
-      cardSettings: {
-        ...DEFAULT_CARD_SETTINGS,
-        showAssignments: true,
-        showPastDue: true,
-      },
-    });
-    await flushFrame();
-
-    expect(itemsSpy).toHaveBeenCalledTimes(1);
-    expect(getText()).toContain('Late Lab');
-    expect(getText()).toContain('Upcoming Quiz');
-
-    // Turn showPastDue off
-    await fakeBrowser.storage.sync.set({
-      cardSettings: {
-        ...DEFAULT_CARD_SETTINGS,
-        showAssignments: true,
-        showPastDue: false,
-      },
-    });
-    await flushFrame();
-
-    expect(itemsSpy).toHaveBeenCalledTimes(1);
-    expect(getText()).not.toContain('Late Lab');
-    expect(getText()).toContain('Upcoming Quiz');
-
-    // Turn showPastDue on again
-    await fakeBrowser.storage.sync.set({
-      cardSettings: {
-        ...DEFAULT_CARD_SETTINGS,
-        showAssignments: true,
-        showPastDue: true,
-      },
-    });
-    await flushFrame();
-
-    expect(itemsSpy).toHaveBeenCalledTimes(1);
-    expect(getText()).toContain('Late Lab');
-  });
-
-  test('fetches when a setting turns on later and removes hosts when both turn off', async () => {
-    const scoresSpy = vi
-      .spyOn(endpoints, 'getCourseScores')
-      .mockResolvedValue(new Map([['101', { courseId: '101', score: 88, grade: 'B+' }]]));
-    const itemsSpy = vi.spyOn(endpoints, 'getUpcomingItems').mockResolvedValue([]);
-
-    await fakeBrowser.storage.sync.set({
-      cardSettings: {
-        ...DEFAULT_CARD_SETTINGS,
-        showGrades: false,
-        showAssignments: false,
-      },
-    });
-
-    track(startCards(document));
-    await flushFrame();
-    expect(scoresSpy).not.toHaveBeenCalled();
+    vi.spyOn(write, 'setPlannerComplete').mockResolvedValue({ overrideId: '77' });
+    vi.spyOn(cache, 'invalidateCached').mockResolvedValue();
 
     await fakeBrowser.storage.sync.set({
       cardSettings: {
         ...DEFAULT_CARD_SETTINGS,
         showGrades: true,
-        showAssignments: false,
+        showCounts: true,
+        showAssignments: true,
+        showPastDue: true,
       },
     });
+
+    track(startCards(document));
     await flushFrame();
 
     expect(scoresSpy).toHaveBeenCalledTimes(1);
-    expect(itemsSpy).not.toHaveBeenCalled();
-    const [c0] = findCards(document);
-    expect(c0!.el.querySelector('oc-card-extras')!.shadowRoot!.textContent).toContain('88%');
-
-    await fakeBrowser.storage.sync.set({
-      cardSettings: {
-        ...DEFAULT_CARD_SETTINGS,
-        showGrades: false,
-        showAssignments: false,
-      },
-    });
-    await flushFrame();
-
-    expect(document.querySelectorAll('oc-card-extras')).toHaveLength(0);
-  });
-
-  test('still renders assignments if getCourseScores fails', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    vi.spyOn(endpoints, 'getCourseScores').mockRejectedValue(new Error('network error'));
-    const futureDue = new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString();
-    vi.spyOn(endpoints, 'getUpcomingItems').mockResolvedValue([
-      makeUpcomingItem({
-        id: '20',
-        courseId: '101',
-        title: 'Essay Draft',
-        dueAt: futureDue,
-        url: 'https://canvas.example.edu/courses/101/assignments/20',
-        done: false,
-        missing: false,
-      }),
-    ]);
-
-    await fakeBrowser.storage.sync.set({
-      cardSettings: {
-        ...DEFAULT_CARD_SETTINGS,
-        showGrades: true,
-        showAssignments: true,
-      },
-    });
-
-    track(startCards(document));
-    await flushFrame();
+    expect(plannerSpy).toHaveBeenCalledTimes(1);
 
     const [c0] = findCards(document);
-    const shadow = c0!.el.querySelector('oc-card-extras')!.shadowRoot!;
-    expect(shadow.querySelector('.grade')).toBeNull();
-    expect(shadow.textContent).toContain('Essay Draft');
+    const getText = () => c0!.el.querySelector('oc-card-extras')!.shadowRoot!.textContent ?? '';
+    expect(getText()).toContain('92.5%');
+    expect(getText()).toContain('1 upcoming');
+    expect(getText()).toContain('1 missing');
+    expect(getText()).toContain('Late Lab');
+    expect(getText()).toContain('Homework 1');
+
+    // Checking off the missing item in the shared store immediately updates the card count and list
+    await getTodoStore().toggle('assignment:11', true);
+    await flushFrame();
+
+    expect(getText()).toContain('1 upcoming');
+    expect(getText()).not.toContain('1 missing');
+    expect(getText()).not.toContain('Late Lab');
   });
 
-  test('still renders grades if getUpcomingItems fails', async () => {
+  test('still renders grades if todo-store fails to load', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.spyOn(endpoints, 'getCourseScores').mockResolvedValue(
       new Map([['101', { courseId: '101', score: 95, grade: 'A' }]]),
     );
-    vi.spyOn(endpoints, 'getUpcomingItems').mockRejectedValue(new Error('network error'));
+    vi.spyOn(endpoints, 'getActiveCourses').mockRejectedValue(new Error('network error'));
+    vi.spyOn(endpoints, 'getCalendarPlannerItems').mockResolvedValue({ items: [], complete: true });
 
     await fakeBrowser.storage.sync.set({
       cardSettings: {
         ...DEFAULT_CARD_SETTINGS,
         showGrades: true,
+        showCounts: true,
         showAssignments: true,
       },
     });
@@ -482,41 +404,7 @@ describe('startCards extras integration', () => {
     const [c0] = findCards(document);
     const shadow = c0!.el.querySelector('oc-card-extras')!.shadowRoot!;
     expect(shadow.querySelector('.grade')!.textContent).toBe('95%');
-    expect(shadow.querySelector('.assignments')).toBeNull();
-  });
-
-  test('handles synchronous throw from getUpcomingItems without breaking grades', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    vi.spyOn(endpoints, 'getCourseScores').mockResolvedValue(
-      new Map([['101', { courseId: '101', score: 97, grade: 'A+' }]]),
-    );
-    vi.spyOn(endpoints, 'getUpcomingItems').mockImplementation(() => {
-      throw new Error('sync failure');
-    });
-
-    await fakeBrowser.storage.sync.set({
-      cardSettings: {
-        ...DEFAULT_CARD_SETTINGS,
-        showGrades: false,
-        showAssignments: false,
-      },
-    });
-
-    expect(() => track(startCards(document))).not.toThrow();
-    await flushFrame();
-
-    await fakeBrowser.storage.sync.set({
-      cardSettings: {
-        ...DEFAULT_CARD_SETTINGS,
-        showGrades: true,
-        showAssignments: true,
-      },
-    });
-    await flushFrame();
-
-    const [c0] = findCards(document);
-    const shadow = c0!.el.querySelector('oc-card-extras')!.shadowRoot!;
-    expect(shadow.querySelector('.grade')!.textContent).toBe('97%');
+    expect(shadow.querySelector('.counts')).toBeNull();
     expect(shadow.querySelector('.assignments')).toBeNull();
   });
 });
