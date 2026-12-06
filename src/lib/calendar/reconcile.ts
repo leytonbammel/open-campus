@@ -1,3 +1,4 @@
+import { DELETE_RECORD_RETENTION_MS } from './config';
 import { eventEndMs, eventStartMs, type GoogleEventBody } from './mapper';
 
 export interface DesiredEvent {
@@ -27,7 +28,10 @@ export interface ReconcileInput {
   desired: readonly DesiredEvent[];
   /** The extension calendar's events in the window, listed with `showDeleted=true`. */
   existing: readonly ExistingGoogleEvent[];
-  /** Google event id → epoch ms, for events this extension deleted. */
+  /**
+   * This calendar's records of events this extension deleted: Google event id → epoch ms, the later
+   * of the event's old end and the deletion.
+   */
   deletedByExtension: Readonly<Record<string, number>>;
 }
 
@@ -38,8 +42,13 @@ export type ReconcileOp =
 
 export interface ReconcilePlan {
   ops: ReconcileOp[];
-  /** `deletedByExtension` ids whose recorded time has passed. */
+  /** `deletedByExtension` ids recorded more than DELETE_RECORD_RETENTION_MS ago. */
   pruneDeletedIds: string[];
+}
+
+/** True when a deletion record (see `ReconcileInput.deletedByExtension`) is past its retention. */
+export function isDeleteRecordExpired(recordedMs: number, nowMs: number): boolean {
+  return recordedMs + DELETE_RECORD_RETENTION_MS < nowMs;
 }
 
 type EventTime = { dateTime?: string; date?: string } | undefined;
@@ -134,7 +143,7 @@ export function computeReconcilePlan(input: ReconcileInput): ReconcilePlan {
   }
 
   const pruneDeletedIds = Object.entries(deletedByExtension)
-    .filter(([, ms]) => ms < nowMs)
+    .filter(([, ms]) => isDeleteRecordExpired(ms, nowMs))
     .map(([id]) => id);
 
   return { ops, pruneDeletedIds };

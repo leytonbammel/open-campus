@@ -64,8 +64,12 @@ export interface CalendarState {
   /** Last successful sync per Canvas origin and user, keyed by `sourceKey(origin, userId)`. */
   lastSyncBySource: Record<string, SourceSyncRecord>;
   coursesByOrigin: Record<string, ActiveCourse[]>;
-  /** Google event id → epoch ms, for events this extension deleted (see the spec's "Reconciling"). */
-  deletedByExtension: Record<string, number>;
+  /**
+   * Events this extension deleted (see the spec's "Reconciling"): calendar id → Google event id →
+   * epoch ms, the later of the event's old end and the deletion. Keyed by calendar so another
+   * account's calendar never matches; kept across Disconnect unless the calendar is deleted.
+   */
+  deletedByExtension: Record<string, Record<string, number>>;
 }
 
 export const DEFAULT_CALENDAR_STATE: CalendarState = {
@@ -171,7 +175,8 @@ const CALENDAR_STATE_VALIDATORS: Validators<CalendarState> = {
     isRecord(r) && finite(r.at) && finite(r.eventCount) ? { at: r.at, eventCount: r.eventCount } : undefined,
   ),
   coursesByOrigin: validRecord(cleanActiveCourses),
-  deletedByExtension: validRecord((t) => (finite(t) ? t : undefined)),
+  // The pre-release flat shape (event id → ms) has no inner records, so it is dropped here.
+  deletedByExtension: validRecord(validRecord((t) => (finite(t) ? t : undefined))),
 };
 
 export async function getCalendarSettings(): Promise<CalendarSettings> {

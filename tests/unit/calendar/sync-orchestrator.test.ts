@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { browser } from 'wxt/browser';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
-import { SYNC_THROTTLE_MS } from '../../../src/lib/calendar/config';
+import { DELETE_RECORD_RETENTION_MS, SYNC_THROTTLE_MS } from '../../../src/lib/calendar/config';
 import { deriveEventId } from '../../../src/lib/calendar/event-id';
 import { GoogleApiError, GoogleUnauthorizedError, type GoogleCalendar } from '../../../src/lib/calendar/google-api';
 import { GoogleAuthError } from '../../../src/lib/calendar/google-auth';
@@ -25,6 +25,7 @@ import type { CanvasSnapshot, SnapshotReply } from '../../../src/lib/messages';
 import {
   DEFAULT_CALENDAR_SETTINGS,
   DEFAULT_CALENDAR_STATE,
+  courseKey,
   getCalendarState,
   getSyncedCalendarId,
   setSyncedCalendarId,
@@ -366,12 +367,14 @@ describe('connectCalendar', () => {
     expect((await getCalendarState()).status).toBe('disconnected');
   });
 
-  test('connecting a different account resets the previous account bookkeeping', async () => {
+  test('connecting a different account resets the previous account bookkeeping but keeps deletion records', async () => {
+    // Deletion records are keyed by calendar id, so the other account's calendar has none.
+    const records = { [CAL_ID]: { oldid: NOW.getTime() } };
     await connectState({
       lastSyncAt: 1,
       lastEventCount: 3,
       lastSyncBySource: { [sourceKey(ORIGIN, USER)]: { at: 1, eventCount: 3 } },
-      deletedByExtension: { oldid: 9 },
+      deletedByExtension: records,
     });
     fake.email = 'other@gmail.com';
     await expect(connectCalendar()).resolves.toEqual({ ok: true, email: 'other@gmail.com' });
@@ -381,7 +384,7 @@ describe('connectCalendar', () => {
       lastSyncAt: null,
       lastEventCount: 0,
       lastSyncBySource: {},
-      deletedByExtension: {},
+      deletedByExtension: records,
     });
   });
 });
@@ -684,7 +687,7 @@ describe('syncSnapshot', () => {
     // Earlier today: listed, owned, in the past, and gone from the snapshot.
     const pastToday = item('pt', 7, { dueAt: localIso(7, 8, 0) });
     const pastTodayId = await seedSynced(pastToday);
-    await connectState({ deletedByExtension: { [ourDeleteId]: NOW.getTime() + 86_400_000 } });
+    await connectState({ deletedByExtension: { [CAL_ID]: { [ourDeleteId]: NOW.getTime() + 86_400_000 } } });
 
     const result = await syncSnapshot(snapshot([userDeleted, ourDelete, extended]), 'manual', now);
 
@@ -716,17 +719,22 @@ describe('syncSnapshot', () => {
     expect(fake.event(id)?.status).toBe('confirmed');
   });
 
-  test('syncSnapshot writes deletedByExtension BEFORE calling deleteEvent, removes un-cancelled ids, and prunes past ids', async () => {
+  test('syncSnapshot writes deletedByExtension BEFORE calling deleteEvent, removes un-cancelled ids, and prunes ids past the retention period', async () => {
     const gone = item('gone', 20);
     const goneId = await seedSynced(gone);
     const back = item('back', 21);
     const backId = await seedSynced(back, { status: 'cancelled' });
+    const expired = NOW.getTime() - DELETE_RECORD_RETENTION_MS - 1000;
+    const recentPast = NOW.getTime() - 1000;
     await connectState({
-      deletedByExtension: { [backId]: NOW.getTime() + 1000, oldpast: NOW.getTime() - 1000 },
+      deletedByExtension: {
+        [CAL_ID]: { [backId]: NOW.getTime() + 1000, oldpast: expired, recentpast: recentPast },
+        'other-cal@group.calendar.google.com': { otherold: expired, otherkept: recentPast },
+      },
     });
     const recordedAtDelete: Array<number | undefined> = [];
     fake.hook = async (op, id) => {
-      if (op === 'delete') recordedAtDelete.push((await getCalendarState()).deletedByExtension[id]);
+      if (op === 'delete') recordedAtDelete.push((await getCalendarState()).deletedByExtension[CAL_ID]?.[id]);
     };
 
     await syncSnapshot(snapshot([back]), 'manual', now);
@@ -735,7 +743,10 @@ describe('syncSnapshot', () => {
     expect(recordedAtDelete).toEqual([goneEndMs]);
     expect(fake.event(goneId)?.status).toBe('cancelled');
     expect(fake.event(backId)?.status).toBe('confirmed');
-    expect((await getCalendarState()).deletedByExtension).toEqual({ [goneId]: goneEndMs });
+    expect((await getCalendarState()).deletedByExtension).toEqual({
+      [CAL_ID]: { recentpast: recentPast, [goneId]: goneEndMs },
+      'other-cal@group.calendar.google.com': { otherkept: recentPast },
+    });
   });
 
   test('a DELETE that fails (not 404/410) removes its deletedByExtension record and fails the sync', async () => {
@@ -897,7 +908,7 @@ describe('syncSnapshot', () => {
   test('a stale deletedByExtension record on a live event is dropped, so a later user delete stays deleted', async () => {
     const it = item('st', 12);
     const id = await seedSynced(it);
-    await connectState({ deletedByExtension: { [id]: NOW.getTime() + 86_400_000 } });
+    await connectState({ deletedByExtension: { [CAL_ID]: { [id]: NOW.getTime() + 86_400_000 } } });
 
     await syncSnapshot(snapshot([it]), 'manual', now);
     expect((await getCalendarState()).deletedByExtension).toEqual({});
@@ -964,6 +975,98 @@ describe('syncSnapshot', () => {
     await disconnectCalendar(false);
     expect(requested[0]).toBe('oc-calendar-sync');
     expect(violations).toEqual([]);
+  });
+});
+
+// =============================================================================================
+describe('deletion records over time and across Disconnect', () => {
+  const OTHER_CAL = 'other-cal@group.calendar.google.com';
+
+  /** A snapshot fetched at `at`, with the window starting that day. */
+  function snapshotAt(at: Date, items: UpcomingItem[], weeks = 4): CanvasSnapshot {
+    const { start, end } = computeSyncWindow(at, weeks);
+    return {
+      ...snapshot(items),
+      fetchedAt: at.getTime(),
+      windowStartIso: start.toISOString(),
+      windowEndIso: end.toISOString(),
+    };
+  }
+
+  test('Disconnect keeps deletion records when the calendar is kept or its delete fails, and drops a deleted calendar\'s records', async () => {
+    const records = { [CAL_ID]: { e1: NOW.getTime() }, [OTHER_CAL]: { e2: NOW.getTime() } };
+
+    await connectState({ deletedByExtension: records });
+    await disconnectCalendar(false);
+    expect(await getCalendarState()).toEqual({ ...DEFAULT_CALENDAR_STATE, deletedByExtension: records });
+
+    await connectState({ deletedByExtension: records });
+    fake.hook = (op) => {
+      if (op === 'deleteCalendar') throw new GoogleApiError(500, 'backendError', 'Google API failed with HTTP 500');
+    };
+    await disconnectCalendar(true);
+    expect((await getCalendarState()).deletedByExtension).toEqual(records);
+
+    await connectState({ deletedByExtension: records });
+    fake.hook = () => {};
+    await disconnectCalendar(true);
+    expect(fake.calendars.has(CAL_ID)).toBe(false);
+    expect(await getCalendarState()).toEqual({
+      ...DEFAULT_CALENDAR_STATE,
+      deletedByExtension: { [OTHER_CAL]: { e2: NOW.getTime() } },
+    });
+  });
+
+  test('an event deleted because its due date moved past the window is un-cancelled once the new date is in the window, after the old date has passed; a user-deleted one stays deleted', async () => {
+    await connectState();
+    const original = item('mv', 10);
+    const userDeletedOriginal = item('ud', 11);
+    const id = await idOf(original);
+    const udId = await idOf(userDeletedOriginal);
+    await syncSnapshot(snapshot([original, userDeletedOriginal]), 'manual', now);
+    fake.event(udId)!.status = 'cancelled'; // the user deletes it in Google
+
+    // Canvas moves both due dates to mid-January, past the window (it ends 4 Jan).
+    const moved = item('mv', 46);
+    const udMoved = item('ud', 47);
+    await expect(syncSnapshot(snapshot([moved, udMoved]), 'manual', now)).resolves.toEqual({ ok: true, eventCount: 0 });
+    expect(fake.event(id)?.status).toBe('cancelled');
+
+    // 20 Dec: the old due dates (and the old events' ends) have passed, and the new ones are in the
+    // window. The old events start before the listed range, so their inserts hit 409.
+    const later = new Date(2026, 11, 20, 10, 0);
+    await expect(syncSnapshot(snapshotAt(later, [moved, udMoved]), 'manual', () => later)).resolves.toEqual({
+      ok: true,
+      eventCount: 1,
+    });
+    expect(fake.event(id)).toMatchObject({ ...bodyOf(moved), status: 'confirmed' });
+    expect(fake.event(udId)?.status).toBe('cancelled');
+    expect(fake.updates.map((u) => u.id)).toEqual([id]);
+    expect((await getCalendarState()).deletedByExtension).toEqual({});
+  });
+
+  test('after Disconnect (keep calendar) and reconnecting the same account, an event removed by turning its course off comes back when the course is turned on; a user-deleted one stays deleted', async () => {
+    await connectState();
+    const a = item('a', 12);
+    const ud = item('ud', 13);
+    const aId = await idOf(a);
+    const udId = await idOf(ud);
+    await syncSnapshot(snapshot([a, ud]), 'manual', now);
+    fake.event(udId)!.status = 'cancelled'; // the user deletes it in Google
+
+    await updateCalendarSettings({ disabledCourses: { [courseKey(ORIGIN, COURSE.courseId)]: true } });
+    await syncSnapshot(snapshot([a, ud]), 'settings', now);
+    expect(fake.event(aId)?.status).toBe('cancelled');
+
+    await expect(disconnectCalendar(false)).resolves.toEqual({ ok: true });
+    await expect(connectCalendar()).resolves.toEqual({ ok: true, email: EMAIL });
+    expect(fake.created).toEqual([]);
+
+    await updateCalendarSettings({ disabledCourses: {} });
+    await expect(syncSnapshot(snapshot([a, ud]), 'settings', now)).resolves.toEqual({ ok: true, eventCount: 1 });
+    expect(fake.event(aId)).toMatchObject({ ...bodyOf(a), status: 'confirmed' });
+    expect(fake.event(udId)?.status).toBe('cancelled');
+    expect((await getCalendarState()).deletedByExtension).toEqual({});
   });
 });
 

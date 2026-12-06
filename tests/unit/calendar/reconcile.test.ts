@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { DELETE_RECORD_RETENTION_MS } from '../../../src/lib/calendar/config';
 import {
   computeReconcilePlan,
   type DesiredEvent,
@@ -425,19 +426,22 @@ describe('computeReconcilePlan', () => {
     expect(plan.ops).toEqual([{ kind: 'update', id: 'ocextended', body: extended, uncancel: false }]);
   });
 
-  test('returns past deletedByExtension ids in pruneDeletedIds while keeping future ids', () => {
+  test('returns deletedByExtension ids recorded more than the retention period ago in pruneDeletedIds', () => {
     const plan = computeReconcilePlan(
       input({
         deletedByExtension: {
-          ocold: Date.parse('2026-12-01T00:00:00.000Z'),
-          ocjustpast: NOW.getTime() - 1,
-          ocnow: NOW.getTime(),
+          ocold: NOW.getTime() - DELETE_RECORD_RETENTION_MS - 86_400_000,
+          ocjustexpired: NOW.getTime() - DELETE_RECORD_RETENTION_MS - 1,
+          ocretentionnow: NOW.getTime() - DELETE_RECORD_RETENTION_MS,
+          // A past event's record is kept: its item may come back when its due date moves.
+          ocpast: Date.parse('2026-12-01T00:00:00.000Z'),
           ocfuture: Date.parse('2026-12-20T00:00:00.000Z'),
         },
       }),
     );
 
-    expect([...plan.pruneDeletedIds].sort()).toEqual(['ocjustpast', 'ocold']);
+    expect(DELETE_RECORD_RETENTION_MS).toBe(180 * 24 * 60 * 60 * 1000);
+    expect([...plan.pruneDeletedIds].sort()).toEqual(['ocjustexpired', 'ocold']);
     expect(plan.ops).toEqual([]);
   });
 });

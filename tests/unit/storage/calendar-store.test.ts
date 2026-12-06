@@ -182,13 +182,20 @@ describe('calendar state', () => {
       lastEventCount: 23,
       lastSyncBySource: { [sourceKey(ORIGIN, '42')]: { at: 400, eventCount: 23 } },
       coursesByOrigin: { [ORIGIN]: [{ courseId: '101', name: 'Biology', courseCode: 'BIO 101' }] },
-      deletedByExtension: { abc123: 1_700_000_000_000 },
+      deletedByExtension: { 'cal-1@group.calendar.google.com': { abc123: 1_700_000_000_000 } },
     };
     expect(await updateCalendarState(full)).toEqual(full);
     expect(await getCalendarState()).toEqual(full);
     const stored = await fakeBrowser.storage.local.get('calendarState');
     expect(stored.calendarState).toEqual(full);
     expect(await fakeBrowser.storage.sync.get('calendarState')).toEqual({});
+  });
+
+  test('drops the old flat deletedByExtension shape (event id → ms) without failing', async () => {
+    await fakeBrowser.storage.local.set({
+      calendarState: { connected: true, deletedByExtension: { e1: 10, e2: 20 } },
+    });
+    expect(await getCalendarState()).toEqual({ ...DEFAULT_CALENDAR_STATE, connected: true });
   });
 
   test('clears syncStartedAt whenever status is not syncing', async () => {
@@ -207,7 +214,7 @@ describe('calendar state', () => {
         lastEventCount: -3,
         lastSyncBySource: { good: { at: 1, eventCount: 2 }, bad: { at: 'x', eventCount: 2 } },
         coursesByOrigin: { [ORIGIN]: [{ courseId: '1', name: 'A', courseCode: 'A1' }, { courseId: 2 }], bad: 'x' },
-        deletedByExtension: { e1: 10, e2: 'never' },
+        deletedByExtension: { cal1: { e1: 10, e2: 'never' }, cal2: 'x' },
       },
     });
     expect(await getCalendarState()).toEqual({
@@ -215,7 +222,7 @@ describe('calendar state', () => {
       notice: 'calendar-recreated',
       lastSyncBySource: { good: { at: 1, eventCount: 2 } },
       coursesByOrigin: { [ORIGIN]: [{ courseId: '1', name: 'A', courseCode: 'A1' }] },
-      deletedByExtension: { e1: 10 },
+      deletedByExtension: { cal1: { e1: 10 } },
     });
     const next = await updateCalendarState({ status: 'nope' as never, lastError: 'boom' });
     expect(next.status).toBe('disconnected');

@@ -42,7 +42,13 @@ import {
   type SessionToken,
 } from './google-auth';
 import { addWeeksIso, eventStartMs, isSyncableItem, mapItemToEventBody, type GoogleEventBody } from './mapper';
-import { computeReconcilePlan, type DesiredEvent, type ExistingGoogleEvent, type ReconcileOp } from './reconcile';
+import {
+  computeReconcilePlan,
+  isDeleteRecordExpired,
+  type DesiredEvent,
+  type ExistingGoogleEvent,
+  type ReconcileOp,
+} from './reconcile';
 
 // The background worker's calendar sync: connecting and disconnecting Google, and reconciling
 // Canvas snapshots against the extension's "Canvas" calendar. Connect, disconnect and each sync
@@ -179,8 +185,11 @@ async function finishConnect(token: string): Promise<CalendarActionResult> {
     const { recreated } = await resolveCanvasCalendar(token, email);
     await bindSessionTokenAccount(token, email);
     await updateCalendarState((current) => ({
-      // Another account's sync records and deletions don't apply to this one.
-      ...(sameAccount(current.accountEmail, email!) ? current : DEFAULT_CALENDAR_STATE),
+      // Another account's sync records don't apply to this one. Deletion records are keyed by
+      // calendar id, so they are always kept: a reconnect can still bring back our deletions.
+      ...(sameAccount(current.accountEmail, email!)
+        ? current
+        : { ...DEFAULT_CALENDAR_STATE, deletedByExtension: current.deletedByExtension }),
       connected: true,
       accountEmail: email!,
       status: 'idle',
@@ -208,6 +217,10 @@ async function deleteCanvasCalendar(token: string | null, email: string | null):
     if (token === null) return false;
     await deleteCalendar(token, calendarId);
     await setSyncedCalendarId(email, null);
+    await updateCalendarState((prev) => {
+      const { [calendarId]: _deleted, ...deletedByExtension } = prev.deletedByExtension;
+      return { ...prev, deletedByExtension };
+    });
     return true;
   } catch {
     return false;
@@ -217,7 +230,9 @@ async function deleteCanvasCalendar(token: string | null, email: string | null):
 /**
  * Revokes Google access and clears the local account state. With `deleteCalendarFlag`, deletes the
  * Canvas calendar first; if that fails the disconnect still happens, with a notice telling the
- * user to remove the calendar in Google. Never opens a sign-in window.
+ * user to remove the calendar in Google. Deletion records of a calendar that still exists are
+ * kept, so events this extension deleted can come back after a reconnect. Never opens a sign-in
+ * window.
  */
 export function disconnectCalendar(deleteCalendarFlag: boolean): Promise<CalendarActionResult> {
   return withNamedLock(CALENDAR_SYNC_LOCK, async () => {
@@ -226,8 +241,9 @@ export function disconnectCalendar(deleteCalendarFlag: boolean): Promise<Calenda
     const token = await getValidAccessToken(accountEmail).catch(() => null);
     const deleteFailed = deleteCalendarFlag && !(await deleteCanvasCalendar(token, accountEmail));
     await revokeGoogleToken(token);
-    await updateCalendarState(() => ({
+    await updateCalendarState((prev) => ({
       ...DEFAULT_CALENDAR_STATE,
+      deletedByExtension: prev.deletedByExtension,
       notice: deleteFailed ? 'calendar-delete-failed' : null,
     }));
     return { ok: true };
@@ -238,10 +254,31 @@ export function disconnectCalendar(deleteCalendarFlag: boolean): Promise<Calenda
 // Sync
 // ---------------------------------------------------------------------------------------------
 
-function forgetDeletedIds(ids: readonly string[]): Promise<unknown> {
+type DeleteRecords = CalendarState['deletedByExtension'];
+
+/** The calendar's records of events this extension deleted: event id → epoch ms. */
+function recordsOf(state: CalendarState, calendarId: string): Readonly<Record<string, number>> {
+  return state.deletedByExtension[calendarId] ?? {};
+}
+
+function hasExpiredRecords(all: DeleteRecords, nowMs: number): boolean {
+  return Object.values(all).some((records) => Object.values(records).some((ms) => isDeleteRecordExpired(ms, nowMs)));
+}
+
+/**
+ * Forgets `ids` from the calendar's deletion records and, given `nowMs`, every calendar's expired
+ * records. A calendar left with no records is dropped.
+ */
+function forgetDeletedIds(calendarId: string, ids: readonly string[], nowMs?: number): Promise<unknown> {
   return updateCalendarState((prev) => {
-    const deletedByExtension = { ...prev.deletedByExtension };
-    for (const id of ids) delete deletedByExtension[id];
+    const deletedByExtension: DeleteRecords = {};
+    for (const [calId, records] of Object.entries(prev.deletedByExtension)) {
+      const kept = Object.entries(records).filter(
+        ([id, ms]) =>
+          !(calId === calendarId && ids.includes(id)) && !(nowMs !== undefined && isDeleteRecordExpired(ms, nowMs)),
+      );
+      if (kept.length > 0) deletedByExtension[calId] = Object.fromEntries(kept);
+    }
     return { ...prev, deletedByExtension };
   });
 }
@@ -276,37 +313,42 @@ async function insertOrResolveConflict(
     return 'applied';
   }
   if (current.status === 'cancelled') {
-    const { deletedByExtension } = await getCalendarState();
-    if (!Object.hasOwn(deletedByExtension, id)) return 'skipped'; // the user deleted it
+    if (!Object.hasOwn(recordsOf(await getCalendarState(), calendarId), id)) return 'skipped'; // the user deleted it
     await updateEvent(token, calendarId, id, body);
-    await forgetDeletedIds([id]);
+    await forgetDeletedIds(calendarId, [id]);
     return 'applied';
   }
   await updateEvent(token, calendarId, id, body);
   return 'applied';
 }
 
-async function applyOp(token: string, calendarId: string, op: ReconcileOp): Promise<OpOutcome> {
+async function applyOp(token: string, calendarId: string, op: ReconcileOp, now: () => Date): Promise<OpOutcome> {
   switch (op.kind) {
     case 'insert':
       return insertOrResolveConflict(token, calendarId, op.id, op.body);
     case 'update':
       await updateEvent(token, calendarId, op.id, op.body);
-      if (op.uncancel) await forgetDeletedIds([op.id]);
+      if (op.uncancel) await forgetDeletedIds(calendarId, [op.id]);
       return 'applied';
-    case 'delete':
+    case 'delete': {
       // Recorded first, so a crash mid-delete can't leave our delete looking like the user's.
+      // The record's time is the later of the event's end and the deletion; see DELETE_RECORD_RETENTION_MS.
+      const recordedMs = Math.max(op.endTimeMs, now().getTime());
       await updateCalendarState((prev) => ({
         ...prev,
-        deletedByExtension: { ...prev.deletedByExtension, [op.id]: op.endTimeMs },
+        deletedByExtension: {
+          ...prev.deletedByExtension,
+          [calendarId]: { ...prev.deletedByExtension[calendarId], [op.id]: recordedMs },
+        },
       }));
       try {
         await deleteEvent(token, calendarId, op.id); // 404/410 count as deleted
       } catch (err) {
-        await forgetDeletedIds([op.id]);
+        await forgetDeletedIds(calendarId, [op.id]);
         throw err;
       }
       return 'applied';
+    }
   }
 }
 
@@ -374,23 +416,28 @@ async function reconcileOnce(
   // A record for an event Google lists as live is stale (a crash between the record and the
   // DELETE or after an un-cancel, or the user restored it): keeping it would let a later
   // user delete look like ours and be undone.
-  const { deletedByExtension } = await getCalendarState();
+  const state = await getCalendarState();
+  const deletedByExtension = recordsOf(state, calendarId);
   const staleIds = existing
     .filter((e) => e.status !== 'cancelled' && Object.hasOwn(deletedByExtension, e.id))
     .map((e) => e.id);
+  const planNow = now();
   const plan = computeReconcilePlan({
     origin: snapshot.origin,
     userId: snapshot.userId,
-    now: now(),
+    now: planNow,
     snapshotComplete,
     desired,
     existing,
     deletedByExtension,
   });
+  // Expired records of other calendars (another account's, or one deleted in Google) go too.
   const forget = [...staleIds, ...plan.pruneDeletedIds];
-  if (forget.length > 0) await forgetDeletedIds(forget);
+  if (forget.length > 0 || hasExpiredRecords(state.deletedByExtension, planNow.getTime())) {
+    await forgetDeletedIds(calendarId, forget, planNow.getTime());
+  }
 
-  const outcomes = await runWithConcurrency(plan.ops.map((op) => () => applyOp(token, calendarId, op)));
+  const outcomes = await runWithConcurrency(plan.ops.map((op) => () => applyOp(token, calendarId, op, now)));
 
   // Events the user deleted in Google stay deleted, so they don't count.
   const existingById = new Map(existing.map((e) => [e.id, e]));

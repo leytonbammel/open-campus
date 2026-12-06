@@ -21,6 +21,12 @@ export const MIN_WINDOW_WEEKS = 1;
 export const MAX_WINDOW_WEEKS = 8;
 export const SYNC_THROTTLE_MS = 30 * 60 * 1000;
 export const STALE_SYNC_MS = 5 * 60 * 1000;
+/**
+ * How long a record of an event this extension deleted is kept, counted from the later of the
+ * event's old end and the deletion. The record is what lets the event come back (un-cancel) when
+ * its item returns, e.g. after a due date moved past the window and back into it.
+ */
+export const DELETE_RECORD_RETENTION_MS = 180 * 24 * 60 * 60 * 1000;
 
 export function isGoogleConfigured(): boolean {
   return GOOGLE_CLIENT_ID.trim().length > 0;
