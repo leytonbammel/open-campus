@@ -279,6 +279,7 @@ export const t = {
     license: 'MIT License',
     repoLabel: 'Source code',
     repoLinkText: 'GitHub repository',
-    privacy: 'open-canvas never sends your data anywhere.',
+    privacy:
+      'open-canvas sends nothing to servers of ours. Your Canvas items are sent only to your own Google Calendar, and only if you choose to connect it.',
   },
 } as const;

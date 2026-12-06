@@ -78,7 +78,9 @@ describe('Side panel App', () => {
     fireEvent.click(screen.getByRole('tab', { name: t.sidepanel.tabs.about }));
     expect(screen.getByText('0.1.0')).toBeTruthy();
     expect(screen.getByText('MIT License')).toBeTruthy();
-    expect(screen.getByText('open-canvas never sends your data anywhere.')).toBeTruthy();
+    const privacyText = screen.getByText(/servers of ours/);
+    expect(privacyText.textContent).toMatch(/Google Calendar/);
+    expect(privacyText.textContent).toBe(t.about.privacy);
 
     const repoLink = screen.getByRole('link', { name: t.about.repoLinkText }) as HTMLAnchorElement;
     expect(repoLink.href).toBe(REPO_URL);

@@ -7,7 +7,8 @@ Themes and dashboard upgrades for Canvas LMS. Free, open source, and built for C
 - **Themes:** 8 built-in presets (Paper, Meadow, Dune, Harbor, Midnight, Graphite, Pine, and Plum; Harbor and Graphite use a Google Font, marked **Google Font** in the theme lists), unlimited custom themes, a theme editor with live preview in your open Canvas tab, and import/export via `.json` file or shareable text code (`oc1:...`).
 - **Dark mode:** Pick separate light and dark themes and choose when dark mode is active: Always, Never, Match device, or Schedule. A schedule is a daily window in local time (start and end, which may cross midnight) that repeats every day; a start equal to the end means dark mode never turns on.
 - **Dashboard cards:** Customize course card colors and image URLs (from your theme or per-course), toggle card header gradients, condensed cards, and image color overlays, show current grades (with an optional hover-only mode), display upcoming assignments (with configurable count and optional past-due items), and enable a full-width dashboard layout.
-- **Popup and side panel:** Use the toolbar popup for quick theme switching, dark mode toggles, and enabling custom school domains; open the side panel for the full theme editor, card customization, dark mode schedule, and site management.
+- **Popup and side panel:** Use the toolbar popup for quick theme switching, dark mode toggles, Google Calendar sync status / **Sync now**, and enabling custom school domains; open the side panel for the full theme editor, card customization, dark mode schedule, Google Calendar sync settings, and site management.
+- **Google Calendar sync (optional):** Sync upcoming Canvas assignments, quizzes, graded discussions, and Canvas calendar events into a dedicated **"Canvas"** secondary calendar in Google Calendar with customizable reminders.
 - **Custom school domains:** Works automatically on `*.instructure.com` sites. If your school hosts Canvas on its own domain, open it and click **Use on this site** in the popup to grant access one site at a time.
 - **Covered pages:** Themes the Canvas navigation shared by every page (the global nav sidebar and its slide-out tray) and these pages:
   - Dashboard (and Dashboard with global nav tray open)
@@ -40,27 +41,50 @@ Requires **Node 22** and **pnpm**.
 
 For development with live reload, run `pnpm dev` and load `.output/chrome-mv3-dev` (or the output directory printed by WXT).
 
+## Google Calendar sync
+
+Google Calendar sync is optional and off until you click **Connect Google Calendar** in the side panel's **Calendar** tab.
+
+- **Dedicated calendar:** Creates one secondary calendar named **"Canvas"** in your Google Calendar and only ever modifies calendars it created. Your primary calendar and other calendars are never read or touched.
+- **What syncs:** Upcoming assignments, quizzes, graded discussions, and Canvas calendar events (course and personal) from your active courses within your chosen lookahead window (default **4 weeks**, configurable from **1 to 8 weeks**). Items with no due date are skipped.
+- **Reminders & completion:** Sets popup reminders on every synced event (default **1 week**, **24 hours**, **6 hours**, and **1 hour** before; up to 5 reminders, up to 4 weeks before; all-day events get one reminder at 9:00 the day before). Submitted, graded, or completed assignments/quizzes are prefixed with `✓ ` and have their reminders removed.
+- **Per-course control & deletes:** Toggle individual courses on or off in the side panel. Events you manually delete in Google Calendar stay deleted on future syncs.
+- **When sync runs:** Automatically when you load a Canvas page if more than 30 minutes have passed since the last sync, or immediately via **Sync now** in the side panel or toolbar popup (requires an open Canvas tab).
+- **Any Google account:** Sign-in uses `chrome.identity.launchWebAuthFlow`, so you can connect any Google account without signing in to Chrome. Note that some school-managed Google Workspace accounts block third-party apps; if yours does, connect a personal Google account instead.
+- **Disconnecting:** Open the side panel → **Calendar** tab → **Disconnect**. You will be asked whether to keep or delete the **"Canvas"** calendar (defaulting to **keep**), and the extension revokes its Google token. You can also revoke access anytime at [https://myaccount.google.com/permissions](https://myaccount.google.com/permissions).
+- **Known limitation (reinstall):** Under the narrow `calendar.app.created` scope, Google does not let the extension list your calendars. open-canvas finds its **"Canvas"** calendar again only through the calendar ID stored in `chrome.storage.sync`. If that record is lost (for example, reinstalling the extension without Chrome Sync enabled, or clearing sync storage), the next connect creates a new **"Canvas"** calendar and the old one remains in Google Calendar for you to delete manually.
+
+For setting up your own Google Cloud OAuth client during development, see [docs/google-cloud-setup.md](docs/google-cloud-setup.md). For Google OAuth verification materials, see [docs/google-verification.md](docs/google-verification.md).
+
 ## Privacy
 
-open-canvas has no accounts, no backend servers, no analytics, and no telemetry.
+See the full [Privacy Policy](PRIVACY.md).
+
+open-canvas has no accounts, no backend servers, no analytics, no telemetry, and no third-party data sharing.
 
 The only network requests the production build (`pnpm build`) makes are:
-- **Your own Canvas site:** Same-origin API requests using your existing browser session to fetch course grades and upcoming assignments for dashboard cards.
+- **Your own Canvas site:** Same-origin API requests using your existing browser session to fetch course grades, upcoming assignments, and Canvas calendar events.
+- **Google (only after you click "Connect Google Calendar", and only from the background service worker):**
+  - `https://accounts.google.com/` — OAuth sign-in and silent token renewal.
+  - `https://www.googleapis.com/` — Google Calendar API v3 (for the **"Canvas"** calendar only) and OAuth2 userinfo (to read the connected account's email address).
+  - `https://oauth2.googleapis.com/` — Token revocation when you disconnect.
 - **Google Fonts:** Requested only when the active theme uses a font: one you picked in the theme editor, or the Harbor (Inter) and Graphite (Work Sans) presets. The default presets, Paper and Midnight, load no font.
 - **Image URLs you provide:** Loaded when your active theme or a course card uses an image URL you entered or imported.
 
 Development builds (`pnpm build:dev`) also include the page-capture tool, which fetches the stylesheets of the Canvas page you capture so they can be saved with the snapshot.
 
-All data stays in Chrome storage on your browser:
-- `chrome.storage.sync` stores your settings (active themes, dark mode preferences, and card settings).
-- `chrome.storage.local` stores saved custom themes, theme caches, and local course/API caches.
+Google sign-in uses the OAuth implicit flow (`chrome.identity.launchWebAuthFlow`) with **no refresh token**. All data stays in Chrome storage on your browser:
+- `chrome.storage.session` (memory only, never written to disk) stores the short-lived Google OAuth access token (and transient UI state).
+- `chrome.storage.sync` stores your theme, dark mode, and card settings, plus `calendarSettings` (reminders, sync window, disabled courses) and `calendarIds` (per-account **"Canvas"** calendar IDs).
+- `chrome.storage.local` stores saved custom themes, theme caches, local course/API caches, and `calendarState` (connection state, connected account email, sync timestamps/counts, course lists, and `deletedByExtension` records).
 
 ### Permissions
 
-- `storage`: Saves your settings, custom themes, and local caches in Chrome storage.
-- `sidePanel`: Opens the full settings and theme editor in Chrome's side panel.
+- `storage`: Saves your settings, custom themes, sync state, and local caches in Chrome storage.
+- `sidePanel`: Opens the full settings, theme editor, and Google Calendar controls in Chrome's side panel.
 - `scripting`: Registers the content script and theme styles for custom school domains you opt into, so Chrome runs them there.
 - `activeTab`: When you open the popup, it reads the current tab's URL to decide whether to offer "Use on this site" for that origin.
+- `identity`: Runs Google OAuth sign-in (`chrome.identity.launchWebAuthFlow`) only when you choose to connect Google Calendar. No Google host permissions are requested.
 - `https://*.instructure.com/*` (host access): Automatically themes standard Instructure-hosted Canvas sites.
 - `https://*/*` (optional host access): Requested one origin at a time only when you explicitly grant access to a custom school domain.
 
@@ -112,6 +136,16 @@ Run `pnpm build`, load the production build (`.output/chrome-mv3`, not `chrome-m
 - (g) Exporting a theme code and importing it into a fresh profile works.
 - (h) On a custom-domain Canvas (if available), "Use on this site" in the popup grants access and themes the page after reload.
 - (i) Hover/focus states on course navigation, the sidebar buttons and module rows look right on a dark theme.
+
+For the **Google Calendar sync** checks below, build with `OC_STRICT_HOSTS=1 pnpm build:dev` and load `.output/chrome-mv3-dev` (this keeps production host permissions without `<all_urls>`, proving Google CORS works, while retaining the stable dev extension ID whose redirect URI is registered in Google Cloud). Verify on a live Canvas and Google account:
+
+- (j) **Connect:** Side panel → **Calendar** → **Connect Google Calendar** completes sign-in, displays the connected email, and creates the **"Canvas"** calendar.
+- (k) **First sync:** Upcoming assignments, quizzes, and Canvas calendar events appear in Google Calendar with reminders and links back to Canvas.
+- (l) **Popup Sync now:** Clicking **Sync now** in the toolbar popup runs a sync and updates the popup's sync status line.
+- (m) **Move a due date:** Changing an item's due date in Canvas and syncing moves the event in Google Calendar.
+- (n) **Submit / complete:** Submitting or marking an assignment complete in Canvas and syncing adds the `✓ ` prefix and removes its reminders.
+- (o) **Delete in Google:** Deleting a synced event in Google Calendar and syncing again keeps the event deleted.
+- (p) **Disconnect:** Clicking **Disconnect** shows the keep/delete prompt (defaulting to keep), revokes the token, and returns to the disconnected state.
 
 ## Trademark & License
 
