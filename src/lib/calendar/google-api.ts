@@ -10,6 +10,8 @@ const API_BASE = 'https://www.googleapis.com/calendar/v3';
 const USERINFO_URL = 'https://www.googleapis.com/oauth2/v3/userinfo';
 /** Largest page Google allows for events.list. */
 const EVENTS_PAGE_SIZE = '2500';
+/** Most events.list pages read for one window; real calendars need one. Past it the list fails. */
+const MAX_EVENT_PAGES = 20;
 const MAX_RETRIES = 5;
 const BASE_BACKOFF_MS = 500;
 const MAX_JITTER_MS = 250;
@@ -53,6 +55,14 @@ export interface GoogleApiOptions {
 
 type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
 
+interface SendOptions extends GoogleApiOptions {
+  /**
+   * False for a request that is not idempotent: a 5xx may come after Google applied it, so it is
+   * not retried. Rate limits (429, rate-limit 403) mean "not processed" and are still retried.
+   */
+  retryServerErrors?: boolean;
+}
+
 const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /** Google's error reason (e.g. "notFound", "rateLimitExceeded"), or '' when the body has none. */
@@ -77,12 +87,15 @@ function retryAfterMs(response: Response): number {
   return Number.isFinite(at) ? Math.max(0, at - Date.now()) : 0;
 }
 
-function isRetryable(status: number, reason: string): boolean {
-  return status === 429 || status >= 500 || (status === 403 && RATE_LIMIT_REASONS.has(reason));
+function isRetryable(status: number, reason: string, retryServerErrors: boolean): boolean {
+  return (
+    status === 429 || (retryServerErrors && status >= 500) || (status === 403 && RATE_LIMIT_REASONS.has(reason))
+  );
 }
 
 /**
- * Sends one API request, retrying rate limits and server errors with exponential backoff.
+ * Sends one API request, retrying rate limits and (unless `retryServerErrors` is false) server
+ * errors with exponential backoff.
  * Resolves with the successful response; any other outcome throws GoogleApiError, whose
  * message names only the method, path and status (never the token or Google's text).
  */
@@ -90,10 +103,11 @@ async function send(
   token: string,
   method: Method,
   url: string,
-  opts: GoogleApiOptions | undefined,
+  opts: SendOptions | undefined,
   body?: unknown,
 ): Promise<Response> {
   const sleep = opts?.sleep ?? defaultSleep;
+  const retryServerErrors = opts?.retryServerErrors ?? true;
   const random = opts?.random ?? Math.random;
   const where = `${method} ${new URL(url).pathname}`;
   const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
@@ -117,7 +131,7 @@ async function send(
     const reason = await readReason(response);
     const failure = `Google API ${where} failed with HTTP ${status}${reason ? ` (${reason})` : ''}`;
     if (status === 401) throw new GoogleUnauthorizedError(reason, failure);
-    if (!isRetryable(status, reason) || attempt >= MAX_RETRIES) {
+    if (!isRetryable(status, reason, retryServerErrors) || attempt >= MAX_RETRIES) {
       throw new GoogleApiError(status, reason, failure);
     }
 
@@ -138,7 +152,7 @@ async function sendJson<T>(
   token: string,
   method: Method,
   url: string,
-  opts: GoogleApiOptions | undefined,
+  opts: SendOptions | undefined,
   body?: unknown,
 ): Promise<T> {
   return (await (await send(token, method, url, opts, body)).json()) as T;
@@ -175,6 +189,10 @@ export async function getCalendar(
   return data && toCalendar(data);
 }
 
+/**
+ * Creates a calendar. A 5xx is not retried: Google may have created the calendar anyway, and a
+ * retry would leave a second "Canvas" calendar the extension can't find again.
+ */
 export async function createCalendar(
   token: string,
   summary: string,
@@ -182,7 +200,8 @@ export async function createCalendar(
   timeZone: string,
   opts?: GoogleApiOptions,
 ): Promise<GoogleCalendar> {
-  const data = await sendJson<GoogleCalendar>(token, 'POST', `${API_BASE}/calendars`, opts, {
+  const sendOpts: SendOptions = { ...opts, retryServerErrors: false };
+  const data = await sendJson<GoogleCalendar>(token, 'POST', `${API_BASE}/calendars`, sendOpts, {
     summary,
     description,
     timeZone,
@@ -201,7 +220,8 @@ export async function deleteCalendar(
 
 /**
  * Every event in the window, cancelled ones included (`showDeleted=true`), across all pages.
- * Throws GoogleApiError with status 404 when the calendar itself is gone.
+ * Throws GoogleApiError with status 404 when the calendar itself is gone, and throws rather than
+ * return a partial list when there are more than MAX_EVENT_PAGES pages.
  */
 export async function listEventsInWindow(
   token: string,
@@ -212,7 +232,11 @@ export async function listEventsInWindow(
 ): Promise<ExistingGoogleEvent[]> {
   const events: ExistingGoogleEvent[] = [];
   let pageToken: string | undefined;
+  let pages = 0;
   do {
+    if (pages++ >= MAX_EVENT_PAGES) {
+      throw new GoogleApiError(0, 'too-many-pages', `Google API events list has more than ${MAX_EVENT_PAGES} pages`);
+    }
     const url = new URL(eventsUrl(calendarId));
     url.searchParams.set('showDeleted', 'true');
     url.searchParams.set('singleEvents', 'true');

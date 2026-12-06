@@ -183,6 +183,27 @@ describe('events', () => {
     expect(second.searchParams.get('timeMin')).toBe(timeMin);
   });
 
+  test('listEventsInWindow reads at most 20 pages and throws past that instead of returning a partial list', async () => {
+    fetchMock.mockImplementation(async () =>
+      jsonResponse({ status: 200, body: { items: [{ id: 'evt', status: 'confirmed' }], nextPageToken: 'again' } }),
+    );
+    const err = await listEventsInWindow(TOKEN, CAL_ID, 'a', 'b', noSleep).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(GoogleApiError);
+    expect(String((err as Error).message)).not.toContain(TOKEN);
+    expect(fetchMock).toHaveBeenCalledTimes(20);
+  });
+
+  test('listEventsInWindow returns all events when the last page is exactly the 20th', async () => {
+    for (let page = 1; page <= 20; page++) {
+      replyWith({
+        status: 200,
+        body: { items: [{ id: `evt${page}` }], ...(page < 20 ? { nextPageToken: `p${page + 1}` } : {}) },
+      });
+    }
+    const events = await listEventsInWindow(TOKEN, CAL_ID, 'a', 'b', noSleep);
+    expect(events).toHaveLength(20);
+  });
+
   test('listEventsInWindow throws GoogleApiError with status 404 when the calendar is gone', async () => {
     replyWith(googleError(404, 'notFound'));
 
@@ -235,6 +256,29 @@ describe('calendars', () => {
       description: 'Created by open-canvas',
       timeZone: 'America/Chicago',
     });
+  });
+
+  test('createCalendar never retries a 5xx (POST /calendars is not idempotent) but still retries rate limits', async () => {
+    replyWith(googleError(503, 'backendError'));
+    const sleep = vi.fn(async (_ms: number) => {});
+    const err = await createCalendar(TOKEN, 'Canvas', 'Created by open-canvas', 'UTC', { sleep, random: () => 0 }).catch(
+      (e: unknown) => e,
+    );
+    expect(err).toBeInstanceOf(GoogleApiError);
+    expect(err).toMatchObject({ status: 503, reason: 'backendError' });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(sleep).not.toHaveBeenCalled();
+
+    fetchMock.mockClear();
+    replyWith(
+      googleError(429, 'rateLimitExceeded'),
+      googleError(403, 'userRateLimitExceeded'),
+      { status: 200, body: { id: CAL_ID, summary: 'Canvas' } },
+    );
+    await expect(
+      createCalendar(TOKEN, 'Canvas', 'Created by open-canvas', 'UTC', { sleep, random: () => 0 }),
+    ).resolves.toMatchObject({ id: CAL_ID });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
   test('never calls calendarList (403 under calendar.app.created)', async () => {
