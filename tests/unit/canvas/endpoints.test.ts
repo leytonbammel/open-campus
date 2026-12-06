@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import dashboardCardsFixture from '../../fixtures/canvas/dashboard_cards.json';
 import coursesTotalScoresFixture from '../../fixtures/canvas/courses_total_scores.json';
+import missingSubmissionsFixture from '../../fixtures/canvas/missing_submissions.json';
 import plannerItemsFixture from '../../fixtures/canvas/planner_items.json';
 
 vi.mock('../../../src/lib/canvas/api', () => ({
@@ -19,6 +20,7 @@ import {
   getCalendarPlannerItems,
   getCourseScores,
   getDashboardCards,
+  getMissingSubmissions,
   getUpcomingItems,
 } from '../../../src/lib/canvas/endpoints';
 
@@ -104,6 +106,9 @@ describe('getUpcomingItems', () => {
       id: '5001',
       plannableType: 'assignment',
       courseId: '101',
+      assignmentId: '5001',
+      overrideId: null,
+      markedComplete: false,
       title: 'Problem Set 4',
       dueAt: '2026-12-05T23:59:00Z',
       startAt: null,
@@ -118,13 +123,21 @@ describe('getUpcomingItems', () => {
     });
     expect(items.find((i) => i.title === 'Submitted essay')?.done).toBe(true);
     expect(items.find((i) => i.title === 'Submitted essay')?.completed).toBe(true);
-    expect(items.find((i) => i.title === 'Graded quiz')?.done).toBe(true);
-    expect(items.find((i) => i.title === 'Graded quiz')?.completed).toBe(true);
+    expect(items.find((i) => i.title === 'Graded quiz')).toMatchObject({
+      done: true,
+      completed: true,
+      assignmentId: '7000',
+      overrideId: null,
+      markedComplete: false,
+    });
     expect(items.find((i) => i.title === 'Missing lab')?.missing).toBe(true);
     expect(items.find((i) => i.title === 'Missing lab')?.done).toBe(false);
     expect(items.find((i) => i.title === 'Marked complete reading')).toMatchObject({
       id: '5005',
       plannableType: 'discussion_topic',
+      assignmentId: null,
+      overrideId: '91',
+      markedComplete: true,
       isGraded: false,
       completed: false,
       done: true,
@@ -140,6 +153,9 @@ describe('getUpcomingItems', () => {
       id: '5007',
       plannableType: 'calendar_event',
       courseId: null,
+      assignmentId: null,
+      overrideId: null,
+      markedComplete: false,
       title: 'Office hours',
       dueAt: '2026-12-09T16:00:00Z',
       startAt: '2026-12-09T16:00:00Z',
@@ -156,6 +172,9 @@ describe('getUpcomingItems', () => {
       id: '5008',
       plannableType: 'assignment',
       courseId: '101',
+      assignmentId: '5008',
+      overrideId: null,
+      markedComplete: false,
       title: 'External phishing link',
       dueAt: null,
       startAt: null,
@@ -172,6 +191,9 @@ describe('getUpcomingItems', () => {
       id: '5010',
       plannableType: 'discussion_topic',
       courseId: '102',
+      assignmentId: '7001',
+      overrideId: null,
+      markedComplete: false,
       title: 'Graded discussion',
       dueAt: '2026-12-10T23:59:00Z',
       startAt: null,
@@ -188,6 +210,9 @@ describe('getUpcomingItems', () => {
       id: '5011',
       plannableType: 'planner_note',
       courseId: null,
+      assignmentId: null,
+      overrideId: null,
+      markedComplete: false,
       title: 'Study for midterm',
       dueAt: '2026-12-11T15:00:00Z',
       startAt: null,
@@ -496,5 +521,128 @@ describe('endpoint paths, cache keys, and TTLs', () => {
     expect(mockCanvasGetAll).toHaveBeenLastCalledWith(
       '/api/v1/planner/items?start_date=2026-12-04T02:00:00.000Z&per_page=100',
     );
+  });
+});
+
+describe('getMissingSubmissions', () => {
+  test('skips fetch and returns empty complete result when courseIds is empty', async () => {
+    const result = await getMissingSubmissions([]);
+    expect(result).toEqual({ items: [], complete: true });
+    expect(mockCached).not.toHaveBeenCalled();
+    expect(mockCanvasGetAllComplete).not.toHaveBeenCalled();
+  });
+
+  test('fetches with sorted deduplicated course_ids[], maps assignment/quiz/discussion items, and caches under missing:<ids>', async () => {
+    mockCanvasGetAllComplete.mockResolvedValueOnce({
+      items: missingSubmissionsFixture,
+      complete: true,
+    });
+
+    const result = await getMissingSubmissions(['102', '101', '102']);
+
+    expect(mockCached).toHaveBeenLastCalledWith('missing:101,102', FIVE_MIN, expect.any(Function));
+    expect(mockCanvasGetAllComplete).toHaveBeenLastCalledWith(
+      '/api/v1/users/self/missing_submissions?include[]=planner_overrides&filter[]=submittable&per_page=100&course_ids[]=101&course_ids[]=102',
+    );
+    expect(result).toEqual({
+      complete: true,
+      items: [
+        {
+          id: '8001',
+          plannableType: 'assignment',
+          courseId: '101',
+          assignmentId: '8001',
+          overrideId: null,
+          markedComplete: false,
+          title: 'Old Essay',
+          dueAt: '2026-10-15T23:59:00Z',
+          startAt: null,
+          endAt: null,
+          allDay: false,
+          location: null,
+          isGraded: true,
+          completed: false,
+          url: `${location.origin}/courses/101/assignments/8001`,
+          done: false,
+          missing: true,
+        },
+        {
+          id: '9002',
+          plannableType: 'quiz',
+          courseId: '101',
+          assignmentId: '8002',
+          overrideId: null,
+          markedComplete: false,
+          title: 'Missing Midterm Quiz',
+          dueAt: '2026-10-20T18:00:00Z',
+          startAt: null,
+          endAt: null,
+          allDay: false,
+          location: null,
+          isGraded: true,
+          completed: false,
+          url: `${location.origin}/courses/101/quizzes/9002`,
+          done: false,
+          missing: true,
+        },
+        {
+          id: '9003',
+          plannableType: 'discussion_topic',
+          courseId: '102',
+          assignmentId: '8003',
+          overrideId: null,
+          markedComplete: false,
+          title: 'Missing Discussion',
+          dueAt: '2026-10-25T23:59:00Z',
+          startAt: null,
+          endAt: null,
+          allDay: false,
+          location: null,
+          isGraded: true,
+          completed: false,
+          url: `${location.origin}/courses/102/discussion_topics/9003`,
+          done: false,
+          missing: true,
+        },
+        {
+          id: '8004',
+          plannableType: 'assignment',
+          courseId: '102',
+          assignmentId: '8004',
+          overrideId: '305',
+          markedComplete: true,
+          title: 'Already Checked Off Missing',
+          dueAt: '2026-10-10T23:59:00Z',
+          startAt: null,
+          endAt: null,
+          allDay: false,
+          location: null,
+          isGraded: true,
+          completed: true,
+          url: `${location.origin}/courses/102/assignments/8004`,
+          done: true,
+          missing: true,
+        },
+      ],
+    });
+  });
+
+  test('passes bypassCache and marks complete:false when malformed items are dropped', async () => {
+    mockCanvasGetAllComplete.mockResolvedValueOnce({
+      items: [missingSubmissionsFixture[0], { id: 999 }, null],
+      complete: true,
+    });
+
+    const result = await getMissingSubmissions(['101'], { bypassCache: true });
+
+    expect(mockCached).toHaveBeenLastCalledWith(
+      'missing:101',
+      FIVE_MIN,
+      expect.any(Function),
+      Date.now,
+      { bypassCache: true },
+    );
+    expect(result.items).toHaveLength(1);
+    expect(result.complete).toBe(false);
   });
 });

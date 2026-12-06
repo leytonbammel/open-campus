@@ -25,6 +25,9 @@ export interface UpcomingItem {
   id: string;
   plannableType: PlannableType;
   courseId: string | null;
+  assignmentId: string | null;
+  overrideId: string | null;
+  markedComplete: boolean;
   title: string;
   dueAt: string | null;
   startAt: string | null;

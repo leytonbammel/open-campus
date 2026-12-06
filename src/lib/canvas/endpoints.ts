@@ -145,6 +145,10 @@ function mapUpcomingItem(raw: unknown): UpcomingItem | null {
   const plannableType = toPlannableType(raw.plannable_type);
   const submissions = isRecord(raw.submissions) ? raw.submissions : null;
   const override = isRecord(raw.planner_override) ? raw.planner_override : null;
+  const assignmentId =
+    plannableType === 'assignment' ? id : toId(raw.plannable.assignment_id);
+  const overrideId = toId(override?.id);
+  const markedComplete = override?.marked_complete === true;
   const isNonWork = plannableType === 'announcement' || plannableType === 'calendar_event';
   const isGraded =
     plannableType === 'assignment' ||
@@ -152,7 +156,7 @@ function mapUpcomingItem(raw: unknown): UpcomingItem | null {
     (plannableType === 'discussion_topic' &&
       (raw.plannable.assignment_id != null || submissions !== null));
   const rawCompleted =
-    override?.marked_complete === true ||
+    markedComplete ||
     submissions?.submitted === true ||
     submissions?.graded === true;
 
@@ -160,6 +164,9 @@ function mapUpcomingItem(raw: unknown): UpcomingItem | null {
     id,
     plannableType,
     courseId: toId(raw.course_id),
+    assignmentId,
+    overrideId,
+    markedComplete,
     title,
     dueAt:
       typeof raw.plannable_date === 'string' && raw.plannable_date.length > 0
@@ -247,4 +254,88 @@ export function getActiveCourses(
   return options?.bypassCache
     ? cached('active_courses', ACTIVE_COURSES_TTL_MS, load, Date.now, { bypassCache: true })
     : cached('active_courses', ACTIVE_COURSES_TTL_MS, load);
+}
+
+function mapMissingSubmission(raw: unknown): UpcomingItem | null {
+  if (!isRecord(raw)) return null;
+  const assignmentId = toId(raw.id);
+  const title = toNonEmptyString(raw.name);
+  if (!assignmentId || !title) return null;
+
+  const quizId = toId(raw.quiz_id);
+  const discussionId = isRecord(raw.discussion_topic) ? toId(raw.discussion_topic.id) : null;
+
+  let plannableType: PlannableType;
+  let id: string;
+  if (raw.is_quiz_assignment === true || quizId !== null) {
+    plannableType = 'quiz';
+    id = quizId ?? assignmentId;
+  } else if (discussionId !== null) {
+    plannableType = 'discussion_topic';
+    id = discussionId;
+  } else {
+    plannableType = 'assignment';
+    id = assignmentId;
+  }
+
+  const override = isRecord(raw.planner_override) ? raw.planner_override : null;
+  const overrideId = toId(override?.id);
+  const markedComplete = override?.marked_complete === true;
+
+  return {
+    id,
+    plannableType,
+    courseId: toId(raw.course_id),
+    assignmentId,
+    overrideId,
+    markedComplete,
+    title,
+    dueAt: toNonEmptyString(raw.due_at),
+    startAt: null,
+    endAt: null,
+    allDay: false,
+    location: null,
+    isGraded: true,
+    completed: markedComplete,
+    url: resolveSameOriginUrl(raw.html_url),
+    done: markedComplete,
+    missing: true,
+  };
+}
+
+export function getMissingSubmissions(
+  courseIds: readonly string[],
+  options?: { bypassCache?: boolean },
+): Promise<PaginatedResult<UpcomingItem>> {
+  const sortedIds = Array.from(
+    new Set(courseIds.map((id) => id.trim()).filter((id) => id.length > 0)),
+  ).sort();
+  if (sortedIds.length === 0) {
+    return Promise.resolve({ items: [], complete: true });
+  }
+
+  const cacheName = `missing:${sortedIds.join(',')}`;
+  const courseParams = sortedIds
+    .map((id) => `&course_ids[]=${encodeURIComponent(id)}`)
+    .join('');
+  const path = `/api/v1/users/self/missing_submissions?include[]=planner_overrides&filter[]=submittable&per_page=100${courseParams}`;
+
+  const load = async (): Promise<PaginatedResult<UpcomingItem>> => {
+    const result = await canvasGetAllComplete<unknown>(path);
+    const items: UpcomingItem[] = [];
+    let droppedMalformed = 0;
+    for (const raw of result.items) {
+      const mapped = mapMissingSubmission(raw);
+      if (mapped === null) droppedMalformed++;
+      else items.push(mapped);
+    }
+    return {
+      items,
+      complete: result.complete && droppedMalformed === 0,
+    };
+  };
+
+  return options?.bypassCache
+    ? cached(cacheName, ITEMS_TTL_MS, load, Date.now, { bypassCache: true })
+    : cached(cacheName, ITEMS_TTL_MS, load);
 }

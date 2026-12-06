@@ -4,13 +4,14 @@ import { fakeBrowser } from 'wxt/testing/fake-browser';
 type CacheModule = typeof import('../../../src/lib/canvas/cache');
 let cached: CacheModule['cached'];
 let pruneCache: CacheModule['pruneCache'];
+let invalidateCached: CacheModule['invalidateCached'];
 
 const DAY = 24 * 60 * 60 * 1000;
 
 /** Simulates a new page load: fresh modules, so the current user is looked up again. */
 async function pageLoad() {
   vi.resetModules();
-  ({ cached, pruneCache } = await import('../../../src/lib/canvas/cache'));
+  ({ cached, pruneCache, invalidateCached } = await import('../../../src/lib/canvas/cache'));
 }
 
 /** Makes /api/v1/users/self answer with `id` (or fail with `status`). */
@@ -180,5 +181,43 @@ describe('pruneCache', () => {
     expect(Object.keys(await fakeBrowser.storage.local.get(null)).sort()).toEqual(
       [keyFor('1', 'edge'), keyFor('1', 'fresh'), 'other', 'themeCache'].sort(),
     );
+  });
+});
+
+describe('invalidateCached', () => {
+  test('removes only entries for current origin and user matching namePrefixes', async () => {
+    signedInAs('1');
+    await fakeBrowser.storage.local.set({
+      [keyFor('1', 'planner:2026-12-01:2026-12-20')]: { at: 100, data: [] },
+      [keyFor('1', 'missing:101,102')]: { at: 100, data: [] },
+      [keyFor('1', 'active_courses')]: { at: 100, data: [] },
+      [keyFor('2', 'planner:2026-12-01:2026-12-20')]: { at: 100, data: [] },
+      'apiCache:https://other.instructure.com|1|planner:2026-12-01:2026-12-20': { at: 100, data: [] },
+      themeCache: { at: 100 },
+    });
+
+    await invalidateCached(['planner:', 'missing:']);
+
+    expect(Object.keys(await fakeBrowser.storage.local.get(null)).sort()).toEqual(
+      [
+        keyFor('1', 'active_courses'),
+        keyFor('2', 'planner:2026-12-01:2026-12-20'),
+        'apiCache:https://other.instructure.com|1|planner:2026-12-01:2026-12-20',
+        'themeCache',
+      ].sort(),
+    );
+  });
+
+  test('does nothing when current user cannot be determined', async () => {
+    signedInAs(null, 401);
+    await fakeBrowser.storage.local.set({
+      [keyFor('1', 'planner:2026-12-01')]: { at: 100, data: [] },
+    });
+
+    await invalidateCached(['planner:']);
+
+    expect(Object.keys(await fakeBrowser.storage.local.get(null))).toEqual([
+      keyFor('1', 'planner:2026-12-01'),
+    ]);
   });
 });

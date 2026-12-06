@@ -66,3 +66,31 @@ export async function pruneCache(now: number = Date.now()): Promise<void> {
     .map(([key]) => key);
   if (stale.length > 0) await browser.storage.local.remove(stale);
 }
+
+/**
+ * Deletes cached entries for the current origin and signed-in Canvas user whose cache name
+ * starts with any prefix in `namePrefixes`. Ignores user lookup or storage errors.
+ */
+export async function invalidateCached(namePrefixes: readonly string[]): Promise<void> {
+  if (namePrefixes.length === 0) return;
+
+  let userId: string;
+  try {
+    userId = await getSelfId();
+  } catch {
+    return;
+  }
+
+  const userPrefix = `${PREFIX}${location.origin}|${userId}|`;
+  try {
+    const all = await browser.storage.local.get(null);
+    const matching = Object.keys(all).filter((key) => {
+      if (!key.startsWith(userPrefix)) return false;
+      const name = key.slice(userPrefix.length);
+      return namePrefixes.some((prefix) => name.startsWith(prefix));
+    });
+    if (matching.length > 0) await browser.storage.local.remove(matching);
+  } catch {
+    // Storage unavailable: skip invalidation gracefully.
+  }
+}
