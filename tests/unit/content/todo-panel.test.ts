@@ -232,7 +232,7 @@ describe('renderTodoPanel', () => {
 });
 
 describe('startTodo lifecycle', () => {
-  test('mounts only when enabled, cleans up when disabled, and re-attaches via MutationObserver if #right-side is replaced', async () => {
+  test('mounts by default, re-attaches via MutationObserver if #right-side is replaced, and cleans up when disabled', async () => {
     document.body.className = 'full-width';
     document.body.innerHTML =
       '<div data-widget-dashboard-dark-root=""></div><div id="right-side-wrapper"><aside id="right-side"></aside></div>';
@@ -251,13 +251,7 @@ describe('startTodo lifecycle', () => {
     stops.push(startTodo(document));
     await flushFrame();
 
-    // Disabled by default
-    expect(document.querySelector('oc-todo-panel')).toBeNull();
-
-    // Enable in settings
-    await updateTodoSettings({ enabled: true });
-    await flushFrame();
-
+    // Enabled by default
     const host = document.querySelector('oc-todo-panel')!;
     expect(host).not.toBeNull();
     expect(host.shadowRoot!.textContent).toContain('Lab 1');
@@ -273,6 +267,11 @@ describe('startTodo lifecycle', () => {
     expect(document.querySelector('oc-todo-panel')).toBeNull();
     expect(document.documentElement.classList.contains('oc-todo-active')).toBe(false);
     expect(document.getElementById(TODO_FONT_LINK_ID)).toBeNull();
+
+    // Re-enable in settings -> mounts again
+    await updateTodoSettings({ enabled: true });
+    await flushFrame();
+    expect(document.querySelector('oc-todo-panel')).not.toBeNull();
   });
 
   test('applies custom to-do font and size and manages #oc-todo-font link lifecycle', async () => {

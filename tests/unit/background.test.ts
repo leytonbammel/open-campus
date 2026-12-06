@@ -30,6 +30,8 @@ async function storedCache(): Promise<ThemeCache | undefined> {
 let onConnectListeners: Array<(port: unknown) => void> = [];
 let onPermissionsRemoved: Array<() => void> = [];
 let onPermissionsAdded: Array<() => void> = [];
+let onTabsUpdated: Array<(tabId: number, changeInfo: { status?: string; url?: string }, tab: { url?: string }) => void> = [];
+let sidePanelSetOptions: ReturnType<typeof vi.fn>;
 
 const SCHOOL = 'https://canvas.school.edu/*';
 
@@ -53,6 +55,13 @@ beforeEach(() => {
   onConnectListeners = [];
   onPermissionsRemoved = [];
   onPermissionsAdded = [];
+  onTabsUpdated = [];
+  sidePanelSetOptions = vi.fn(() => Promise.resolve());
+  Object.defineProperty(browser, 'sidePanel', {
+    value: { setOptions: sidePanelSetOptions },
+    configurable: true,
+    writable: true,
+  });
   vi.spyOn(browser.runtime.onConnect, 'addListener').mockImplementation((fn) => {
     onConnectListeners.push(fn as (port: unknown) => void);
   });
@@ -61,6 +70,9 @@ beforeEach(() => {
   });
   vi.spyOn(browser.permissions.onAdded, 'addListener').mockImplementation((fn) => {
     onPermissionsAdded.push(fn as () => void);
+  });
+  vi.spyOn(browser.tabs.onUpdated, 'addListener').mockImplementation((fn) => {
+    onTabsUpdated.push(fn as (tabId: number, changeInfo: { status?: string; url?: string }, tab: { url?: string }) => void);
   });
   mockSiteApis();
 });
@@ -384,5 +396,53 @@ describe('calendar message routing', () => {
     orchestrator.connectCalendar.mockRejectedValueOnce(new Error('boom'));
     await expect(deliver({ type: 'oc/calendar-connect' }, {})).resolves.toEqual({ ok: false, reason: 'error' });
     expect(consoleError).toHaveBeenCalledWith('open-canvas: calendar request failed', expect.any(Error));
+  });
+});
+
+describe('side panel tab scoping', () => {
+  test('disables the global side panel on background startup and install/startup lifecycle', async () => {
+    background.main();
+    expect(sidePanelSetOptions).toHaveBeenCalledWith({ enabled: false });
+
+    sidePanelSetOptions.mockClear();
+    await fakeBrowser.runtime.onInstalled.trigger({ reason: 'install' });
+    expect(sidePanelSetOptions).toHaveBeenCalledWith({ enabled: false });
+  });
+
+  test('disables tab side panel when a tab navigates away from Canvas, but keeps it on Canvas origins', async () => {
+    mockSiteApis([SCHOOL]);
+    background.main();
+    sidePanelSetOptions.mockClear();
+
+    // Navigating within Instructure Canvas keeps side panel enabled
+    for (const listener of onTabsUpdated) {
+      listener(10, { status: 'complete' }, { url: 'https://school.instructure.com/courses/1' });
+    }
+    await new Promise((r) => setTimeout(r, 10));
+    expect(sidePanelSetOptions).not.toHaveBeenCalled();
+
+    // Navigating within a granted custom school domain keeps side panel enabled
+    for (const listener of onTabsUpdated) {
+      listener(11, { status: 'complete' }, { url: 'https://canvas.school.edu/courses/1' });
+    }
+    await new Promise((r) => setTimeout(r, 10));
+    expect(sidePanelSetOptions).not.toHaveBeenCalled();
+
+    // Navigating to a non-Canvas page disables the tab-specific side panel
+    for (const listener of onTabsUpdated) {
+      listener(10, { status: 'complete' }, { url: 'https://www.youtube.com/' });
+    }
+    await vi.waitFor(() => {
+      expect(sidePanelSetOptions).toHaveBeenCalledWith({ tabId: 10, enabled: false });
+    });
+
+    // Unreadable URL (no host permission on non-Canvas tab in production) also disables it
+    sidePanelSetOptions.mockClear();
+    for (const listener of onTabsUpdated) {
+      listener(12, { status: 'complete' }, {});
+    }
+    await vi.waitFor(() => {
+      expect(sidePanelSetOptions).toHaveBeenCalledWith({ tabId: 12, enabled: false });
+    });
   });
 });

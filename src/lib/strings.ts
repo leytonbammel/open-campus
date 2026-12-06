@@ -196,6 +196,7 @@ export const t = {
     saveError: "Couldn't save — try again",
     loadError: "Couldn't load settings — try again",
     openSettingsError: "Couldn't open settings — try again",
+    openSettingsCanvasOnly: 'Open a Canvas tab to open All settings.',
     siteOfferHint: "Is this your school's Canvas? Turn on open-canvas for this site:",
     useOnSite: 'Use on this site',
     siteNotEnabled: 'open-canvas was not turned on for this site.',

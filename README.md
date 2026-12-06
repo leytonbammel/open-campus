@@ -8,7 +8,7 @@ Themes and dashboard upgrades for Canvas LMS. Free, open source, and built for C
 - **Dark mode:** Pick separate light and dark themes and choose when dark mode is active: Always, Never, Match device, or Schedule. A schedule is a daily window in local time (start and end, which may cross midnight) that repeats every day; a start equal to the end means dark mode never turns on.
 - **Dashboard cards:** Customize course card colors and image URLs (from your theme or per-course), toggle card header gradients, condensed cards, and image color overlays, show current grades (with an optional hover-only mode), show compact due and missing assignment counts, display missing-first and upcoming assignments (with configurable count, font, and font size), and enable a full-width dashboard layout.
 - **Dashboard to-do list:** A master right-sidebar to-do list across all active courses (replacing Canvas's native To Do on the classic dashboard and adding a right-hand column on the widget dashboard) showing missing graded work first, then upcoming graded work in due-date order, with adjustable font and font size. Checking an item off marks it complete in Canvas's planner (and causes Google Calendar sync to add the `✓ ` prefix on its next sync).
-- **Popup and side panel:** Use the toolbar popup for quick theme switching, dark mode toggles, Google Calendar sync status / **Sync now**, and enabling custom school domains; open the side panel for the full theme editor, card customization, to-do list settings, dark mode schedule, Google Calendar sync settings, and site management.
+- **Popup and side panel:** Use the toolbar popup for quick theme switching, dark mode toggles, Google Calendar sync status / **Sync now**, and enabling custom school domains; open the side panel (scoped to the Canvas tab where you opened it) for the full theme editor, card customization, to-do list settings, dark mode schedule, Google Calendar sync settings, and site management.
 - **Google Calendar sync (optional):** Sync upcoming Canvas assignments, quizzes, graded discussions, and Canvas calendar events into a dedicated **"Canvas"** secondary calendar in Google Calendar with customizable reminders.
 - **Custom school domains:** Works automatically on `*.instructure.com` sites. If your school hosts Canvas on its own domain, open it and click **Use on this site** in the popup to grant access one site at a time.
 - **Covered pages:** Themes the Canvas navigation shared by every page (the global nav sidebar and its slide-out tray) and these pages:
@@ -151,12 +151,12 @@ For the **Google Calendar sync** checks below, build with `OC_STRICT_HOSTS=1 pnp
 
 For the **dashboard to-do list and due/missing cards** checks below, verify on a live Canvas account (using the production build `.output/chrome-mv3`, or `.output/chrome-mv3-dev` with `OC_STRICT_HOSTS=1` when checking Google Calendar sync together):
 
-- (r) **Widget-dashboard column:** Turning on **Show to-do list on the dashboard** in side panel → **To-do** adds the right-hand to-do column beside the course cards on the widget dashboard.
-- (s) **Classic-dashboard replacement:** On the classic dashboard, turning on the to-do list replaces Canvas's native To Do list in the right sidebar.
+- (r) **Widget-dashboard column:** On the widget dashboard, the right-hand to-do column appears beside the course cards by default (and toggling **Show to-do list on the dashboard** in side panel → **To-do** hides/restores it).
+- (s) **Classic-dashboard replacement:** On the classic dashboard, the to-do list replaces Canvas's native To Do list in the right sidebar by default.
 - (t) **Check off persists in Canvas:** Checking an item off in the to-do list marks it complete in Canvas's planner and persists after reloading the page.
 - (u) **Uncheck reverts:** Unchecking an item marks it incomplete again in Canvas.
 - (v) **Google Calendar sync picks up check-off:** After checking an item off in the to-do list and clicking **Sync now**, the corresponding event in Google Calendar gets the `✓ ` prefix and drops its reminders.
-- (w) **Card counts match sidebar:** Enabling **Show due and missing counts** on course cards displays per-course upcoming and missing counts matching the sidebar (and updates immediately when an item is checked off).
+- (w) **Card counts match sidebar:** Course cards display per-course upcoming and missing counts by default matching the sidebar (and update immediately when an item is checked off).
 - (x) **Quiz safety:** A quiz "take" page remains completely untouched.
 
 ## Trademark & License

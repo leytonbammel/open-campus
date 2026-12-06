@@ -44,7 +44,7 @@ export const TODO_PANEL_CSS = `
   display: block;
   box-sizing: border-box;
   font-family: var(--oc-todo-font, var(--oc-font, inherit));
-  font-size: var(--oc-todo-font-size, 13px);
+  font-size: var(--oc-todo-font-size, 16px);
   line-height: 1.4;
   color: var(--oc-text-0, #1f1d1a);
 }

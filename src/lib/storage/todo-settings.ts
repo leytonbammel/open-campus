@@ -18,10 +18,10 @@ export const LOOKBACK_DAYS_MIN = 1;
 export const LOOKBACK_DAYS_MAX = 60;
 export const TODO_FONT_SIZE_MIN = 11;
 export const TODO_FONT_SIZE_MAX = 18;
-export const DEFAULT_TODO_FONT_SIZE = 13;
+export const DEFAULT_TODO_FONT_SIZE = 16;
 
 export const DEFAULT_TODO_SETTINGS: TodoSettings = {
-  enabled: false,
+  enabled: true,
   upcomingDays: 14,
   lookbackDays: 14,
   includeCanvasMissing: true,

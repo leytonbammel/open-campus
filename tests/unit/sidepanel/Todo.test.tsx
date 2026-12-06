@@ -44,7 +44,7 @@ describe('Side panel To-do section', () => {
 
     await waitFor(async () => {
       const saved = await getTodoSettings();
-      expect(saved.enabled).toBe(true);
+      expect(saved.enabled).toBe(false);
       expect(saved.includeCanvasMissing).toBe(false);
     });
 

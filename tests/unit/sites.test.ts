@@ -3,6 +3,7 @@ import { browser } from 'wxt/browser';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import {
   addSite,
+  isCanvasOriginUrl,
   listCustomSites,
   originPattern,
   removeSite,
@@ -88,6 +89,16 @@ describe('originPattern', () => {
     ['/courses/1', null],
     ['', null],
   ])('originPattern(%s)', (u, p) => expect(originPattern(u)).toBe(p));
+  test('matches instructure.com and granted custom origins only', () => {
+    expect(isCanvasOriginUrl('https://school.instructure.com/courses/1', [])).toBe(true);
+    expect(isCanvasOriginUrl('https://instructure.com/', [])).toBe(true);
+    expect(isCanvasOriginUrl('https://canvas.school.edu/courses/1', [SCHOOL])).toBe(true);
+    expect(isCanvasOriginUrl('https://canvas.school.edu/courses/1', [])).toBe(false);
+    expect(isCanvasOriginUrl('https://www.google.com/', [SCHOOL])).toBe(false);
+    expect(isCanvasOriginUrl('http://school.instructure.com/', [])).toBe(false);
+    expect(isCanvasOriginUrl('chrome://extensions', [SCHOOL])).toBe(false);
+    expect(isCanvasOriginUrl(undefined, [SCHOOL])).toBe(false);
+  });
 });
 
 describe('listCustomSites', () => {

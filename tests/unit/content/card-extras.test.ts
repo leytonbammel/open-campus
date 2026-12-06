@@ -115,7 +115,12 @@ describe('mountCardExtras', () => {
 
   test('no badge when score hidden', () => {
     const [card] = findCards(document);
-    const cs: CardSettings = { ...DEFAULT_CARD_SETTINGS, showGrades: true };
+    const cs: CardSettings = {
+      ...DEFAULT_CARD_SETTINGS,
+      showGrades: true,
+      showCounts: false,
+      showAssignments: false,
+    };
 
     mountCardExtras(card!, { courseId: card!.courseId, score: null, grade: null }, EMPTY_MODEL, cs, NOW);
 
@@ -414,11 +419,16 @@ describe('startCards extras integration', () => {
     vi.spyOn(endpoints, 'getCourseScores').mockResolvedValue(
       new Map([['101', { courseId: '101', score: 91, grade: 'A-' }]]),
     );
+    vi.spyOn(endpoints, 'getActiveCourses').mockResolvedValue({ items: [], complete: true });
+    vi.spyOn(endpoints, 'getCalendarPlannerItems').mockResolvedValue({ items: [], complete: true });
+    vi.spyOn(endpoints, 'getMissingSubmissions').mockResolvedValue({ items: [], complete: true });
 
     await fakeBrowser.storage.sync.set({
       cardSettings: {
         ...DEFAULT_CARD_SETTINGS,
         showGrades: true,
+        showCounts: false,
+        showAssignments: false,
         font: 'Inter',
         fontSize: 15,
       },

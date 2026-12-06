@@ -25,7 +25,7 @@ export const DEFAULT_SETTINGS: Settings = {
 
 export const CARD_FONT_SIZE_MIN = 10;
 export const CARD_FONT_SIZE_MAX = 18;
-export const DEFAULT_CARD_FONT_SIZE = 12;
+export const DEFAULT_CARD_FONT_SIZE = 14;
 
 export interface CardSettings {
   perCardColors: Record<string, string>;
@@ -51,15 +51,15 @@ export const DEFAULT_CARD_SETTINGS: CardSettings = {
   perCardImages: {},
   useThemePalette: true,
   useThemeImages: true,
-  gradient: false,
+  gradient: true,
   condensed: false,
   hideOverlay: false,
-  showGrades: false,
+  showGrades: true,
   gradesOnHover: false,
-  showCounts: false,
-  showAssignments: false,
+  showCounts: true,
+  showAssignments: true,
   assignmentCount: 3,
-  showPastDue: false,
+  showPastDue: true,
   fullWidth: false,
   font: null,
   fontSize: DEFAULT_CARD_FONT_SIZE,

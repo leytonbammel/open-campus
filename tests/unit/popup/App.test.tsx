@@ -11,19 +11,24 @@ import { PRESETS } from '../../../src/lib/themes/presets';
 
 const USER_THEME_ID = 'user:11111111-1111-4111-8111-111111111111';
 
-function mockSidePanel(openImpl: (opts: { windowId?: number }) => Promise<void> = () => Promise.resolve()) {
+function mockSidePanel(
+  openImpl: (opts: { tabId?: number; windowId?: number }) => Promise<void> = () => Promise.resolve(),
+) {
+  const setOptions = vi.fn(() => Promise.resolve());
   const open = vi.fn(openImpl);
   Object.defineProperty(browser, 'sidePanel', {
-    value: { open },
+    value: { setOptions, open },
     configurable: true,
     writable: true,
   });
-  return open;
+  return { setOptions, open };
 }
 
 beforeEach(() => {
   fakeBrowser.reset();
-  vi.spyOn(browser.windows, 'getCurrent').mockResolvedValue({ id: 42 } as never);
+  vi.spyOn(browser.tabs, 'query').mockResolvedValue([
+    { id: 42, url: 'https://school.instructure.com/courses/1' },
+  ] as never);
   mockSidePanel();
 });
 
@@ -132,24 +137,54 @@ describe('Popup App', () => {
     expect(removeListenerSpy).toHaveBeenCalledTimes(2);
   });
 
-  test('All settings button opens sidePanel synchronously and closes popup', async () => {
-    const open = mockSidePanel();
+  test('All settings button opens tab-scoped sidePanel synchronously on Canvas tab and closes popup', async () => {
+    const { setOptions, open } = mockSidePanel();
     const closeSpy = vi.spyOn(window, 'close').mockImplementation(() => {});
 
     render(<App />);
     const allSettingsBtn = await screen.findByRole('button', { name: /all settings/i });
-    // Wait for mount effect (windows.getCurrent) to resolve
+    // Wait for mount effect (tabs.query) to resolve
     await waitFor(() => {
-      expect(browser.windows.getCurrent).toHaveBeenCalled();
+      expect(browser.tabs.query).toHaveBeenCalledWith({ active: true, currentWindow: true });
     });
 
     fireEvent.click(allSettingsBtn);
 
     // Must be called synchronously inside the click handler (before any microtask) to keep user gesture.
-    expect(open).toHaveBeenCalledWith({ windowId: 42 });
+    expect(setOptions).toHaveBeenCalledWith({
+      tabId: 42,
+      path: 'sidepanel.html',
+      enabled: true,
+    });
+    expect(open).toHaveBeenCalledWith({ tabId: 42 });
     await waitFor(() => {
       expect(closeSpy).toHaveBeenCalledTimes(1);
     });
+  });
+
+  test('All settings button refuses to open sidePanel on a non-Canvas tab and shows guidance', async () => {
+    vi.spyOn(browser.tabs, 'query').mockResolvedValue([
+      { id: 99, url: 'https://www.example.com/' },
+    ] as never);
+    vi.spyOn(browser.runtime, 'getManifest').mockReturnValue({
+      manifest_version: 3,
+      name: 'open-canvas',
+      version: '0.1.0',
+      host_permissions: ['https://*.instructure.com/*'],
+    } as ReturnType<typeof browser.runtime.getManifest>);
+    vi.spyOn(browser.permissions, 'getAll').mockResolvedValue({ origins: [], permissions: [] } as never);
+    const { setOptions, open } = mockSidePanel();
+    const closeSpy = vi.spyOn(window, 'close').mockImplementation(() => {});
+
+    render(<App />);
+    await screen.findByRole('button', { name: t.popup.useOnSite });
+    fireEvent.click(screen.getByRole('button', { name: /all settings/i }));
+
+    expect(setOptions).not.toHaveBeenCalled();
+    expect(open).not.toHaveBeenCalled();
+    expect(closeSpy).not.toHaveBeenCalled();
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe(t.popup.openSettingsCanvasOnly);
   });
 
   test('shows fixed error message without leaking err.message when sidePanel.open rejects', async () => {
@@ -159,7 +194,7 @@ describe('Popup App', () => {
     render(<App />);
     const allSettingsBtn = await screen.findByRole('button', { name: /all settings/i });
     await waitFor(() => {
-      expect(browser.windows.getCurrent).toHaveBeenCalled();
+      expect(browser.tabs.query).toHaveBeenCalled();
     });
 
     fireEvent.click(allSettingsBtn);
@@ -462,16 +497,17 @@ describe('Popup App', () => {
         status: 'reconnect',
       });
       const sendMessage = mockCalendarMessages({ hasCanvasTab: true });
-      const open = mockSidePanel();
+      const { setOptions, open } = mockSidePanel();
       const closeSpy = vi.spyOn(window, 'close').mockImplementation(() => {});
 
       render(<App />);
-      await waitFor(() => expect(browser.windows.getCurrent).toHaveBeenCalled());
+      await waitFor(() => expect(browser.tabs.query).toHaveBeenCalled());
 
       const reconnectBtn = await screen.findByRole('button', { name: t.calendar.reconnectButton });
       fireEvent.click(reconnectBtn);
 
-      expect(open).toHaveBeenCalledWith({ windowId: 42 });
+      expect(setOptions).toHaveBeenCalledWith({ tabId: 42, path: 'sidepanel.html', enabled: true });
+      expect(open).toHaveBeenCalledWith({ tabId: 42 });
       await waitFor(() => expect(closeSpy).toHaveBeenCalledTimes(1));
       const stored = await browser.storage.session.get('sidepanelRequestedTab');
       expect(stored.sidepanelRequestedTab).toMatchObject({ tab: 'calendar' });
@@ -485,17 +521,17 @@ describe('Popup App', () => {
         lastError: t.calendar.auth.workspaceBlocked,
       });
       const sendMessage = mockCalendarMessages();
-      const open = mockSidePanel();
+      const { open } = mockSidePanel();
       const closeSpy = vi.spyOn(window, 'close').mockImplementation(() => {});
 
       render(<App />);
-      await waitFor(() => expect(browser.windows.getCurrent).toHaveBeenCalled());
+      await waitFor(() => expect(browser.tabs.query).toHaveBeenCalled());
 
       expect(await screen.findByText(t.calendar.auth.workspaceBlocked)).toBeTruthy();
       const reconnectBtn = screen.getByRole('button', { name: t.calendar.reconnectButton });
       fireEvent.click(reconnectBtn);
 
-      expect(open).toHaveBeenCalledWith({ windowId: 42 });
+      expect(open).toHaveBeenCalledWith({ tabId: 42 });
       await waitFor(() => expect(closeSpy).toHaveBeenCalledTimes(1));
       expect(sendMessage).not.toHaveBeenCalledWith({ type: 'oc/calendar-connect' });
     });
@@ -517,11 +553,11 @@ describe('Popup App', () => {
 
     test('hides Sync now and shows no alert when Google Calendar is disconnected; connect button opens side panel to Calendar', async () => {
       const sendMessage = mockCalendarMessages();
-      const open = mockSidePanel();
+      const { open } = mockSidePanel();
       const closeSpy = vi.spyOn(window, 'close').mockImplementation(() => {});
 
       render(<App />);
-      await waitFor(() => expect(browser.windows.getCurrent).toHaveBeenCalled());
+      await waitFor(() => expect(browser.tabs.query).toHaveBeenCalled());
 
       const connectBtn = await screen.findByRole('button', { name: t.calendar.connectButton });
       expect(screen.queryByRole('button', { name: t.calendar.syncNow })).toBeNull();
@@ -529,7 +565,7 @@ describe('Popup App', () => {
 
       fireEvent.click(connectBtn);
 
-      expect(open).toHaveBeenCalledWith({ windowId: 42 });
+      expect(open).toHaveBeenCalledWith({ tabId: 42 });
       await waitFor(() => expect(closeSpy).toHaveBeenCalledTimes(1));
       const stored = await browser.storage.session.get('sidepanelRequestedTab');
       expect(stored.sidepanelRequestedTab).toMatchObject({ tab: 'calendar' });

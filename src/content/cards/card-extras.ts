@@ -22,7 +22,7 @@ export const CARD_EXTRAS_CSS = `
   display: block;
   color: inherit;
   font-family: var(--oc-card-extras-font, var(--oc-font, inherit));
-  font-size: var(--oc-card-extras-font-size, 12px);
+  font-size: var(--oc-card-extras-font-size, 14px);
   line-height: 1.35;
 }
 .grade {

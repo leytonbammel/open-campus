@@ -65,18 +65,18 @@ describe('card settings', () => {
       perCardImages: {},
       useThemePalette: true,
       useThemeImages: true,
-      gradient: false,
+      gradient: true,
       condensed: false,
       hideOverlay: false,
-      showGrades: false,
+      showGrades: true,
       gradesOnHover: false,
-      showCounts: false,
-      showAssignments: false,
+      showCounts: true,
+      showAssignments: true,
       assignmentCount: 3,
-      showPastDue: false,
+      showPastDue: true,
       fullWidth: false,
       font: null,
-      fontSize: 12,
+      fontSize: 14,
     });
   });
 
@@ -154,9 +154,9 @@ describe('card settings', () => {
 
   test('drops corrupt stored card values', async () => {
     await fakeBrowser.storage.sync.set({
-      cardSettings: { gradient: true, condensed: 'true', perCardColors: ['#aabbcc'], assignmentCount: '5' },
+      cardSettings: { gradient: false, condensed: 'true', perCardColors: ['#aabbcc'], assignmentCount: '5' },
     });
-    expect(await getCardSettings()).toEqual({ ...DEFAULT_CARD_SETTINGS, gradient: true });
+    expect(await getCardSettings()).toEqual({ ...DEFAULT_CARD_SETTINGS, gradient: false });
   });
 });
 
@@ -169,11 +169,11 @@ describe('watchSettings', () => {
     await vi.waitFor(() => expect(cb).toHaveBeenCalledTimes(1));
     expect(cb).toHaveBeenLastCalledWith({ ...DEFAULT_SETTINGS, themingEnabled: true }, DEFAULT_CARD_SETTINGS);
 
-    await updateCardSettings({ gradient: true });
+    await updateCardSettings({ gradient: false });
     await vi.waitFor(() => expect(cb).toHaveBeenCalledTimes(2));
     expect(cb).toHaveBeenLastCalledWith(
       { ...DEFAULT_SETTINGS, themingEnabled: true },
-      { ...DEFAULT_CARD_SETTINGS, gradient: true },
+      { ...DEFAULT_CARD_SETTINGS, gradient: false },
     );
 
     await fakeBrowser.storage.sync.set({ unrelated: 1 });
