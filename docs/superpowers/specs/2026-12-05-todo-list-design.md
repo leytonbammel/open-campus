@@ -1,7 +1,7 @@
 # open-canvas — Project 3: To-do list and due/missing on cards — Design
 
 Date: 2026-12-05
-Status: draft — awaiting author approval
+Status: approved 2026-12-05
 
 Builds on [Project 1: Foundation](2026-12-03-foundation-design.md) and [Project 2: Google Calendar sync](2026-12-05-calendar-sync-design.md). Read those first: their anti-goals, constraints, and data-layer rules still apply unless this document changes them. In particular, this project deliberately lifts Project 1's "read-only in Project 1" limit for one user-triggered write: marking a planner item complete or incomplete in Canvas when the user clicks a checkbox.
 
