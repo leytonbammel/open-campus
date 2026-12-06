@@ -3,6 +3,7 @@ import { startCalendarSync } from '../../content/calendar-sync';
 import { startCards } from '../../content/cards/start-cards';
 import { startRichContent } from '../../content/rich-content';
 import { startThemeRuntime } from '../../content/theme-runtime';
+import { startTodo } from '../../content/todo/start-todo';
 import { pruneCache } from '../../lib/canvas/cache';
 import {
   classifyPage,
@@ -39,15 +40,16 @@ export default defineContentScript({
     }
 
     if (classifyPage(url) === 'dashboard') {
-      const initCards = () => {
+      const initDashboard = () => {
         if (isCanvasDocument(document)) {
           startCards(document);
+          startTodo(document);
         }
       };
       if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', initCards, { once: true });
+        document.addEventListener('DOMContentLoaded', initDashboard, { once: true });
       } else {
-        initCards();
+        initDashboard();
       }
     }
 

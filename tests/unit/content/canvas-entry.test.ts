@@ -5,12 +5,14 @@ const mocks = vi.hoisted(() => ({
   startThemeRuntime: vi.fn(async () => {}),
   startRichContent: vi.fn(),
   startCards: vi.fn(),
+  startTodo: vi.fn(),
   pruneCache: vi.fn(async () => {}),
 }));
 vi.mock('../../../src/content/calendar-sync', () => ({ startCalendarSync: mocks.startCalendarSync }));
 vi.mock('../../../src/content/theme-runtime', () => ({ startThemeRuntime: mocks.startThemeRuntime }));
 vi.mock('../../../src/content/rich-content', () => ({ startRichContent: mocks.startRichContent }));
 vi.mock('../../../src/content/cards/start-cards', () => ({ startCards: mocks.startCards }));
+vi.mock('../../../src/content/todo/start-todo', () => ({ startTodo: mocks.startTodo }));
 vi.mock('../../../src/lib/canvas/cache', () => ({ pruneCache: mocks.pruneCache }));
 
 import canvasContent from '../../../src/entrypoints/canvas.content/index';
@@ -49,5 +51,23 @@ describe('canvas content script entry', () => {
     runMain();
     expect(mocks.startCalendarSync).not.toHaveBeenCalled();
     expect(mocks.startThemeRuntime).not.toHaveBeenCalled();
+    expect(mocks.startTodo).not.toHaveBeenCalled();
+  });
+
+  test('starts startTodo on dashboard pages after DOMContentLoaded when document is Canvas, and not on non-dashboard pages', () => {
+    document.body.innerHTML = '<div id="application" class="ic-app"><div id="wrapper"></div></div>';
+
+    setUrl('/');
+    runMain();
+    expect(mocks.startCards).toHaveBeenCalledWith(document);
+    expect(mocks.startTodo).toHaveBeenCalledWith(document);
+
+    mocks.startCards.mockClear();
+    mocks.startTodo.mockClear();
+
+    setUrl('/courses/1');
+    runMain();
+    expect(mocks.startCards).not.toHaveBeenCalled();
+    expect(mocks.startTodo).not.toHaveBeenCalled();
   });
 });
