@@ -48,6 +48,29 @@ export function originPattern(url: string): string | null {
   return `https://${host}/*`;
 }
 
+/** True when `url` belongs to an Instructure host or a granted custom school origin. */
+export function isCanvasOriginUrl(
+  url: string | undefined,
+  customSites: readonly string[],
+): boolean {
+  if (!url) return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== 'https:' || parsed.username !== '' || parsed.password !== '') {
+    return false;
+  }
+  const host = parsed.hostname;
+  if (host === 'instructure.com' || host.endsWith('.instructure.com')) {
+    return true;
+  }
+  const pattern = originPattern(url);
+  return pattern !== null && customSites.includes(pattern);
+}
+
 /** True only for a pattern of the exact form originPattern() produces. */
 function isCustomSitePattern(pattern: string): boolean {
   const host = SINGLE_ORIGIN_RE.exec(pattern)?.[1];

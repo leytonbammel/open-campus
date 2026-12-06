@@ -44,7 +44,7 @@ describe('Side panel To-do section', () => {
 
     await waitFor(async () => {
       const saved = await getTodoSettings();
-      expect(saved.enabled).toBe(true);
+      expect(saved.enabled).toBe(false);
       expect(saved.includeCanvasMissing).toBe(false);
     });
 
@@ -77,6 +77,40 @@ describe('Side panel To-do section', () => {
 
     await waitFor(() => {
       expect(screen.queryByText(t.todo.fullWidthNotice)).toBeNull();
+    });
+  });
+
+  test('persists to-do font family and clamped font size', async () => {
+    render(<TodoSection />);
+
+    const fontSelect = (await screen.findByLabelText(t.todo.fontLabel)) as HTMLSelectElement;
+    const fontSizeInput = screen.getByLabelText(t.todo.fontSizeLabel) as HTMLInputElement;
+
+    fireEvent.change(fontSelect, { target: { value: 'Lora' } });
+    await waitFor(async () => {
+      expect((await getTodoSettings()).font).toBe('Lora');
+    });
+
+    fireEvent.change(fontSelect, { target: { value: 'system-serif' } });
+    await waitFor(async () => {
+      expect((await getTodoSettings()).font).toBe('system-serif');
+    });
+
+    fireEvent.change(fontSelect, { target: { value: '' } });
+    await waitFor(async () => {
+      expect((await getTodoSettings()).font).toBeNull();
+    });
+
+    fireEvent.change(fontSizeInput, { target: { value: '25' } });
+    fireEvent.blur(fontSizeInput);
+    await waitFor(async () => {
+      expect((await getTodoSettings()).fontSize).toBe(18);
+    });
+
+    fireEvent.change(fontSizeInput, { target: { value: '8' } });
+    fireEvent.blur(fontSizeInput);
+    await waitFor(async () => {
+      expect((await getTodoSettings()).fontSize).toBe(11);
     });
   });
 });

@@ -1,6 +1,7 @@
 import type { CourseScore } from '../../lib/canvas/types';
 import type { CardSettings } from '../../lib/storage/settings';
 import { t } from '../../lib/strings';
+import { resolveWidgetFont } from '../../lib/themes/fonts';
 import { countsByCourse, type TodoModel } from '../../lib/todo/model';
 import type { CardRef } from './card-dom';
 import {
@@ -20,8 +21,8 @@ export const CARD_EXTRAS_CSS = `
 :host {
   display: block;
   color: inherit;
-  font-family: inherit;
-  font-size: 12px;
+  font-family: var(--oc-card-extras-font, var(--oc-font, inherit));
+  font-size: var(--oc-card-extras-font-size, 14px);
   line-height: 1.35;
 }
 .grade {
@@ -33,7 +34,7 @@ export const CARD_EXTRAS_CSS = `
   border-radius: 999px;
   background: rgba(0, 0, 0, 0.72);
   color: #ffffff;
-  font-size: 12px;
+  font-size: 1em;
   font-weight: 600;
   line-height: 1.4;
   pointer-events: none;
@@ -47,7 +48,7 @@ export const CARD_EXTRAS_CSS = `
   padding: 6px 12px 6px;
   border-top: 1px solid var(--oc-border, rgba(128, 128, 128, 0.25));
   color: var(--oc-text-1, #4f4b44);
-  font-size: 11px;
+  font-size: 0.9167em;
   font-weight: 500;
   display: flex;
   flex-wrap: wrap;
@@ -91,7 +92,7 @@ export const CARD_EXTRAS_CSS = `
 }
 .assignment-due {
   flex-shrink: 0;
-  font-size: 11px;
+  font-size: 0.9167em;
   color: var(--oc-text-1, #4f4b44);
   white-space: nowrap;
 }
@@ -181,8 +182,12 @@ export function mountCardExtras(
     }
   }
 
-  const signature = JSON.stringify([scoreText, hoverOnly, counts, renderedItems]);
+  const { familyCss } = resolveWidgetFont(cs.font);
+  const fontSizeCss = `${cs.fontSize}px`;
+  const signature = JSON.stringify([scoreText, hoverOnly, counts, renderedItems, familyCss, fontSizeCss]);
   const { host, container } = getOrCreateRoot(card);
+  host.style.setProperty('--oc-card-extras-font', familyCss);
+  host.style.setProperty('--oc-card-extras-font-size', fontSizeCss);
   if (renderedSignatures.get(host) === signature) {
     return;
   }

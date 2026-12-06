@@ -1,15 +1,18 @@
 import {
+  DEFAULT_TODO_SETTINGS,
   getTodoSettings,
   watchTodoSettings,
   type TodoSettings,
 } from '../../lib/storage/todo-settings';
+import { resolveWidgetFont } from '../../lib/themes/fonts';
+import { TODO_FONT_LINK_ID, syncWidgetFontLink } from '../font-loader';
 import { ensureTodoHost, removeTodoHost } from './todo-dom';
 import { renderTodoPanel } from './todo-panel';
 import { getTodoStore, type TodoStoreState } from './todo-store';
 
 export function startTodo(doc: Document): () => void {
   let stopped = false;
-  let enabled = false;
+  let currentSettings: TodoSettings = DEFAULT_TODO_SETTINGS;
   let rafId: number | null = null;
   let stopStore: (() => void) | null = null;
 
@@ -42,14 +45,22 @@ export function startTodo(doc: Document): () => void {
 
   const apply = (): void => {
     if (stopped) return;
-    if (!enabled) {
+    if (!currentSettings.enabled) {
       removeTodoHost(doc);
+      syncWidgetFontLink(doc, TODO_FONT_LINK_ID, null);
       return;
     }
 
     const host = ensureTodoHost(doc);
-    if (!host) return;
-    renderTodoPanel(host, storeState, callbacks);
+    if (!host) {
+      syncWidgetFontLink(doc, TODO_FONT_LINK_ID, null);
+      return;
+    }
+    syncWidgetFontLink(doc, TODO_FONT_LINK_ID, resolveWidgetFont(currentSettings.font).googleFontHref);
+    renderTodoPanel(host, storeState, callbacks, new Date(), undefined, {
+      font: currentSettings.font,
+      fontSize: currentSettings.fontSize,
+    });
   };
 
   const scheduleApply = (): void => {
@@ -61,8 +72,8 @@ export function startTodo(doc: Document): () => void {
   };
 
   const syncSubscription = (nextSettings: TodoSettings): void => {
-    enabled = nextSettings.enabled;
-    if (enabled) {
+    currentSettings = nextSettings;
+    if (nextSettings.enabled) {
       if (!stopStore) {
         storeState = store.getState();
         stopStore = store.subscribe((next) => {
@@ -80,7 +91,7 @@ export function startTodo(doc: Document): () => void {
   };
 
   const observer = new MutationObserver(() => {
-    if (stopped || !enabled) return;
+    if (stopped || !currentSettings.enabled) return;
     scheduleApply();
   });
 
@@ -117,5 +128,6 @@ export function startTodo(doc: Document): () => void {
       stopStore = null;
     }
     removeTodoHost(doc);
+    syncWidgetFontLink(doc, TODO_FONT_LINK_ID, null);
   };
 }

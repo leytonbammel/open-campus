@@ -47,7 +47,7 @@ open-canvas makes network requests only to the following destinations:
   - `https://accounts.google.com/` — Google OAuth sign-in and silent token renewal.
   - `https://www.googleapis.com/` — Google Calendar API v3 (creating/reading/updating/deleting the **"Canvas"** calendar and its events) and OAuth2 userinfo (reading your account email).
   - `https://oauth2.googleapis.com/` — Revoking your OAuth token when you disconnect (sent only when a valid token is available; see section 5).
-- **Google Fonts:** Requested only when your active theme uses a Google Font (the built-in **Harbor** and **Graphite** presets, or a Google Font you choose in the theme editor). The default **Paper** and **Midnight** presets load no font.
+- **Google Fonts:** Requested only when your active theme uses a Google Font (the built-in **Harbor** and **Graphite** presets, or a Google Font you choose in the theme editor) or when you explicitly choose a Google Font for course card details or the dashboard to-do list. The default **Paper** and **Midnight** presets, "Match theme / Canvas", and System font options load no font.
 - **Image URLs you provide:** Loaded when your active theme or a course card uses an image URL you entered or imported.
 
 No data is ever sent to servers operated by the developer, and no data is sold, rented, or shared with third parties.

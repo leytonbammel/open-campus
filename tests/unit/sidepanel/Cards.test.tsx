@@ -47,14 +47,14 @@ describe('Side panel Cards section', () => {
       const saved = await settingsStore.getCardSettings();
       expect(saved.useThemePalette).toBe(false);
       expect(saved.useThemeImages).toBe(false);
-      expect(saved.gradient).toBe(true);
+      expect(saved.gradient).toBe(false);
       expect(saved.condensed).toBe(true);
       expect(saved.hideOverlay).toBe(true);
-      expect(saved.showGrades).toBe(true);
+      expect(saved.showGrades).toBe(false);
       expect(saved.gradesOnHover).toBe(true);
-      expect(saved.showCounts).toBe(true);
-      expect(saved.showAssignments).toBe(true);
-      expect(saved.showPastDue).toBe(true);
+      expect(saved.showCounts).toBe(false);
+      expect(saved.showAssignments).toBe(false);
+      expect(saved.showPastDue).toBe(false);
       expect(saved.fullWidth).toBe(true);
     });
   });
@@ -331,5 +331,39 @@ describe('Side panel Cards section', () => {
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toBe(t.cards.saveError);
     expect(alert.textContent).not.toContain('internal failure');
+  });
+
+  test('persists card details font family and clamped font size', async () => {
+    render(<CardsSection />);
+
+    const fontSelect = (await screen.findByLabelText(t.cards.fontLabel)) as HTMLSelectElement;
+    const fontSizeInput = screen.getByLabelText(t.cards.fontSizeLabel) as HTMLInputElement;
+
+    fireEvent.change(fontSelect, { target: { value: 'Inter' } });
+    await waitFor(async () => {
+      expect((await settingsStore.getCardSettings()).font).toBe('Inter');
+    });
+
+    fireEvent.change(fontSelect, { target: { value: 'system-mono' } });
+    await waitFor(async () => {
+      expect((await settingsStore.getCardSettings()).font).toBe('system-mono');
+    });
+
+    fireEvent.change(fontSelect, { target: { value: '' } });
+    await waitFor(async () => {
+      expect((await settingsStore.getCardSettings()).font).toBeNull();
+    });
+
+    fireEvent.change(fontSizeInput, { target: { value: '24' } });
+    fireEvent.blur(fontSizeInput);
+    await waitFor(async () => {
+      expect((await settingsStore.getCardSettings()).fontSize).toBe(18);
+    });
+
+    fireEvent.change(fontSizeInput, { target: { value: '6' } });
+    fireEvent.blur(fontSizeInput);
+    await waitFor(async () => {
+      expect((await settingsStore.getCardSettings()).fontSize).toBe(10);
+    });
   });
 });

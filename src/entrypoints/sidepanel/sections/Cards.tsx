@@ -7,6 +7,8 @@ import {
   type OriginCourseGroup,
 } from '@/lib/storage/known-courses';
 import {
+  CARD_FONT_SIZE_MAX,
+  CARD_FONT_SIZE_MIN,
   DEFAULT_CARD_SETTINGS,
   getCardSettings,
   SettingsTooLargeError,
@@ -16,6 +18,7 @@ import {
 } from '@/lib/storage/settings';
 import { t } from '@/lib/strings';
 import { isHexColor, isSafeImageUrl } from '@/lib/themes/schema';
+import WidgetTypographyFields from '../components/WidgetTypographyFields';
 
 const DEBOUNCE_MS = 400;
 const ASSIGNMENT_COUNT_MIN = 1;
@@ -52,6 +55,10 @@ const TOGGLE_GROUPS: readonly ToggleGroup[] = [
 
 function clampAssignmentCount(value: number): number {
   return Math.min(ASSIGNMENT_COUNT_MAX, Math.max(ASSIGNMENT_COUNT_MIN, Math.round(value)));
+}
+
+function clampFontSize(value: number): number {
+  return Math.min(CARD_FONT_SIZE_MAX, Math.max(CARD_FONT_SIZE_MIN, Math.round(value)));
 }
 
 function omitKey<T>(record: Record<string, T>, key: string): Record<string, T> {
@@ -109,6 +116,7 @@ export default function CardsSection() {
   const [cardSettings, setCardSettings] = useState<CardSettings>(DEFAULT_CARD_SETTINGS);
   const [courseGroups, setCourseGroups] = useState<OriginCourseGroup[]>([]);
   const [countDraft, setCountDraft] = useState<string | null>(null);
+  const [fontSizeDraft, setFontSizeDraft] = useState<string | null>(null);
   const [colorDrafts, setColorDrafts] = useState<Record<string, string>>({});
   const [imageDrafts, setImageDrafts] = useState<Record<string, string>>({});
   const [colorErrors, setColorErrors] = useState<Record<string, string>>({});
@@ -124,11 +132,14 @@ export default function CardsSection() {
   const pendingColorsRef = useRef<Map<string, string | null>>(new Map());
   const pendingImagesRef = useRef<Map<string, string | null>>(new Map());
   const pendingCountRef = useRef<number | null>(null);
+  const pendingFontSizeRef = useRef<number | null>(null);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const baseId = useId();
   const headingId = `${baseId}-heading`;
   const countInputId = `${baseId}-assignment-count`;
+  const fontSelectId = `${baseId}-font`;
+  const fontSizeInputId = `${baseId}-font-size`;
 
   function clearDebounceTimer() {
     if (debounceTimerRef.current !== null) {
@@ -178,7 +189,8 @@ export default function CardsSection() {
     const hasColors = pendingColorsRef.current.size > 0;
     const hasImages = pendingImagesRef.current.size > 0;
     const pendingCount = pendingCountRef.current;
-    if (!hasColors && !hasImages && pendingCount === null) return;
+    const pendingFontSize = pendingFontSizeRef.current;
+    if (!hasColors && !hasImages && pendingCount === null && pendingFontSize === null) return;
 
     const patch: Partial<CardSettings> = {};
     const flushedColors = new Map(pendingColorsRef.current);
@@ -209,6 +221,11 @@ export default function CardsSection() {
       pendingCountRef.current = null;
     }
 
+    if (pendingFontSize !== null) {
+      patch.fontSize = pendingFontSize;
+      pendingFontSizeRef.current = null;
+    }
+
     commitCardPatch(patch, () => {
       if (flushedColors.size > 0) {
         setColorDrafts((prev) => {
@@ -230,6 +247,9 @@ export default function CardsSection() {
       }
       if (pendingCount !== null) {
         setCountDraft((prev) => (prev === String(pendingCount) ? null : prev));
+      }
+      if (pendingFontSize !== null) {
+        setFontSizeDraft((prev) => (prev === String(pendingFontSize) ? null : prev));
       }
     });
   }
@@ -319,6 +339,34 @@ export default function CardsSection() {
   function handleAssignmentCountBlur() {
     flushPendingEdits();
     setCountDraft(null);
+  }
+
+  function handleFontChange(font: string | null) {
+    commitCardPatch({ font });
+  }
+
+  function handleFontSizeChange(raw: string) {
+    setFontSizeDraft(raw);
+    const trimmed = raw.trim();
+    if (trimmed === '') {
+      pendingFontSizeRef.current = null;
+      return;
+    }
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed)) return;
+    pendingFontSizeRef.current = clampFontSize(parsed);
+    scheduleDebouncedFlush();
+  }
+
+  function handleFontSizeBlur() {
+    if (fontSizeDraft !== null) {
+      const parsed = Number(fontSizeDraft.trim());
+      if (fontSizeDraft.trim() !== '' && Number.isFinite(parsed)) {
+        pendingFontSizeRef.current = clampFontSize(parsed);
+      }
+    }
+    setFontSizeDraft(null);
+    flushPendingEdits();
   }
 
   function handleCourseFieldChange(field: CourseField, courseId: string, raw: string) {
@@ -494,24 +542,39 @@ export default function CardsSection() {
             />
           ))}
           {group.includeAssignmentCount && (
-            <div className="flex items-center justify-between gap-3 pt-1">
-              <label
-                htmlFor={countInputId}
-                className="text-xs font-medium text-slate-700 dark:text-slate-300"
-              >
-                {t.cards.assignmentCountLabel}
-              </label>
-              <input
-                id={countInputId}
-                type="number"
-                min={ASSIGNMENT_COUNT_MIN}
-                max={ASSIGNMENT_COUNT_MAX}
-                value={countDraft ?? String(cardSettings.assignmentCount)}
-                onChange={(e) => handleAssignmentCountChange(e.target.value)}
-                onBlur={handleAssignmentCountBlur}
-                className="w-16 rounded-md border border-slate-300 bg-white px-2 py-1 text-right text-xs text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
+            <>
+              <div className="flex items-center justify-between gap-3 pt-1">
+                <label
+                  htmlFor={countInputId}
+                  className="text-xs font-medium text-slate-700 dark:text-slate-300"
+                >
+                  {t.cards.assignmentCountLabel}
+                </label>
+                <input
+                  id={countInputId}
+                  type="number"
+                  min={ASSIGNMENT_COUNT_MIN}
+                  max={ASSIGNMENT_COUNT_MAX}
+                  value={countDraft ?? String(cardSettings.assignmentCount)}
+                  onChange={(e) => handleAssignmentCountChange(e.target.value)}
+                  onBlur={handleAssignmentCountBlur}
+                  className="w-16 rounded-md border border-slate-300 bg-white px-2 py-1 text-right text-xs text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
+                />
+              </div>
+              <WidgetTypographyFields
+                fontId={fontSelectId}
+                fontSizeId={fontSizeInputId}
+                fontLabel={t.cards.fontLabel}
+                fontSizeLabel={t.cards.fontSizeLabel}
+                font={cardSettings.font}
+                fontSizeValue={fontSizeDraft ?? String(cardSettings.fontSize)}
+                fontSizeMin={CARD_FONT_SIZE_MIN}
+                fontSizeMax={CARD_FONT_SIZE_MAX}
+                onFontChange={handleFontChange}
+                onFontSizeChange={handleFontSizeChange}
+                onFontSizeBlur={handleFontSizeBlur}
               />
-            </div>
+            </>
           )}
         </div>
       ))}

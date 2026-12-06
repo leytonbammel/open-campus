@@ -11,6 +11,7 @@ import {
 import { startCards } from '../../../src/content/cards/start-cards';
 import { resetTodoStoreForTest } from '../../../src/content/todo/todo-store';
 import { applyResolved, startThemeRuntime } from '../../../src/content/theme-runtime';
+import * as endpoints from '../../../src/lib/canvas/endpoints';
 import {
   DEFAULT_CARD_SETTINGS,
   DEFAULT_SETTINGS,
@@ -73,6 +74,10 @@ async function flushFrame(): Promise<void> {
 beforeEach(() => {
   fakeBrowser.reset();
   resetTodoStoreForTest();
+  vi.spyOn(endpoints, 'getCourseScores').mockResolvedValue(new Map());
+  vi.spyOn(endpoints, 'getActiveCourses').mockResolvedValue({ items: [], complete: true });
+  vi.spyOn(endpoints, 'getCalendarPlannerItems').mockResolvedValue({ items: [], complete: true });
+  vi.spyOn(endpoints, 'getMissingSubmissions').mockResolvedValue({ items: [], complete: true });
   document.documentElement.className = '';
   document.documentElement.removeAttribute('style');
   document.body.innerHTML = FIXTURE_HTML;
@@ -84,6 +89,7 @@ afterEach(() => {
   for (const stop of stops) stop();
   stops = [];
   resetTodoStoreForTest();
+  vi.restoreAllMocks();
   applyResolved(document, null);
   document.documentElement.className = '';
   document.body.innerHTML = '';

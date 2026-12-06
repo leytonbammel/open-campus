@@ -1,5 +1,6 @@
 import { browser } from 'wxt/browser';
 import { isValidTime, type DarkMode, type Schedule } from '../themes/dark-mode';
+import { isValidWidgetFont } from '../themes/fonts';
 import { DEFAULT_DARK_ID, DEFAULT_LIGHT_ID } from '../themes/presets';
 import { isHexColor, isSafeImageUrl } from '../themes/schema';
 import { withStorageLock } from './lock';
@@ -22,6 +23,10 @@ export const DEFAULT_SETTINGS: Settings = {
   darkSchedule: { start: '20:00', end: '07:00' },
 };
 
+export const CARD_FONT_SIZE_MIN = 10;
+export const CARD_FONT_SIZE_MAX = 18;
+export const DEFAULT_CARD_FONT_SIZE = 14;
+
 export interface CardSettings {
   perCardColors: Record<string, string>;
   perCardImages: Record<string, string>;
@@ -37,6 +42,8 @@ export interface CardSettings {
   assignmentCount: number;
   showPastDue: boolean;
   fullWidth: boolean;
+  font: string | null;
+  fontSize: number;
 }
 
 export const DEFAULT_CARD_SETTINGS: CardSettings = {
@@ -44,16 +51,18 @@ export const DEFAULT_CARD_SETTINGS: CardSettings = {
   perCardImages: {},
   useThemePalette: true,
   useThemeImages: true,
-  gradient: false,
+  gradient: true,
   condensed: false,
   hideOverlay: false,
-  showGrades: false,
+  showGrades: true,
   gradesOnHover: false,
-  showCounts: false,
-  showAssignments: false,
+  showCounts: true,
+  showAssignments: true,
   assignmentCount: 3,
-  showPastDue: false,
+  showPastDue: true,
   fullWidth: false,
+  font: null,
+  fontSize: DEFAULT_CARD_FONT_SIZE,
 };
 
 export class SettingsTooLargeError extends Error {
@@ -116,6 +125,11 @@ const CARD_SETTINGS_VALIDATORS: Validators<CardSettings> = {
       : undefined,
   showPastDue: bool,
   fullWidth: bool,
+  font: (v) => (isValidWidgetFont(v) ? v : undefined),
+  fontSize: (v) =>
+    typeof v === 'number' && Number.isFinite(v)
+      ? Math.min(CARD_FONT_SIZE_MAX, Math.max(CARD_FONT_SIZE_MIN, Math.round(v)))
+      : undefined,
 };
 
 export function mergeValid<T extends object>(base: T, input: unknown, validators: Validators<T>): T {

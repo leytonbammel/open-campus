@@ -8,7 +8,7 @@ import {
   syncSnapshot,
 } from '../lib/calendar/sync-orchestrator';
 import { PREVIEW_PORT_NAME, type CalendarActionResult, type OcMessage } from '../lib/messages';
-import { syncSiteScripts } from '../lib/sites';
+import { isCanvasOriginUrl, listCustomSites, syncSiteScripts } from '../lib/sites';
 import { refreshThemeCache } from '../lib/storage/theme-cache-store';
 
 const THEME_CACHE_SOURCES: Record<string, readonly string[]> = {
@@ -29,9 +29,16 @@ function syncSiteScriptsInBackground(): Promise<void> {
   });
 }
 
+function disableGlobalSidePanel(): void {
+  browser.sidePanel?.setOptions?.({ enabled: false }).catch((err: unknown) => {
+    console.error('open-canvas: failed to disable global side panel', err);
+  });
+}
+
 function onLifecycle(): void {
   refreshThemeCacheInBackground();
   void syncSiteScriptsInBackground();
+  disableGlobalSidePanel();
 }
 
 async function fetchStylesheetTexts(urls: string[]): Promise<(string | null)[]> {
@@ -94,8 +101,22 @@ function routeCalendarMessage(message: unknown, sender: Browser.runtime.MessageS
 }
 
 export default defineBackground(() => {
+  disableGlobalSidePanel();
   browser.runtime.onInstalled.addListener(onLifecycle);
   browser.runtime.onStartup.addListener(onLifecycle);
+
+  // Close a tab-specific side panel if that Canvas tab navigates away from Canvas.
+  browser.tabs?.onUpdated?.addListener((tabId, changeInfo, tab) => {
+    if (changeInfo.status !== 'complete' && changeInfo.url === undefined) return;
+    void listCustomSites()
+      .then((customSites) => {
+        if (!isCanvasOriginUrl(tab.url, customSites)) {
+          return browser.sidePanel?.setOptions?.({ tabId, enabled: false });
+        }
+        return undefined;
+      })
+      .catch(() => {});
+  });
   browser.storage.onChanged.addListener((changes, area) => {
     if (THEME_CACHE_SOURCES[area]?.some((key) => key in changes)) refreshThemeCacheInBackground();
   });

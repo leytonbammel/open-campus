@@ -7,7 +7,7 @@ import {
 } from '@/lib/calendar/status';
 import type { CalendarActionResult, OcMessage } from '@/lib/messages';
 import { requestSidepanelTab, type SidepanelTab } from '@/lib/sidepanel-nav';
-import { addSite, listCustomSites, originPattern } from '@/lib/sites';
+import { addSite, isCanvasOriginUrl, listCustomSites, originPattern } from '@/lib/sites';
 import {
   DEFAULT_CALENDAR_STATE,
   getCalendarState,
@@ -35,15 +35,6 @@ interface SiteOffer {
   host: string;
 }
 
-async function findSiteOffer(): Promise<SiteOffer | null> {
-  const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
-  if (tab?.id === undefined || !tab.url) return null;
-  const pattern = originPattern(tab.url);
-  if (pattern === null) return null;
-  if ((await listCustomSites()).includes(pattern)) return null;
-  return { tabId: tab.id, url: tab.url, host: new URL(tab.url).hostname };
-}
-
 function readPrefersDark(): boolean {
   return globalThis.matchMedia?.('(prefers-color-scheme: dark)')?.matches ?? false;
 }
@@ -64,7 +55,8 @@ export default function App() {
   const hasCalendarLiveUpdateRef = useRef(false);
   const writeSeqRef = useRef(0);
   const mountedRef = useRef(true);
-  const windowIdRef = useRef<number | undefined>(undefined);
+  const canvasTabIdRef = useRef<number | undefined>(undefined);
+  const tabCheckedRef = useRef<boolean>(false);
   const siteOfferRef = useRef<SiteOffer | null>(null);
   const addingSiteRef = useRef(false);
   const darkModeSelectId = useId();
@@ -128,23 +120,31 @@ export default function App() {
         if (!cancelled) setError(t.popup.loadError);
       });
 
-    browser.windows
-      .getCurrent()
-      .then((win) => {
-        if (!cancelled) windowIdRef.current = win.id;
-      })
-      .catch(() => {
-        // Handled when user attempts to open the side panel.
-      });
-
-    findSiteOffer()
-      .then((offer) => {
+    browser.tabs
+      .query({ active: true, currentWindow: true })
+      .then(async ([tab]) => {
         if (cancelled) return;
-        siteOfferRef.current = offer;
-        setSiteOffer(offer);
+        if (tab?.id !== undefined && isCanvasOriginUrl(tab.url, [])) {
+          canvasTabIdRef.current = tab.id;
+          tabCheckedRef.current = true;
+          return;
+        }
+        const customSites = await listCustomSites();
+        if (cancelled) return;
+        if (tab?.id !== undefined && isCanvasOriginUrl(tab.url, customSites)) {
+          canvasTabIdRef.current = tab.id;
+        } else if (tab?.id !== undefined && tab.url) {
+          const pattern = originPattern(tab.url);
+          if (pattern !== null) {
+            const offer = { tabId: tab.id, url: tab.url, host: new URL(tab.url).hostname };
+            siteOfferRef.current = offer;
+            setSiteOffer(offer);
+          }
+        }
+        tabCheckedRef.current = true;
       })
       .catch(() => {
-        // Not offering the button is the safe fallback.
+        // Safe fallback: active tab unknown; handled if user tries to open side panel.
       });
 
     return () => {
@@ -228,16 +228,19 @@ export default function App() {
 
   function handleOpenSidePanel(tab?: SidepanelTab) {
     setError(null);
-    const windowId = windowIdRef.current;
-    if (windowId === undefined) {
-      setError(t.popup.openSettingsError);
+    const tabId = canvasTabIdRef.current;
+    if (tabId === undefined) {
+      setError(tabCheckedRef.current ? t.popup.openSettingsCanvasOnly : t.popup.openSettingsError);
       return;
     }
     if (tab) {
       void requestSidepanelTab(tab).catch(() => {});
     }
     void browser.sidePanel
-      .open({ windowId })
+      .setOptions?.({ tabId, path: 'sidepanel.html', enabled: true })
+      ?.catch(() => {});
+    void browser.sidePanel
+      .open({ tabId })
       .then(() => {
         window.close();
       })

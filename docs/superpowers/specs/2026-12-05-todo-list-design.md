@@ -105,11 +105,13 @@ Project 1 already built the grade badge and per-card upcoming list, and Project 
 ### Settings
 
 - New `todoSettings` key in `chrome.storage.sync` (`src/lib/storage/todo-settings.ts`), reusing `mergeValid`, `readSync`, `writeSync`, and `withStorageLock` from `settings.ts`, plus `watchTodoSettings`:
-  - `enabled: boolean` (default `false`)
+  - `enabled: boolean` (default `true`)
   - `upcomingDays: number` (default `14`, integer clamped `1–28`)
   - `lookbackDays: number` (default `14`, integer clamped `1–60`)
   - `includeCanvasMissing: boolean` (default `true`)
-- `CardSettings` (`src/lib/storage/settings.ts`) gains `showCounts: boolean` (default `false`).
+  - `font: string | null` (default `null`, matching theme/Canvas; or `'system-sans'` / `'system-serif'` / `'system-mono'` / any font in `FONTS`)
+  - `fontSize: number` (default `16`, integer clamped `11–18` px)
+- `CardSettings` (`src/lib/storage/settings.ts`) gains `showCounts: boolean` (default `true`), `font: string | null` (default `null`), and `fontSize: number` (default `14`, integer clamped `10–18` px), with `gradient`, `showGrades`, `showAssignments`, and `showPastDue` also defaulting to `true`.
 - `CardSettings.showPastDue` keeps its existing storage key for backwards compatibility, and now controls whether missing assignments appear first at the top of each card's list (relabeled in the UI to "Show missing assignments first").
 - The `upcomingDays`, `lookbackDays`, and `includeCanvasMissing` settings in `todoSettings` also govern the dashboard cards, so card counts/lists and the sidebar always agree.
 
@@ -184,9 +186,10 @@ Project 1 already built the grade badge and per-card upcoming list, and Project 
   - Toggle: **"Show to-do list on the dashboard"** with hint *"Replaces Canvas's To Do list. Checking an item marks it done in Canvas."*
   - Number inputs: **Upcoming window (days)** (`1–28`, default `14`) and **Missing lookback (days)** (`1–60`, default `14`), with note *"Also used by course card counts and lists."*
   - Toggle: **"Include older work Canvas marks missing"** (default on).
+  - Appearance controls: **Font** dropdown ("Match theme / Canvas", System fonts, Google Fonts) and **Font size (px)** (`11–18`, default `16`).
   - Conditional notice when `cardSettings.fullWidth` is enabled explaining that full-width dashboard hides the right sidebar.
 - **Cards section (`src/entrypoints/sidepanel/sections/Cards.tsx`)**:
-  - Add toggle **"Show due and missing counts"** (`showCounts`).
+  - Add toggle **"Show due and missing counts"** (`showCounts`), plus **Font** dropdown and **Font size (px)** (`10–18`, default `14`) for card details.
   - Relabel `showPastDue` toggle to **"Show missing assignments first"**.
   - Update the `fullWidth` toggle hint to mention that it also hides the to-do list sidebar.
 - All user-visible copy lives in `src/lib/strings.ts`. No popup changes.

@@ -65,17 +65,33 @@ describe('card settings', () => {
       perCardImages: {},
       useThemePalette: true,
       useThemeImages: true,
-      gradient: false,
+      gradient: true,
       condensed: false,
       hideOverlay: false,
-      showGrades: false,
+      showGrades: true,
       gradesOnHover: false,
-      showCounts: false,
-      showAssignments: false,
+      showCounts: true,
+      showAssignments: true,
       assignmentCount: 3,
-      showPastDue: false,
+      showPastDue: true,
       fullWidth: false,
+      font: null,
+      fontSize: 14,
     });
+  });
+
+  test('validates card font and clamps card fontSize to 10-18', async () => {
+    await updateCardSettings({ font: 'Inter', fontSize: 16.4 });
+    expect(await getCardSettings()).toMatchObject({ font: 'Inter', fontSize: 16 });
+
+    await updateCardSettings({ font: 'system-mono', fontSize: 99 });
+    expect(await getCardSettings()).toMatchObject({ font: 'system-mono', fontSize: 18 });
+
+    await updateCardSettings({ font: 'BadFont' as never, fontSize: 2 });
+    expect(await getCardSettings()).toMatchObject({ font: 'system-mono', fontSize: 10 });
+
+    await updateCardSettings({ font: null });
+    expect(await getCardSettings()).toMatchObject({ font: null });
   });
 
   test('card settings size guard', async () => {
@@ -138,9 +154,9 @@ describe('card settings', () => {
 
   test('drops corrupt stored card values', async () => {
     await fakeBrowser.storage.sync.set({
-      cardSettings: { gradient: true, condensed: 'true', perCardColors: ['#aabbcc'], assignmentCount: '5' },
+      cardSettings: { gradient: false, condensed: 'true', perCardColors: ['#aabbcc'], assignmentCount: '5' },
     });
-    expect(await getCardSettings()).toEqual({ ...DEFAULT_CARD_SETTINGS, gradient: true });
+    expect(await getCardSettings()).toEqual({ ...DEFAULT_CARD_SETTINGS, gradient: false });
   });
 });
 
@@ -153,11 +169,11 @@ describe('watchSettings', () => {
     await vi.waitFor(() => expect(cb).toHaveBeenCalledTimes(1));
     expect(cb).toHaveBeenLastCalledWith({ ...DEFAULT_SETTINGS, themingEnabled: true }, DEFAULT_CARD_SETTINGS);
 
-    await updateCardSettings({ gradient: true });
+    await updateCardSettings({ gradient: false });
     await vi.waitFor(() => expect(cb).toHaveBeenCalledTimes(2));
     expect(cb).toHaveBeenLastCalledWith(
       { ...DEFAULT_SETTINGS, themingEnabled: true },
-      { ...DEFAULT_CARD_SETTINGS, gradient: true },
+      { ...DEFAULT_CARD_SETTINGS, gradient: false },
     );
 
     await fakeBrowser.storage.sync.set({ unrelated: 1 });

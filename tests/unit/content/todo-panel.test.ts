@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
+import { TODO_FONT_LINK_ID } from '../../../src/content/font-loader';
 import { startTodo } from '../../../src/content/todo/start-todo';
 import { renderTodoPanel } from '../../../src/content/todo/todo-panel';
 import { resetTodoStoreForTest, type TodoStoreState } from '../../../src/content/todo/todo-store';
 import * as endpoints from '../../../src/lib/canvas/endpoints';
 import { updateTodoSettings } from '../../../src/lib/storage/todo-settings';
 import { t } from '../../../src/lib/strings';
+import { fontHref } from '../../../src/lib/themes/fonts';
 import type { TodoItem } from '../../../src/lib/todo/model';
 import { makeUpcomingItem } from '../helpers/upcoming-item';
 
@@ -230,7 +232,7 @@ describe('renderTodoPanel', () => {
 });
 
 describe('startTodo lifecycle', () => {
-  test('mounts only when enabled, cleans up when disabled, and re-attaches via MutationObserver if #right-side is replaced', async () => {
+  test('mounts by default, re-attaches via MutationObserver if #right-side is replaced, and cleans up when disabled', async () => {
     document.body.className = 'full-width';
     document.body.innerHTML =
       '<div data-widget-dashboard-dark-root=""></div><div id="right-side-wrapper"><aside id="right-side"></aside></div>';
@@ -249,13 +251,7 @@ describe('startTodo lifecycle', () => {
     stops.push(startTodo(document));
     await flushFrame();
 
-    // Disabled by default
-    expect(document.querySelector('oc-todo-panel')).toBeNull();
-
-    // Enable in settings
-    await updateTodoSettings({ enabled: true });
-    await flushFrame();
-
+    // Enabled by default
     const host = document.querySelector('oc-todo-panel')!;
     expect(host).not.toBeNull();
     expect(host.shadowRoot!.textContent).toContain('Lab 1');
@@ -265,10 +261,45 @@ describe('startTodo lifecycle', () => {
     await flushFrame();
     expect(document.getElementById('right-side')!.querySelector('oc-todo-panel')).not.toBeNull();
 
-    // Disable in settings -> cleans up host and classes
+    // Disable in settings -> cleans up host, classes, and font link
     await updateTodoSettings({ enabled: false });
     await flushFrame();
     expect(document.querySelector('oc-todo-panel')).toBeNull();
     expect(document.documentElement.classList.contains('oc-todo-active')).toBe(false);
+    expect(document.getElementById(TODO_FONT_LINK_ID)).toBeNull();
+
+    // Re-enable in settings -> mounts again
+    await updateTodoSettings({ enabled: true });
+    await flushFrame();
+    expect(document.querySelector('oc-todo-panel')).not.toBeNull();
+  });
+
+  test('applies custom to-do font and size and manages #oc-todo-font link lifecycle', async () => {
+    document.body.className = 'full-width';
+    document.body.innerHTML =
+      '<div data-widget-dashboard-dark-root=""></div><div id="right-side-wrapper"><aside id="right-side"></aside></div>';
+
+    vi.spyOn(endpoints, 'getActiveCourses').mockResolvedValue({ items: [], complete: true });
+    vi.spyOn(endpoints, 'getCalendarPlannerItems').mockResolvedValue({ items: [], complete: true });
+    vi.spyOn(endpoints, 'getMissingSubmissions').mockResolvedValue({ items: [], complete: true });
+
+    await updateTodoSettings({ enabled: true, font: 'Lora', fontSize: 16 });
+    stops.push(startTodo(document));
+    await flushFrame();
+
+    const host = document.querySelector<HTMLElement>('oc-todo-panel')!;
+    expect(host.style.getPropertyValue('--oc-todo-font')).toBe('"Lora", serif');
+    expect(host.style.getPropertyValue('--oc-todo-font-size')).toBe('16px');
+    expect(document.getElementById(TODO_FONT_LINK_ID)?.getAttribute('href')).toBe(
+      fontHref('Lora'),
+    );
+
+    // Switching to null removes the Google Fonts link and falls back to theme/Canvas font
+    await updateTodoSettings({ font: null, fontSize: 12 });
+    await flushFrame();
+
+    expect(host.style.getPropertyValue('--oc-todo-font')).toBe('var(--oc-font, inherit)');
+    expect(host.style.getPropertyValue('--oc-todo-font-size')).toBe('12px');
+    expect(document.getElementById(TODO_FONT_LINK_ID)).toBeNull();
   });
 });

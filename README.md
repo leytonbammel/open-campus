@@ -6,9 +6,9 @@ Themes and dashboard upgrades for Canvas LMS. Free, open source, and built for C
 
 - **Themes:** 8 built-in presets (Paper, Meadow, Dune, Harbor, Midnight, Graphite, Pine, and Plum; Harbor and Graphite use a Google Font, marked **Google Font** in the theme lists), unlimited custom themes, a theme editor with live preview in your open Canvas tab, and import/export via `.json` file or shareable text code (`oc1:...`).
 - **Dark mode:** Pick separate light and dark themes and choose when dark mode is active: Always, Never, Match device, or Schedule. A schedule is a daily window in local time (start and end, which may cross midnight) that repeats every day; a start equal to the end means dark mode never turns on.
-- **Dashboard cards:** Customize course card colors and image URLs (from your theme or per-course), toggle card header gradients, condensed cards, and image color overlays, show current grades (with an optional hover-only mode), show compact due and missing assignment counts, display missing-first and upcoming assignments (with configurable count), and enable a full-width dashboard layout.
-- **Dashboard to-do list:** A master right-sidebar to-do list across all active courses (replacing Canvas's native To Do on the classic dashboard and adding a right-hand column on the widget dashboard) showing missing graded work first, then upcoming graded work in due-date order. Checking an item off marks it complete in Canvas's planner (and causes Google Calendar sync to add the `✓ ` prefix on its next sync).
-- **Popup and side panel:** Use the toolbar popup for quick theme switching, dark mode toggles, Google Calendar sync status / **Sync now**, and enabling custom school domains; open the side panel for the full theme editor, card customization, to-do list settings, dark mode schedule, Google Calendar sync settings, and site management.
+- **Dashboard cards:** Customize course card colors and image URLs (from your theme or per-course), toggle card header gradients, condensed cards, and image color overlays, show current grades (with an optional hover-only mode), show compact due and missing assignment counts, display missing-first and upcoming assignments (with configurable count, font, and font size), and enable a full-width dashboard layout.
+- **Dashboard to-do list:** A master right-sidebar to-do list across all active courses (replacing Canvas's native To Do on the classic dashboard and adding a right-hand column on the widget dashboard) showing missing graded work first, then upcoming graded work in due-date order, with adjustable font and font size. Checking an item off marks it complete in Canvas's planner (and causes Google Calendar sync to add the `✓ ` prefix on its next sync).
+- **Popup and side panel:** Use the toolbar popup for quick theme switching, dark mode toggles, Google Calendar sync status / **Sync now**, and enabling custom school domains; open the side panel (scoped to the Canvas tab where you opened it) for the full theme editor, card customization, to-do list settings, dark mode schedule, Google Calendar sync settings, and site management.
 - **Google Calendar sync (optional):** Sync upcoming Canvas assignments, quizzes, graded discussions, and Canvas calendar events into a dedicated **"Canvas"** secondary calendar in Google Calendar with customizable reminders.
 - **Custom school domains:** Works automatically on `*.instructure.com` sites. If your school hosts Canvas on its own domain, open it and click **Use on this site** in the popup to grant access one site at a time.
 - **Covered pages:** Themes the Canvas navigation shared by every page (the global nav sidebar and its slide-out tray) and these pages:
@@ -69,7 +69,7 @@ The only network requests the production build (`pnpm build`) makes are:
   - `https://accounts.google.com/` — OAuth sign-in and silent token renewal.
   - `https://www.googleapis.com/` — Google Calendar API v3 (for the **"Canvas"** calendar only) and OAuth2 userinfo (to read the connected account's email address).
   - `https://oauth2.googleapis.com/` — Token revocation when you disconnect (only when a valid token is available).
-- **Google Fonts:** Requested only when the active theme uses a font: one you picked in the theme editor, or the Harbor (Inter) and Graphite (Work Sans) presets. The default presets, Paper and Midnight, load no font.
+- **Google Fonts:** Requested only when the active theme uses a Google Font (one you picked in the theme editor, or the Harbor/Inter and Graphite/Work Sans presets) or when you explicitly select a Google Font for course card details or the dashboard to-do list. The default presets (Paper and Midnight) and the default "Match theme / Canvas" and System font options load no font.
 - **Image URLs you provide:** Loaded when your active theme or a course card uses an image URL you entered or imported.
 
 Development builds (`pnpm build:dev`) also include the page-capture tool, which fetches the stylesheets of the Canvas page you capture so they can be saved with the snapshot.
@@ -151,12 +151,12 @@ For the **Google Calendar sync** checks below, build with `OC_STRICT_HOSTS=1 pnp
 
 For the **dashboard to-do list and due/missing cards** checks below, verify on a live Canvas account (using the production build `.output/chrome-mv3`, or `.output/chrome-mv3-dev` with `OC_STRICT_HOSTS=1` when checking Google Calendar sync together):
 
-- (r) **Widget-dashboard column:** Turning on **Show to-do list on the dashboard** in side panel → **To-do** adds the right-hand to-do column beside the course cards on the widget dashboard.
-- (s) **Classic-dashboard replacement:** On the classic dashboard, turning on the to-do list replaces Canvas's native To Do list in the right sidebar.
+- (r) **Widget-dashboard column:** On the widget dashboard, the right-hand to-do column appears beside the course cards by default (and toggling **Show to-do list on the dashboard** in side panel → **To-do** hides/restores it).
+- (s) **Classic-dashboard replacement:** On the classic dashboard, the to-do list replaces Canvas's native To Do list in the right sidebar by default.
 - (t) **Check off persists in Canvas:** Checking an item off in the to-do list marks it complete in Canvas's planner and persists after reloading the page.
 - (u) **Uncheck reverts:** Unchecking an item marks it incomplete again in Canvas.
 - (v) **Google Calendar sync picks up check-off:** After checking an item off in the to-do list and clicking **Sync now**, the corresponding event in Google Calendar gets the `✓ ` prefix and drops its reminders.
-- (w) **Card counts match sidebar:** Enabling **Show due and missing counts** on course cards displays per-course upcoming and missing counts matching the sidebar (and updates immediately when an item is checked off).
+- (w) **Card counts match sidebar:** Course cards display per-course upcoming and missing counts by default matching the sidebar (and update immediately when an item is checked off).
 - (x) **Quiz safety:** A quiz "take" page remains completely untouched.
 
 ## Trademark & License
