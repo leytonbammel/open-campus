@@ -1,7 +1,9 @@
 import { getCourseScores } from '../../lib/canvas/endpoints';
 import type { CourseScore } from '../../lib/canvas/types';
 import { getCardSettings, watchSettings, type CardSettings } from '../../lib/storage/settings';
+import { resolveWidgetFont } from '../../lib/themes/fonts';
 import type { ResolvedTheme } from '../../lib/themes/theme-cache';
+import { CARDS_FONT_LINK_ID, syncWidgetFontLink } from '../font-loader';
 import { currentResolved, onResolvedChange } from '../theme-runtime';
 import { getTodoStore, type TodoStoreState } from '../todo/todo-store';
 import { findCards, type CardRef } from './card-dom';
@@ -71,6 +73,13 @@ export function startCards(
   const apply = (): void => {
     if (stopped || !cardSettings) return;
     applyDashboardLayout(doc, cardSettings);
+    const anyExtra =
+      cardSettings.showGrades || cardSettings.showAssignments || cardSettings.showCounts;
+    syncWidgetFontLink(
+      doc,
+      CARDS_FONT_LINK_ID,
+      anyExtra ? resolveWidgetFont(cardSettings.font).googleFontHref : null,
+    );
     const cards = findCards(doc);
     const now = new Date();
     const todoModel = todoState.status === 'ready' ? todoState.model : null;
@@ -148,5 +157,6 @@ export function startCards(
     stopTodo();
     stopSettings();
     stopTheme();
+    syncWidgetFontLink(doc, CARDS_FONT_LINK_ID, null);
   };
 }

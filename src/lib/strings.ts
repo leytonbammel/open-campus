@@ -107,6 +107,8 @@ export const t = {
       fullWidth: 'Also hides the To-Do list and Coming Up sidebar on the dashboard.',
     },
     assignmentCountLabel: 'Assignments per card',
+    fontLabel: 'Font',
+    fontSizeLabel: 'Font size (px)',
     perCourseHeading: 'Per-course customization',
     emptyCourses: 'Open your Canvas dashboard once to customize individual course cards.',
     courseColorLabel: 'Color',
@@ -144,10 +146,23 @@ export const t = {
     lookbackDaysLabel: 'Missing lookback (days)',
     sharedWithCardsNote: 'Also used by course card counts and lists.',
     includeCanvasMissingLabel: 'Include older work Canvas marks missing',
+    appearanceHeading: 'Appearance',
+    fontLabel: 'Font',
+    fontSizeLabel: 'Font size (px)',
     fullWidthNotice:
       'Full-width dashboard is turned on in Cards, which hides the right sidebar and the to-do list.',
     loadSettingsError: "Couldn't load to-do settings — try again",
     saveSettingsError: "Couldn't save to-do settings — try again",
+  },
+  fonts: {
+    matchTheme: 'Match theme / Canvas',
+    systemGroup: 'System fonts',
+    googleGroup: 'Google Fonts',
+    systemLabels: {
+      'system-sans': 'System sans-serif',
+      'system-serif': 'System serif',
+      'system-mono': 'System monospace',
+    },
   },
   darkMode: {
     heading: 'Dark mode',

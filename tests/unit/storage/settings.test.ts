@@ -75,7 +75,23 @@ describe('card settings', () => {
       assignmentCount: 3,
       showPastDue: false,
       fullWidth: false,
+      font: null,
+      fontSize: 12,
     });
+  });
+
+  test('validates card font and clamps card fontSize to 10-18', async () => {
+    await updateCardSettings({ font: 'Inter', fontSize: 16.4 });
+    expect(await getCardSettings()).toMatchObject({ font: 'Inter', fontSize: 16 });
+
+    await updateCardSettings({ font: 'system-mono', fontSize: 99 });
+    expect(await getCardSettings()).toMatchObject({ font: 'system-mono', fontSize: 18 });
+
+    await updateCardSettings({ font: 'BadFont' as never, fontSize: 2 });
+    expect(await getCardSettings()).toMatchObject({ font: 'system-mono', fontSize: 10 });
+
+    await updateCardSettings({ font: null });
+    expect(await getCardSettings()).toMatchObject({ font: null });
   });
 
   test('card settings size guard', async () => {

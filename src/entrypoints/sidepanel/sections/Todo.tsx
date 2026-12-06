@@ -10,6 +10,8 @@ import {
   getTodoSettings,
   LOOKBACK_DAYS_MAX,
   LOOKBACK_DAYS_MIN,
+  TODO_FONT_SIZE_MAX,
+  TODO_FONT_SIZE_MIN,
   UPCOMING_DAYS_MAX,
   UPCOMING_DAYS_MIN,
   updateTodoSettings,
@@ -17,6 +19,7 @@ import {
   type TodoSettings,
 } from '@/lib/storage/todo-settings';
 import { t } from '@/lib/strings';
+import WidgetTypographyFields from '../components/WidgetTypographyFields';
 
 const DEBOUNCE_MS = 400;
 
@@ -73,6 +76,7 @@ export default function TodoSection() {
   const [fullWidth, setFullWidth] = useState<boolean>(DEFAULT_CARD_SETTINGS.fullWidth);
   const [upcomingDraft, setUpcomingDraft] = useState<string | null>(null);
   const [lookbackDraft, setLookbackDraft] = useState<string | null>(null);
+  const [fontSizeDraft, setFontSizeDraft] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const settingsRef = useRef<TodoSettings>(DEFAULT_TODO_SETTINGS);
@@ -81,6 +85,7 @@ export default function TodoSection() {
   const mountedRef = useRef(true);
   const pendingUpcomingRef = useRef<number | null>(null);
   const pendingLookbackRef = useRef<number | null>(null);
+  const pendingFontSizeRef = useRef<number | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const baseId = useId();
@@ -89,6 +94,8 @@ export default function TodoSection() {
   const upcomingId = `${baseId}-upcoming-days`;
   const lookbackId = `${baseId}-lookback-days`;
   const canvasMissingId = `${baseId}-canvas-missing`;
+  const fontId = `${baseId}-font`;
+  const fontSizeId = `${baseId}-font-size`;
 
   function clearDebounce() {
     if (timerRef.current !== null) {
@@ -141,6 +148,11 @@ export default function TodoSection() {
     if (pendingLookbackRef.current !== null) {
       patch.lookbackDays = pendingLookbackRef.current;
       pendingLookbackRef.current = null;
+      hasPatch = true;
+    }
+    if (pendingFontSizeRef.current !== null) {
+      patch.fontSize = pendingFontSizeRef.current;
+      pendingFontSizeRef.current = null;
       hasPatch = true;
     }
     if (hasPatch) {
@@ -198,13 +210,14 @@ export default function TodoSection() {
   }, []);
 
   function handleNumberChange(
-    field: 'upcomingDays' | 'lookbackDays',
+    field: 'upcomingDays' | 'lookbackDays' | 'fontSize',
     raw: string,
     min: number,
     max: number,
   ) {
     if (field === 'upcomingDays') setUpcomingDraft(raw);
-    else setLookbackDraft(raw);
+    else if (field === 'lookbackDays') setLookbackDraft(raw);
+    else setFontSizeDraft(raw);
 
     const trimmed = raw.trim();
     if (trimmed === '') return;
@@ -213,26 +226,34 @@ export default function TodoSection() {
 
     const clamped = clampInt(parsed, min, max);
     if (field === 'upcomingDays') pendingUpcomingRef.current = clamped;
-    else pendingLookbackRef.current = clamped;
+    else if (field === 'lookbackDays') pendingLookbackRef.current = clamped;
+    else pendingFontSizeRef.current = clamped;
     scheduleFlush();
   }
 
   function handleNumberBlur(
-    field: 'upcomingDays' | 'lookbackDays',
+    field: 'upcomingDays' | 'lookbackDays' | 'fontSize',
     min: number,
     max: number,
   ) {
-    const draft = field === 'upcomingDays' ? upcomingDraft : lookbackDraft;
+    const draft =
+      field === 'upcomingDays'
+        ? upcomingDraft
+        : field === 'lookbackDays'
+          ? lookbackDraft
+          : fontSizeDraft;
     if (draft !== null) {
       const parsed = Number(draft.trim());
       if (draft.trim() !== '' && Number.isFinite(parsed)) {
         const clamped = clampInt(parsed, min, max);
         if (field === 'upcomingDays') pendingUpcomingRef.current = clamped;
-        else pendingLookbackRef.current = clamped;
+        else if (field === 'lookbackDays') pendingLookbackRef.current = clamped;
+        else pendingFontSizeRef.current = clamped;
       }
     }
     if (field === 'upcomingDays') setUpcomingDraft(null);
-    else setLookbackDraft(null);
+    else if (field === 'lookbackDays') setLookbackDraft(null);
+    else setFontSizeDraft(null);
     flushPendingNumbers();
   }
 
@@ -323,6 +344,29 @@ export default function TodoSection() {
         <p className="text-[11px] text-slate-600 dark:text-slate-400">
           {t.todo.sharedWithCardsNote}
         </p>
+      </div>
+
+      <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-700 dark:bg-slate-800/50">
+        <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+          {t.todo.appearanceHeading}
+        </h3>
+        <WidgetTypographyFields
+          fontId={fontId}
+          fontSizeId={fontSizeId}
+          fontLabel={t.todo.fontLabel}
+          fontSizeLabel={t.todo.fontSizeLabel}
+          font={settings.font}
+          fontSizeValue={fontSizeDraft ?? String(settings.fontSize)}
+          fontSizeMin={TODO_FONT_SIZE_MIN}
+          fontSizeMax={TODO_FONT_SIZE_MAX}
+          onFontChange={(font) => commitPatch({ font })}
+          onFontSizeChange={(raw) =>
+            handleNumberChange('fontSize', raw, TODO_FONT_SIZE_MIN, TODO_FONT_SIZE_MAX)
+          }
+          onFontSizeBlur={() =>
+            handleNumberBlur('fontSize', TODO_FONT_SIZE_MIN, TODO_FONT_SIZE_MAX)
+          }
+        />
       </div>
     </section>
   );

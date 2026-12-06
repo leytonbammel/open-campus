@@ -27,7 +27,23 @@ describe('todoSettings', () => {
       upcomingDays: 14,
       lookbackDays: 14,
       includeCanvasMissing: true,
+      font: null,
+      fontSize: 13,
     });
+  });
+
+  test('validates todo font and clamps fontSize to 11-18', async () => {
+    await updateTodoSettings({ font: 'Lora', fontSize: 15.6 });
+    expect(await getTodoSettings()).toMatchObject({ font: 'Lora', fontSize: 16 });
+
+    await updateTodoSettings({ font: 'system-serif', fontSize: 5 });
+    expect(await getTodoSettings()).toMatchObject({ font: 'system-serif', fontSize: 11 });
+
+    await updateTodoSettings({ font: 'EvilFont' as never, fontSize: 40 });
+    expect(await getTodoSettings()).toMatchObject({ font: 'system-serif', fontSize: 18 });
+
+    await updateTodoSettings({ font: null });
+    expect(await getTodoSettings()).toMatchObject({ font: null });
   });
 
   test('updateTodoSettings merges patches, clamps upcomingDays (1-28) and lookbackDays (1-60), and rounds floats', async () => {
@@ -37,6 +53,8 @@ describe('todoSettings', () => {
       upcomingDays: 11,
       lookbackDays: 14,
       includeCanvasMissing: true,
+      font: null,
+      fontSize: 13,
     });
 
     await updateTodoSettings({ upcomingDays: 99, lookbackDays: -5 });
@@ -45,6 +63,8 @@ describe('todoSettings', () => {
       upcomingDays: UPCOMING_DAYS_MAX,
       lookbackDays: LOOKBACK_DAYS_MIN,
       includeCanvasMissing: true,
+      font: null,
+      fontSize: 13,
     });
 
     await updateTodoSettings({ upcomingDays: 0, lookbackDays: 200, includeCanvasMissing: false });
@@ -53,6 +73,8 @@ describe('todoSettings', () => {
       upcomingDays: UPCOMING_DAYS_MIN,
       lookbackDays: LOOKBACK_DAYS_MAX,
       includeCanvasMissing: false,
+      font: null,
+      fontSize: 13,
     });
   });
 

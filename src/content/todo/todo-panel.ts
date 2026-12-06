@@ -1,4 +1,6 @@
+import { DEFAULT_TODO_FONT_SIZE } from '../../lib/storage/todo-settings';
 import { t } from '../../lib/strings';
+import { resolveWidgetFont } from '../../lib/themes/fonts';
 import type { TodoItem, TodoSection } from '../../lib/todo/model';
 import { formatDue, formatMissingDue } from '../cards/format';
 import type { TodoStoreState } from './todo-store';
@@ -10,6 +12,16 @@ export interface TodoPanelCallbacks {
   onRefresh: () => void;
 }
 
+export interface TodoPanelTypography {
+  font: string | null;
+  fontSize: number;
+}
+
+const DEFAULT_TYPOGRAPHY: TodoPanelTypography = {
+  font: null,
+  fontSize: DEFAULT_TODO_FONT_SIZE,
+};
+
 interface ExpandedState {
   missing: boolean;
   upcoming: boolean;
@@ -18,7 +30,12 @@ interface ExpandedState {
 const expandedByHost = new WeakMap<HTMLElement, ExpandedState>();
 const lastRenderedByHost = new WeakMap<
   HTMLElement,
-  { state: TodoStoreState; callbacks: TodoPanelCallbacks; now: Date }
+  {
+    state: TodoStoreState;
+    callbacks: TodoPanelCallbacks;
+    now: Date;
+    typography: TodoPanelTypography;
+  }
 >();
 
 /** Shadow-root styles for `<oc-todo-panel>` (exported for the visual harness). */
@@ -26,8 +43,8 @@ export const TODO_PANEL_CSS = `
 :host {
   display: block;
   box-sizing: border-box;
-  font-family: var(--oc-font, inherit);
-  font-size: 13px;
+  font-family: var(--oc-todo-font, var(--oc-font, inherit));
+  font-size: var(--oc-todo-font-size, 13px);
   line-height: 1.4;
   color: var(--oc-text-0, #1f1d1a);
 }
@@ -52,7 +69,7 @@ export const TODO_PANEL_CSS = `
 }
 .heading {
   margin: 0;
-  font-size: 15px;
+  font-size: 1.1538em;
   font-weight: 700;
   color: var(--oc-text-0, #1f1d1a);
 }
@@ -64,7 +81,7 @@ export const TODO_PANEL_CSS = `
   border-radius: 6px;
   padding: 3px 8px;
   font-family: inherit;
-  font-size: 12px;
+  font-size: 0.9231em;
   font-weight: 500;
   line-height: 1.4;
   cursor: pointer;
@@ -83,13 +100,13 @@ export const TODO_PANEL_CSS = `
   background: var(--oc-bg-1, #ffffff);
   border: 1px solid var(--oc-overdue-color, #c62828);
   color: var(--oc-overdue-color, #c62828);
-  font-size: 12px;
+  font-size: 0.9231em;
   font-weight: 600;
 }
 .message {
   margin: 6px 0;
   color: var(--oc-text-1, #4f4b44);
-  font-size: 12px;
+  font-size: 0.9231em;
 }
 .error-box {
   display: flex;
@@ -106,7 +123,7 @@ export const TODO_PANEL_CSS = `
 }
 .section-heading {
   margin: 0 0 6px;
-  font-size: 12px;
+  font-size: 0.9231em;
   font-weight: 700;
   letter-spacing: 0.01em;
   color: var(--oc-text-0, #1f1d1a);
@@ -135,8 +152,8 @@ export const TODO_PANEL_CSS = `
 }
 .checkbox {
   margin: 2px 0 0;
-  width: 15px;
-  height: 15px;
+  width: 1.15em;
+  height: 1.15em;
   flex-shrink: 0;
   cursor: pointer;
   accent-color: var(--oc-link, #1b5e8a);
@@ -149,7 +166,7 @@ export const TODO_PANEL_CSS = `
   gap: 2px;
 }
 .course {
-  font-size: 11px;
+  font-size: 0.8462em;
   font-weight: 600;
   color: var(--oc-text-1, #4f4b44);
   overflow: hidden;
@@ -157,7 +174,7 @@ export const TODO_PANEL_CSS = `
   white-space: nowrap;
 }
 .title {
-  font-size: 13px;
+  font-size: 1em;
   font-weight: 500;
   color: var(--oc-link, #1b5e8a);
   text-decoration: none;
@@ -167,7 +184,7 @@ a.title:hover {
   text-decoration: underline;
 }
 .due {
-  font-size: 11px;
+  font-size: 0.8462em;
   color: var(--oc-text-1, #4f4b44);
 }
 .due.missing {
@@ -248,8 +265,12 @@ export function renderTodoPanel(
   callbacks: TodoPanelCallbacks,
   now: Date = new Date(),
   announcement?: string,
+  typography: TodoPanelTypography = DEFAULT_TYPOGRAPHY,
 ): void {
-  lastRenderedByHost.set(host, { state, callbacks, now });
+  lastRenderedByHost.set(host, { state, callbacks, now, typography });
+  const { familyCss } = resolveWidgetFont(typography.font);
+  host.style.setProperty('--oc-todo-font', familyCss);
+  host.style.setProperty('--oc-todo-font-size', `${typography.fontSize}px`);
   const doc = host.ownerDocument;
   const { body, statusEl } = getOrCreateShadowParts(host);
   const expanded = getExpanded(host);
@@ -413,7 +434,7 @@ export function renderTodoPanel(
         expanded[section] = true;
         const latest = lastRenderedByHost.get(host);
         if (latest) {
-          renderTodoPanel(host, latest.state, latest.callbacks, latest.now);
+          renderTodoPanel(host, latest.state, latest.callbacks, latest.now, undefined, latest.typography);
         }
       });
       wrap.appendChild(moreBtn);

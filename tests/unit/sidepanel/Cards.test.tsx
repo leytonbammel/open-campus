@@ -332,4 +332,38 @@ describe('Side panel Cards section', () => {
     expect(alert.textContent).toBe(t.cards.saveError);
     expect(alert.textContent).not.toContain('internal failure');
   });
+
+  test('persists card details font family and clamped font size', async () => {
+    render(<CardsSection />);
+
+    const fontSelect = (await screen.findByLabelText(t.cards.fontLabel)) as HTMLSelectElement;
+    const fontSizeInput = screen.getByLabelText(t.cards.fontSizeLabel) as HTMLInputElement;
+
+    fireEvent.change(fontSelect, { target: { value: 'Inter' } });
+    await waitFor(async () => {
+      expect((await settingsStore.getCardSettings()).font).toBe('Inter');
+    });
+
+    fireEvent.change(fontSelect, { target: { value: 'system-mono' } });
+    await waitFor(async () => {
+      expect((await settingsStore.getCardSettings()).font).toBe('system-mono');
+    });
+
+    fireEvent.change(fontSelect, { target: { value: '' } });
+    await waitFor(async () => {
+      expect((await settingsStore.getCardSettings()).font).toBeNull();
+    });
+
+    fireEvent.change(fontSizeInput, { target: { value: '24' } });
+    fireEvent.blur(fontSizeInput);
+    await waitFor(async () => {
+      expect((await settingsStore.getCardSettings()).fontSize).toBe(18);
+    });
+
+    fireEvent.change(fontSizeInput, { target: { value: '6' } });
+    fireEvent.blur(fontSizeInput);
+    await waitFor(async () => {
+      expect((await settingsStore.getCardSettings()).fontSize).toBe(10);
+    });
+  });
 });

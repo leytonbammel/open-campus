@@ -38,3 +38,46 @@ export function fontFamilyCss(name: string): string {
   if (!font) return 'inherit';
   return `"${font.name}", ${font.fallback}`;
 }
+
+export interface SystemFontOption {
+  id: 'system-sans' | 'system-serif' | 'system-mono';
+  css: string;
+}
+
+export const SYSTEM_FONTS: readonly SystemFontOption[] = [
+  {
+    id: 'system-sans',
+    css: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+  },
+  {
+    id: 'system-serif',
+    css: 'ui-serif, Georgia, Cambria, "Times New Roman", Times, serif',
+  },
+  {
+    id: 'system-mono',
+    css: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+  },
+];
+
+export function isValidWidgetFont(value: unknown): value is string | null {
+  if (value === null) return true;
+  if (typeof value !== 'string') return false;
+  return SYSTEM_FONTS.some((f) => f.id === value) || FONTS.some((f) => f.name === value);
+}
+
+export function resolveWidgetFont(font: string | null): {
+  familyCss: string;
+  googleFontHref: string | null;
+} {
+  if (font === null) {
+    return { familyCss: 'var(--oc-font, inherit)', googleFontHref: null };
+  }
+  const sys = SYSTEM_FONTS.find((f) => f.id === font);
+  if (sys) {
+    return { familyCss: sys.css, googleFontHref: null };
+  }
+  if (FONTS.some((f) => f.name === font)) {
+    return { familyCss: fontFamilyCss(font), googleFontHref: fontHref(font) };
+  }
+  return { familyCss: 'var(--oc-font, inherit)', googleFontHref: null };
+}

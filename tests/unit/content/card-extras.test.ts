@@ -5,12 +5,14 @@ import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { findCards } from '../../../src/content/cards/card-dom';
 import { mountCardExtras } from '../../../src/content/cards/card-extras';
 import { startCards } from '../../../src/content/cards/start-cards';
+import { CARDS_FONT_LINK_ID } from '../../../src/content/font-loader';
 import { getTodoStore, resetTodoStoreForTest } from '../../../src/content/todo/todo-store';
 import * as cache from '../../../src/lib/canvas/cache';
 import * as endpoints from '../../../src/lib/canvas/endpoints';
 import * as write from '../../../src/lib/canvas/write';
 import type { CourseScore, UpcomingItem } from '../../../src/lib/canvas/types';
 import { DEFAULT_CARD_SETTINGS, type CardSettings } from '../../../src/lib/storage/settings';
+import { fontHref } from '../../../src/lib/themes/fonts';
 import type { TodoItem, TodoModel } from '../../../src/lib/todo/model';
 import { makeUpcomingItem } from '../helpers/upcoming-item';
 
@@ -406,5 +408,48 @@ describe('startCards extras integration', () => {
     expect(shadow.querySelector('.grade')!.textContent).toBe('95%');
     expect(shadow.querySelector('.counts')).toBeNull();
     expect(shadow.querySelector('.assignments')).toBeNull();
+  });
+
+  test('applies custom card font and size properties and manages #oc-cards-font link lifecycle', async () => {
+    vi.spyOn(endpoints, 'getCourseScores').mockResolvedValue(
+      new Map([['101', { courseId: '101', score: 91, grade: 'A-' }]]),
+    );
+
+    await fakeBrowser.storage.sync.set({
+      cardSettings: {
+        ...DEFAULT_CARD_SETTINGS,
+        showGrades: true,
+        font: 'Inter',
+        fontSize: 15,
+      },
+    });
+
+    const stop = track(startCards(document));
+    await flushFrame();
+
+    const [c0] = findCards(document);
+    const host = c0!.el.querySelector<HTMLElement>('oc-card-extras')!;
+    expect(host.style.getPropertyValue('--oc-card-extras-font')).toBe('"Inter", sans-serif');
+    expect(host.style.getPropertyValue('--oc-card-extras-font-size')).toBe('15px');
+    expect(document.getElementById(CARDS_FONT_LINK_ID)?.getAttribute('href')).toBe(
+      fontHref('Inter'),
+    );
+
+    // Switching to offline system font removes the Google Fonts link
+    await fakeBrowser.storage.sync.set({
+      cardSettings: {
+        ...DEFAULT_CARD_SETTINGS,
+        showGrades: true,
+        font: 'system-mono',
+        fontSize: 14,
+      },
+    });
+    await flushFrame();
+
+    expect(host.style.getPropertyValue('--oc-card-extras-font')).toContain('monospace');
+    expect(host.style.getPropertyValue('--oc-card-extras-font-size')).toBe('14px');
+    expect(document.getElementById(CARDS_FONT_LINK_ID)).toBeNull();
+
+    stop();
   });
 });

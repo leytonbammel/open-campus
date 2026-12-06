@@ -1,4 +1,5 @@
 import { browser } from 'wxt/browser';
+import { isValidWidgetFont } from '../themes/fonts';
 import { withStorageLock } from './lock';
 import { mergeValid, readSync, writeSync, type Validators } from './settings';
 
@@ -7,18 +8,25 @@ export interface TodoSettings {
   upcomingDays: number;
   lookbackDays: number;
   includeCanvasMissing: boolean;
+  font: string | null;
+  fontSize: number;
 }
 
 export const UPCOMING_DAYS_MIN = 1;
 export const UPCOMING_DAYS_MAX = 28;
 export const LOOKBACK_DAYS_MIN = 1;
 export const LOOKBACK_DAYS_MAX = 60;
+export const TODO_FONT_SIZE_MIN = 11;
+export const TODO_FONT_SIZE_MAX = 18;
+export const DEFAULT_TODO_FONT_SIZE = 13;
 
 export const DEFAULT_TODO_SETTINGS: TodoSettings = {
   enabled: false,
   upcomingDays: 14,
   lookbackDays: 14,
   includeCanvasMissing: true,
+  font: null,
+  fontSize: DEFAULT_TODO_FONT_SIZE,
 };
 
 const TODO_SETTINGS_KEY = 'todoSettings';
@@ -37,6 +45,8 @@ const TODO_SETTINGS_VALIDATORS: Validators<TodoSettings> = {
   upcomingDays: clampedInt(UPCOMING_DAYS_MIN, UPCOMING_DAYS_MAX),
   lookbackDays: clampedInt(LOOKBACK_DAYS_MIN, LOOKBACK_DAYS_MAX),
   includeCanvasMissing: bool,
+  font: (v) => (isValidWidgetFont(v) ? v : undefined),
+  fontSize: clampedInt(TODO_FONT_SIZE_MIN, TODO_FONT_SIZE_MAX),
 };
 
 export async function getTodoSettings(): Promise<TodoSettings> {
