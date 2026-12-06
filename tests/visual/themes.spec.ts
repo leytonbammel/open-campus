@@ -4,6 +4,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import { CARD_EXTRAS_CSS } from '../../src/content/cards/card-extras';
 import { createRichContentCore } from '../../src/content/rich-content';
+import { TODO_PANEL_CSS } from '../../src/content/todo/todo-panel';
 import type { PageType } from '../../src/lib/canvas/detect';
 import { fontFamilyCss } from '../../src/lib/themes/fonts';
 import { PRESETS } from '../../src/lib/themes/presets';
@@ -403,6 +404,121 @@ for (const preset of PRESETS) {
     expect(
       lowContrast,
       `Card titles or overdue labels below 4.5 with card features on ${presetSlug}`,
+    ).toEqual([]);
+  });
+
+  test(`dashboard to-do column sits beside cards and keeps >= 4.5 contrast (${presetSlug})`, async ({
+    page,
+  }) => {
+    test.skip(!existsSync(DASHBOARD_SNAPSHOT), 'no dashboard snapshot: author capture needed');
+    await page.route('**/*', (route) =>
+      route.request().url().startsWith('file:') ? route.continue() : route.abort(),
+    );
+    await page.goto(pathToFileURL(DASHBOARD_SNAPSHOT).href, { waitUntil: 'domcontentloaded' });
+    await injectTheme(page, preset, 'dashboard');
+
+    await page.evaluate(
+      ({ todoCss, extrasCss }) => {
+        document.documentElement.classList.add('oc-todo-active', 'oc-todo-column');
+
+        const rightSide = document.getElementById('right-side');
+        if (!rightSide) throw new Error('missing #right-side in dashboard snapshot');
+
+        const todoHost = document.createElement('oc-todo-panel');
+        const todoShadow = todoHost.attachShadow({ mode: 'open' });
+        const todoStyle = document.createElement('style');
+        todoStyle.textContent = todoCss;
+        const panel = document.createElement('section');
+        panel.className = 'panel';
+        panel.innerHTML = `
+          <div class="header">
+            <h2 class="heading">To do</h2>
+            <button type="button" class="btn">Refresh</button>
+          </div>
+          <div class="write-error" role="alert">Couldn't mark that done in Canvas. Try again.</div>
+          <div class="section">
+            <h3 class="section-heading missing">Missing (1)</h3>
+            <ul class="list">
+              <li class="row">
+                <input type="checkbox" class="checkbox" aria-label="Lab Report" />
+                <div class="row-body">
+                  <span class="course">BIO 101</span>
+                  <a class="title" href="#m1">Lab Report</a>
+                  <span class="due missing">missing · Dec 2</span>
+                </div>
+              </li>
+            </ul>
+          </div>
+          <div class="section">
+            <h3 class="section-heading">Upcoming (2)</h3>
+            <ul class="list">
+              <li class="row">
+                <input type="checkbox" class="checkbox" aria-label="Problem Set 4" />
+                <div class="row-body">
+                  <span class="course">CS 101</span>
+                  <a class="title" href="#u1">Problem Set 4</a>
+                  <span class="due">due tomorrow 11:59 PM</span>
+                </div>
+              </li>
+              <li class="row checked">
+                <input type="checkbox" class="checkbox" checked aria-label="Quiz 3" />
+                <div class="row-body">
+                  <span class="course">MATH 202</span>
+                  <a class="title" href="#u2">Quiz 3</a>
+                  <span class="due">due Fri 5:00 PM</span>
+                </div>
+              </li>
+            </ul>
+            <button type="button" class="btn show-more">Show 2 more</button>
+          </div>
+        `;
+        todoShadow.append(todoStyle, panel);
+        rightSide.prepend(todoHost);
+
+        const firstCard = document.querySelector<HTMLElement>('.ic-DashboardCard');
+        if (firstCard) {
+          firstCard.classList.add('oc-card-extras-host');
+          const cardHost = document.createElement('oc-card-extras');
+          const cardShadow = cardHost.attachShadow({ mode: 'open' });
+          cardShadow.innerHTML = `<style>${extrasCss}</style><div class="extras"><div class="counts"><span>3 upcoming</span><span aria-hidden="true">·</span><span class="counts-missing">1 missing</span></div><ul class="assignments"><li><a class="assignment-link" href="#x"><span class="assignment-title">Lab Report</span><span class="assignment-due overdue">missing · Dec 2</span></a></li></ul></div>`;
+          firstCard.appendChild(cardHost);
+        }
+      },
+      { todoCss: TODO_PANEL_CSS, extrasCss: CARD_EXTRAS_CSS },
+    );
+
+    const boxes = await page.evaluate(() => {
+      const content = document.getElementById('content-wrapper')?.getBoundingClientRect();
+      const right = document.getElementById('right-side-wrapper')?.getBoundingClientRect();
+      return {
+        content: content
+          ? { x: content.x, y: content.y, width: content.width, height: content.height }
+          : null,
+        right: right
+          ? { x: right.x, y: right.y, width: right.width, height: right.height }
+          : null,
+      };
+    });
+
+    expect(boxes.content).not.toBeNull();
+    expect(boxes.right).not.toBeNull();
+    expect(boxes.right!.width).toBeGreaterThanOrEqual(260);
+    expect(boxes.right!.width).toBeLessThanOrEqual(320);
+    expect(boxes.right!.height).toBeGreaterThan(0);
+    expect(boxes.right!.x).toBeGreaterThanOrEqual(boxes.content!.x + boxes.content!.width - 4);
+
+    await page.screenshot({
+      path: join(OUTPUT_DIR, `dashboard-todo-${presetSlug}.png`),
+      fullPage: true,
+    });
+
+    const lowContrast = await page.evaluate(findLowContrastText, {
+      minRatio: 4.5,
+      only: 'oc-todo-panel, oc-card-extras',
+    });
+    expect(
+      lowContrast,
+      `To-do panel or card counts below 4.5 contrast on ${presetSlug}`,
     ).toEqual([]);
   });
 }
