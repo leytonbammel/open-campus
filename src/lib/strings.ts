@@ -314,6 +314,6 @@ export const t = {
     repoLabel: 'Source code',
     repoLinkText: 'GitHub repository',
     privacy:
-      'open-canvas sends nothing to servers of ours. Your Canvas items are sent only to your own Google Calendar, and only if you choose to connect it.',
+      'open-canvas sends nothing to servers of ours. Data stays on your Canvas site (including marking to-do items done when you check them off) and, only if you choose to connect it, your own Google Calendar.',
   },
 } as const;
