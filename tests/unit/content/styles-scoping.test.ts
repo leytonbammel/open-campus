@@ -7,6 +7,8 @@ const STRICT_THEME_PREFIX = /^html\.oc-themed\b/;
 // Ruling A: card-feature rules in cards.css are exempt so card features work when theming is off.
 const CARDS_EXEMPT_PREFIX =
   /^(html\.oc-themed\b|\.oc-card-|html\.oc-cards-condensed\b|html\.oc-dashboard-full\b)/;
+// To-do sidebar layout rules in todo.css work whether theming is on or off.
+const TODO_EXEMPT_PREFIX = /^(html\.oc-themed\b|html\.oc-todo-active\b|html\.oc-todo-column\b)/;
 
 function extractSelectorBlocks(rawCss: string): string[] {
   const css = rawCss.replace(/\/\*[\s\S]*?\*\//g, '');
@@ -70,7 +72,14 @@ describe('override stylesheet scoping', () => {
 
   test('discovers all content stylesheets', () => {
     expect(cssFiles).toEqual(
-      expect.arrayContaining(['base.css', 'cards.css', 'dashboard.css', 'global-nav.css', 'index.css']),
+      expect.arrayContaining([
+        'base.css',
+        'cards.css',
+        'dashboard.css',
+        'global-nav.css',
+        'index.css',
+        'todo.css',
+      ]),
     );
   });
 
@@ -86,12 +95,17 @@ describe('override stylesheet scoping', () => {
   for (const file of cssFiles) {
     if (file === 'index.css') continue;
 
-    test(`${file} scopes every rule under html.oc-themed${file === 'cards.css' ? ' (or Ruling A card-feature selectors)' : ''}`, () => {
+    test(`${file} scopes every rule under html.oc-themed${file === 'cards.css' ? ' (or Ruling A card-feature selectors)' : file === 'todo.css' ? ' (or to-do sidebar selectors)' : ''}`, () => {
       const raw = readFileSync(join(STYLES_DIR, file), 'utf8');
       const blocks = extractSelectorBlocks(raw);
       expect(blocks.length).toBeGreaterThan(0);
 
-      const allowed = file === 'cards.css' ? CARDS_EXEMPT_PREFIX : STRICT_THEME_PREFIX;
+      const allowed =
+        file === 'cards.css'
+          ? CARDS_EXEMPT_PREFIX
+          : file === 'todo.css'
+            ? TODO_EXEMPT_PREFIX
+            : STRICT_THEME_PREFIX;
       for (const block of blocks) {
         for (const selector of splitSelectorList(block)) {
           expect(selector, `${file}: unscoped selector "${selector}"`).toMatch(allowed);
