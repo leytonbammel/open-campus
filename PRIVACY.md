@@ -22,7 +22,7 @@ open-canvas never runs on quiz-taking pages (`/courses/.../quizzes/.../take`, `q
 
 ### Google account data (optional, only if you connect Google Calendar)
 
-Google Calendar sync is completely optional and off by default. Google is contacted **only from the extension's background service worker**, and **only after you click "Connect Google Calendar"**.
+Google Calendar sync is completely optional and off by default. Google's sign-in and Calendar endpoints (`accounts.google.com`, `www.googleapis.com` and `oauth2.googleapis.com`) are contacted **only from the extension's background service worker**, and **only after you click "Connect Google Calendar"**. (Separately, a theme that uses a Google Font loads it from Google Fonts; see section 2.)
 
 When you connect, open-canvas requests two Google OAuth scopes:
 
@@ -32,7 +32,7 @@ When you connect, open-canvas requests two Google OAuth scopes:
    Allows open-canvas to read your Google account's email address from `https://www.googleapis.com/oauth2/v3/userinfo`. Because `calendar.app.created` alone cannot reveal which account signed in, open-canvas uses this email address to:
    - show which Google account is connected in the side panel,
    - remember which **"Canvas"** calendar ID belongs to which Google account (`calendarIds` in `chrome.storage.sync`), and
-   - pass `login_hint` when renewing your access token silently.
+   - pass `login_hint` when renewing your access token silently, and check that the renewed token belongs to that same account (a token for any other account is discarded unused).
 
 ---
 
@@ -44,7 +44,7 @@ open-canvas makes network requests only to the following destinations:
 - **Google (only after you click "Connect Google Calendar", and only from the background service worker):**
   - `https://accounts.google.com/` — Google OAuth sign-in and silent token renewal.
   - `https://www.googleapis.com/` — Google Calendar API v3 (creating/reading/updating/deleting the **"Canvas"** calendar and its events) and OAuth2 userinfo (reading your account email).
-  - `https://oauth2.googleapis.com/` — Revoking your OAuth token when you disconnect.
+  - `https://oauth2.googleapis.com/` — Revoking your OAuth token when you disconnect (sent only when a valid token is available; see section 5).
 - **Google Fonts:** Requested only when your active theme uses a Google Font (the built-in **Harbor** and **Graphite** presets, or a Google Font you choose in the theme editor). The default **Paper** and **Midnight** presets load no font.
 - **Image URLs you provide:** Loaded when your active theme or a course card uses an image URL you entered or imported.
 
@@ -73,7 +73,7 @@ open-canvas uses Chrome's built-in storage areas to keep your settings and sync 
   - `calendarIds`: mapping of connected Google account email to the ID of the **"Canvas"** calendar created by open-canvas.
 - **`chrome.storage.local` (this browser only):**
   - Saved custom themes, theme caches, and local course/API caches.
-  - `calendarState`: connection state, connected account email, sync timestamps and event counts, active course lists per Canvas origin, and `deletedByExtension` (IDs of events deleted by the extension, used so events you manually delete in Google Calendar stay deleted).
+  - `calendarState`: connection state, connected account email, sync timestamps and event counts, active course lists per Canvas origin, and `deletedByExtension` (for each **"Canvas"** calendar ID, the IDs of events the extension itself deleted, each with a timestamp). These records tell the extension's own deletions apart from yours: events you delete in Google Calendar stay deleted, while an event the extension removed (for example, when you turned its course off or its due date moved past the sync window) can come back when its item returns. Each record is kept for 180 days after the later of the event's original end time and its deletion.
 
 ---
 
@@ -81,8 +81,8 @@ open-canvas uses Chrome's built-in storage areas to keep your settings and sync 
 
 You can stop Google Calendar sync and revoke access at any time:
 
-1. **In open-canvas:** Open the side panel → **Calendar** tab → click **Disconnect**. You will be asked whether to **keep** or **delete** the **"Canvas"** calendar in Google Calendar (defaulting to **keep**). Confirming asks Google to revoke access via `https://oauth2.googleapis.com/revoke`, always deletes the access token from `chrome.storage.session` (even if the revoke request fails), and resets the local calendar connection state (`calendarState` in `chrome.storage.local`).
-   - **What survives Disconnect:** `calendarSettings` (reminders, sync window, disabled courses) stays in `chrome.storage.sync`. Unless you choose to delete the **"Canvas"** calendar (and deletion succeeds), `calendarIds` (account email → calendar ID) also stays in `chrome.storage.sync`, and the **"Canvas"** calendar and its events stay in Google Calendar.
+1. **In open-canvas:** Open the side panel → **Calendar** tab → click **Disconnect**. You will be asked whether to **keep** or **delete** the **"Canvas"** calendar in Google Calendar (defaulting to **keep**). Confirming asks Google to revoke access via `https://oauth2.googleapis.com/revoke` when a valid access token is available (the extension tries to renew one silently first). If none is available (for example, you are signed out of Google in this browser), no revoke request is sent, and you can remove open-canvas's access in your Google Account (item 2 below). Disconnect always deletes the access token from `chrome.storage.session` and resets the local calendar connection state (`calendarState` in `chrome.storage.local`).
+   - **What survives Disconnect:** `calendarSettings` (reminders, sync window, disabled courses) stays in `chrome.storage.sync`. Unless you choose to delete the **"Canvas"** calendar (and deletion succeeds), `calendarIds` (account email → calendar ID) also stays in `chrome.storage.sync`, the **"Canvas"** calendar and its events stay in Google Calendar, and that calendar's `deletedByExtension` records stay in `chrome.storage.local` so that reconnecting the same account works the same way as before. Deleting the calendar also deletes its records.
    - **How to remove them:** Choose **Delete the "Canvas" calendar** when disconnecting (or delete the **"Canvas"** calendar directly in Google Calendar), and uninstall the extension to remove device data (see item 3 below).
 2. **In your Google Account:** You can confirm that access was revoked — or remove open-canvas's access directly — at [https://myaccount.google.com/permissions](https://myaccount.google.com/permissions).
 3. **Uninstalling the extension:** Uninstalling open-canvas removes the data stored on this device (`chrome.storage.local` and `chrome.storage.session`). Settings in `chrome.storage.sync` (including `calendarSettings` and `calendarIds`) are handled by Chrome Sync and may be restored if you reinstall the extension on a synced browser. The **"Canvas"** calendar and its events stay in Google Calendar until you delete them.

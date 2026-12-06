@@ -20,7 +20,7 @@ See also [Google Cloud Setup Guide](google-cloud-setup.md) and [Privacy Policy](
 >
 > 1. Display which Google account is currently connected in the extension's side panel.
 > 2. Store the ID of the created "Canvas" secondary calendar keyed by account email (`calendarIds` in `chrome.storage.sync`), since `calendar.app.created` does not allow listing calendars and the stored ID is how the extension finds its calendar again across browser sessions or synced Chrome profiles.
-> 3. Pass the email address as `login_hint` during silent OAuth token renewal (`prompt=none`).
+> 3. Pass the email address as `login_hint` during silent OAuth token renewal (`prompt=none`), and confirm that the renewed token belongs to that same account before using it.
 >
 > The email address is stored only in Chrome's extension storage on the user's browser and is never sent to any developer server or third party.
 
@@ -74,6 +74,7 @@ Complete every item before submitting to Google OAuth verification and the Chrom
 
 - [ ] **Decide product name & trademark (open item):** The working name `open-canvas` contains `"Canvas"`, which is a trademark of Instructure, Inc. Google's OAuth brand verification and the Chrome Web Store may flag or reject trademarked names. Choose the final public app/store name (and update the secondary calendar name if needed) before submitting.
 - [ ] **Host `PRIVACY.md` at a public HTTPS URL:** Publish `PRIVACY.md` (for example, via GitHub Pages) at a stable public URL, and enter that Privacy Policy URL (and Homepage URL) in the Google OAuth consent screen and the Chrome Web Store listing.
+- [ ] **Verify the homepage / privacy-policy domain:** Add the domain that hosts the homepage and privacy policy as an **authorized domain** on the OAuth consent screen (**Google Auth platform → Branding**), and verify ownership of it in [Google Search Console](https://search.google.com/search-console). Brand verification requires this.
 - [ ] **Verify OAuth consent screen & scopes:** In Google Cloud Console (**Google Auth platform → Data Access**), confirm both `https://www.googleapis.com/auth/calendar.app.created` and `https://www.googleapis.com/auth/userinfo.email` are listed.
 - [ ] **Confirm `calendar.app.created` scope classification:** `calendar.app.created` is expected to be classified as a **Sensitive** scope (which requires full Google OAuth verification). Confirm its actual classification on the Google Cloud Console **Data Access** page before submitting.
 - [ ] **Add the Chrome Web Store redirect URI:** After creating the Chrome Web Store listing and obtaining the production extension ID, add `https://<your-web-store-extension-id>.chromiumapp.org/` to the Web application OAuth client's **Authorized redirect URIs** (keep the dev URI `https://oohcmdmlcoggkohklgnkcheofnnllnfe.chromiumapp.org/` alongside it).
@@ -85,6 +86,7 @@ Complete every item before submitting to Google OAuth verification and the Chrom
   - [ ] Move a due date in Canvas → sync moves the event
   - [ ] Submit/complete an item → sync adds `✓ ` prefix and removes reminders
   - [ ] Delete an event in Google Calendar → next sync keeps it deleted
-  - [ ] Disconnect (keep/delete prompt defaults to keep, asks Google to revoke token and clears local token)
+  - [ ] Move a due date past the sync window → sync removes the event; once the old date has passed (or the clock is set past it) and the new date is in the window → sync brings the event back at the new date
+  - [ ] Disconnect (keep/delete prompt defaults to keep, asks Google to revoke the token when one is available, and clears the local token)
 - [ ] **Record and upload the demo video** following Section 2 above, and paste the link and Section 1 scope justifications into Google's verification form.
 - [ ] **Verify production build output:** Run `pnpm test && pnpm typecheck && pnpm build`, and confirm `.output/chrome-mv3/manifest.json` contains **no `key`** field and `.output/chrome-mv3/` contains **no `google-spike.html`**.
