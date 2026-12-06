@@ -146,6 +146,22 @@ describe('cached', () => {
     );
     expect(await cached('cards', 60_000, async () => 'live', () => 1)).toBe('live');
   });
+
+  test('bypassCache skips reading storage, calls load directly, and writes fresh result to cache', async () => {
+    signedInAs('1');
+    await fakeBrowser.storage.local.set({ [keyFor('1', 'cards')]: { at: 0, data: 'stale' } });
+    const getSpy = vi.spyOn(fakeBrowser.storage.local, 'get');
+    const load = vi.fn(async () => 'fresh');
+
+    expect(
+      await cached('cards', 60_000, load, () => 10, { bypassCache: true }),
+    ).toBe('fresh');
+    expect(getSpy).not.toHaveBeenCalled();
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(await fakeBrowser.storage.local.get(keyFor('1', 'cards'))).toEqual({
+      [keyFor('1', 'cards')]: { at: 10, data: 'fresh' },
+    });
+  });
 });
 
 describe('pruneCache', () => {

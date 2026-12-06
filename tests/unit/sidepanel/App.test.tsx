@@ -4,6 +4,7 @@ import { browser } from 'wxt/browser';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import App from '../../../src/entrypoints/sidepanel/App';
 import { endPreview } from '../../../src/lib/preview';
+import { requestSidepanelTab } from '../../../src/lib/sidepanel-nav';
 import { updateSettings } from '../../../src/lib/storage/settings';
 import { listThemes, saveTheme } from '../../../src/lib/storage/themes-store';
 import { REPO_URL, t } from '../../../src/lib/strings';
@@ -35,7 +36,7 @@ afterEach(async () => {
 });
 
 describe('Side panel App', () => {
-  test('sets document.title from strings and renders tablist with 5 sections', async () => {
+  test('sets document.title from strings and renders tablist with 6 sections', async () => {
     document.title = '';
     render(<App />);
 
@@ -51,13 +52,14 @@ describe('Side panel App', () => {
       t.sidepanel.tabs.themes,
       t.sidepanel.tabs.darkMode,
       t.sidepanel.tabs.cards,
+      t.sidepanel.tabs.calendar,
       t.sidepanel.tabs.sites,
       t.sidepanel.tabs.about,
     ]);
     expect(tabs[0]!.getAttribute('aria-selected')).toBe('true');
   });
 
-  test('switches tabs to Dark mode, Cards, Sites, and About section', async () => {
+  test('switches tabs to Dark mode, Cards, Calendar, Sites, and About section', async () => {
     render(<App />);
 
     fireEvent.click(screen.getByRole('tab', { name: t.sidepanel.tabs.darkMode }));
@@ -66,6 +68,9 @@ describe('Side panel App', () => {
     fireEvent.click(screen.getByRole('tab', { name: t.sidepanel.tabs.cards }));
     expect(await screen.findByRole('switch', { name: t.cards.toggles.useThemePalette })).toBeTruthy();
 
+    fireEvent.click(screen.getByRole('tab', { name: t.sidepanel.tabs.calendar }));
+    expect(await screen.findByRole('heading', { name: t.calendar.heading })).toBeTruthy();
+
     fireEvent.click(screen.getByRole('tab', { name: t.sidepanel.tabs.sites }));
     expect(await screen.findByText('canvas.school.edu')).toBeTruthy();
     expect(screen.getByText(t.sites.help)).toBeTruthy();
@@ -73,7 +78,8 @@ describe('Side panel App', () => {
     fireEvent.click(screen.getByRole('tab', { name: t.sidepanel.tabs.about }));
     expect(screen.getByText('0.1.0')).toBeTruthy();
     expect(screen.getByText('MIT License')).toBeTruthy();
-    expect(screen.getByText('open-canvas never sends your data anywhere.')).toBeTruthy();
+    const privacyText = screen.getByText(/servers of ours/);
+    expect(privacyText.textContent).toMatch(/Google Calendar/);
 
     const repoLink = screen.getByRole('link', { name: t.about.repoLinkText }) as HTMLAnchorElement;
     expect(repoLink.href).toBe(REPO_URL);
@@ -144,5 +150,17 @@ describe('Side panel App', () => {
       await Promise.resolve();
     });
     expect(sendMessage.mock.calls.at(-1)).toEqual([77, { type: 'oc/preview-end' }]);
+  });
+
+  test('opens to requested tab from session storage on mount and switches live when already open', async () => {
+    await requestSidepanelTab('calendar');
+    render(<App />);
+
+    expect(await screen.findByRole('heading', { name: t.calendar.heading })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: t.sidepanel.tabs.calendar }).getAttribute('aria-selected')).toBe('true');
+
+    await requestSidepanelTab('sites');
+    expect(await screen.findByText(t.sites.help)).toBeTruthy();
+    expect(screen.getByRole('tab', { name: t.sidepanel.tabs.sites }).getAttribute('aria-selected')).toBe('true');
   });
 });

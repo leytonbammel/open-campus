@@ -219,3 +219,67 @@ test('canvasGetAll rejects a page that is not a list', async () => {
   stubFetch([{ body: '{"id":1}' }]);
   await expect(api.canvasGetAll('/api/v1/a')).rejects.toBeInstanceOf(api.CanvasApiError);
 });
+
+describe('canvasGetAllComplete', () => {
+  const page = (n: number) => `${location.origin}/api/v1/a?page=${n}`;
+
+  test('reports complete:false when page cap is hit with next link remaining, and complete:true otherwise', async () => {
+    const cappedFetch = stubFetch([
+      { body: '[1]', headers: { Link: `<${page(2)}>; rel="next"` } },
+      { body: '[2]', headers: { Link: `<${page(3)}>; rel="next"` } },
+      { body: '[3]' },
+    ]);
+    expect(await api.canvasGetAllComplete<number>('/api/v1/a', 2)).toEqual({
+      items: [1, 2],
+      complete: false,
+    });
+    expect(cappedFetch).toHaveBeenCalledTimes(2);
+
+    const completeFetch = stubFetch([
+      { body: '[1]', headers: { Link: `<${page(2)}>; rel="next"` } },
+      { body: '[2]' },
+    ]);
+    expect(await api.canvasGetAllComplete<number>('/api/v1/a', 2)).toEqual({
+      items: [1, 2],
+      complete: true,
+    });
+    expect(completeFetch).toHaveBeenCalledTimes(2);
+  });
+
+  test('reports complete:false when maxPages is 0 without fetching', async () => {
+    const fetchMock = stubFetch([{ body: '[1]' }]);
+    expect(await api.canvasGetAllComplete<number>('/api/v1/a', 0)).toEqual({
+      items: [],
+      complete: false,
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  test('rejects a page that is not a list', async () => {
+    stubFetch([{ body: '{"id":1}' }]);
+    await expect(api.canvasGetAllComplete('/api/v1/a')).rejects.toBeInstanceOf(api.CanvasApiError);
+  });
+
+  test('rejects when page 2 returns HTTP 500 instead of returning partial items', async () => {
+    const fetchMock = stubFetch([
+      { body: '[1]', headers: { Link: `<${page(2)}>; rel="next"` } },
+      { status: 500, body: 'server error' },
+    ]);
+    await expect(api.canvasGetAllComplete<number>('/api/v1/a')).rejects.toMatchObject({
+      name: 'CanvasApiError',
+      status: 500,
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  test('reports complete:false when rel="next" link is an empty string', async () => {
+    const fetchMock = stubFetch([
+      { body: '[1]', headers: { Link: '<>; rel="next"' } },
+    ]);
+    expect(await api.canvasGetAllComplete<number>('/api/v1/a')).toEqual({
+      items: [1],
+      complete: false,
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});

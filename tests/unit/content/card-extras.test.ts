@@ -8,6 +8,7 @@ import { startCards } from '../../../src/content/cards/start-cards';
 import * as endpoints from '../../../src/lib/canvas/endpoints';
 import type { CourseScore, UpcomingItem } from '../../../src/lib/canvas/types';
 import { DEFAULT_CARD_SETTINGS, type CardSettings } from '../../../src/lib/storage/settings';
+import { makeUpcomingItem } from '../helpers/upcoming-item';
 
 const FIXTURE_PATH = resolve(process.cwd(), 'tests/fixtures/dom/dashboard-cards.html');
 const FIXTURE_HTML = readFileSync(FIXTURE_PATH, 'utf8');
@@ -124,22 +125,24 @@ describe('mountCardExtras', () => {
       assignmentCount: 3,
     };
     const items: UpcomingItem[] = [
-      {
+      makeUpcomingItem({
+        id: '1',
         courseId: card!.courseId,
         title: '<b>Lab & 1</b>',
         dueAt: new Date(2026, 11, 2, 23, 59).toISOString(),
         url: 'https://canvas.example.edu/courses/101/assignments/1',
         done: false,
         missing: true,
-      },
-      {
+      }),
+      makeUpcomingItem({
+        id: '2',
         courseId: card!.courseId,
         title: 'Quiz 2',
         dueAt: new Date(2026, 11, 3, 23, 59).toISOString(),
         url: 'https://canvas.example.edu/courses/101/assignments/2',
         done: false,
         missing: false,
-      },
+      }),
     ];
 
     mountCardExtras(card!, undefined, items, cs, NOW);
@@ -191,14 +194,15 @@ describe('mountCardExtras', () => {
     };
     const score: CourseScore = { courseId: card!.courseId, score: 91, grade: 'A-' };
     const items: UpcomingItem[] = [
-      {
+      makeUpcomingItem({
+        id: '5',
         courseId: card!.courseId,
         title: 'Problem Set 1',
         dueAt: new Date(2026, 11, 4, 17, 0).toISOString(),
         url: 'https://canvas.example.edu/courses/101/assignments/5',
         done: false,
         missing: false,
-      },
+      }),
     ];
 
     mountCardExtras(card!, score, items, cs, NOW);
@@ -242,14 +246,15 @@ describe('startCards extras integration', () => {
     ]);
     const futureDue = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
     const items: UpcomingItem[] = [
-      {
+      makeUpcomingItem({
+        id: '10',
         courseId: '101',
         title: 'Homework 1',
         dueAt: futureDue,
         url: 'https://canvas.example.edu/courses/101/assignments/10',
         done: false,
         missing: false,
-      },
+      }),
     ];
 
     const scoresSpy = vi.spyOn(endpoints, 'getCourseScores').mockResolvedValue(scores);
@@ -294,22 +299,24 @@ describe('startCards extras integration', () => {
     const pastDue = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
     const futureDue = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString();
     const itemsSpy = vi.spyOn(endpoints, 'getUpcomingItems').mockResolvedValue([
-      {
+      makeUpcomingItem({
+        id: '1',
         courseId: '101',
         title: 'Late Lab',
         dueAt: pastDue,
         url: 'https://canvas.example.edu/courses/101/assignments/1',
         done: false,
         missing: true,
-      },
-      {
+      }),
+      makeUpcomingItem({
+        id: '2',
         courseId: '101',
         title: 'Upcoming Quiz',
         dueAt: futureDue,
         url: 'https://canvas.example.edu/courses/101/assignments/2',
         done: false,
         missing: false,
-      },
+      }),
     ]);
     vi.spyOn(endpoints, 'getCourseScores').mockResolvedValue(new Map());
 
@@ -426,14 +433,15 @@ describe('startCards extras integration', () => {
     vi.spyOn(endpoints, 'getCourseScores').mockRejectedValue(new Error('network error'));
     const futureDue = new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString();
     vi.spyOn(endpoints, 'getUpcomingItems').mockResolvedValue([
-      {
+      makeUpcomingItem({
+        id: '20',
         courseId: '101',
         title: 'Essay Draft',
         dueAt: futureDue,
         url: 'https://canvas.example.edu/courses/101/assignments/20',
         done: false,
         missing: false,
-      },
+      }),
     ]);
 
     await fakeBrowser.storage.sync.set({

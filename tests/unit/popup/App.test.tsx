@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { browser } from 'wxt/browser';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import App from '../../../src/entrypoints/popup/App';
+import { updateCalendarState } from '../../../src/lib/storage/calendar-store';
 import { getSettings, updateSettings } from '../../../src/lib/storage/settings';
 import { saveTheme } from '../../../src/lib/storage/themes-store';
 import { t } from '../../../src/lib/strings';
@@ -128,7 +129,7 @@ describe('Popup App', () => {
 
     const removeListenerSpy = vi.spyOn(browser.storage.onChanged, 'removeListener');
     unmount();
-    expect(removeListenerSpy).toHaveBeenCalledTimes(1);
+    expect(removeListenerSpy).toHaveBeenCalledTimes(2);
   });
 
   test('All settings button opens sidePanel synchronously and closes popup', async () => {
@@ -372,6 +373,167 @@ describe('Popup App', () => {
       fireEvent.click(button);
       fireEvent.click(button);
       expect(request).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('Calendar sync status', () => {
+    function mockCalendarMessages(options: { hasCanvasTab?: boolean; syncReply?: unknown } = {}) {
+      const { hasCanvasTab = true, syncReply = { ok: true, eventCount: 5 } } = options;
+      return vi.spyOn(browser.runtime, 'sendMessage').mockImplementation(((msg: unknown) => {
+        const type = (msg as { type?: string } | null)?.type;
+        if (type === 'oc/calendar-has-canvas-tab') return Promise.resolve({ hasCanvasTab });
+        if (type === 'oc/calendar-sync-now') return Promise.resolve(syncReply);
+        return Promise.resolve(undefined);
+      }) as typeof browser.runtime.sendMessage);
+    }
+
+    test('shows "Synced HH:MM" and "Sync now" button when connected with an open Canvas tab; clicking sends oc/calendar-sync-now', async () => {
+      const syncedAt = new Date(2026, 11, 5, 10, 42).getTime();
+      await updateCalendarState({
+        connected: true,
+        accountEmail: 'student@gmail.com',
+        status: 'idle',
+        lastSyncAt: syncedAt,
+        lastEventCount: 5,
+      });
+      const sendMessage = mockCalendarMessages({ hasCanvasTab: true });
+
+      render(<App />);
+
+      expect(await screen.findByText('Synced 10:42')).toBeTruthy();
+      const syncBtn = screen.getByRole('button', { name: t.calendar.syncNow }) as HTMLButtonElement;
+      expect(syncBtn.disabled).toBe(false);
+
+      fireEvent.click(syncBtn);
+
+      await waitFor(() => {
+        expect(sendMessage).toHaveBeenCalledWith({ type: 'oc/calendar-sync-now' });
+      });
+    });
+
+    test('shows "Open Canvas to sync" when connected and no Canvas tab is open', async () => {
+      await updateCalendarState({
+        connected: true,
+        accountEmail: 'student@gmail.com',
+        status: 'idle',
+        lastSyncAt: new Date(2026, 11, 5, 10, 42).getTime(),
+      });
+      mockCalendarMessages({ hasCanvasTab: false });
+
+      render(<App />);
+
+      expect(await screen.findByText(t.calendar.openCanvasToSync)).toBeTruthy();
+      expect(screen.getByRole('button', { name: t.calendar.syncNow })).toBeTruthy();
+    });
+
+    test('shows "Syncing…" while actively syncing and treats stale sync as idle', async () => {
+      const syncedAt = new Date(2026, 11, 5, 9, 15).getTime();
+      await updateCalendarState({
+        connected: true,
+        accountEmail: 'student@gmail.com',
+        status: 'syncing',
+        syncStartedAt: Date.now(),
+        lastSyncAt: syncedAt,
+      });
+      mockCalendarMessages({ hasCanvasTab: true });
+
+      render(<App />);
+
+      expect(await screen.findByText(t.calendar.syncing)).toBeTruthy();
+      const syncBtn = screen.getByRole('button', { name: t.calendar.syncNow }) as HTMLButtonElement;
+      expect(syncBtn.disabled).toBe(true);
+
+      await updateCalendarState({
+        connected: true,
+        accountEmail: 'student@gmail.com',
+        status: 'syncing',
+        syncStartedAt: Date.now() - 10 * 60 * 1000,
+        lastSyncAt: syncedAt,
+      });
+
+      expect(await screen.findByText('Synced 09:15')).toBeTruthy();
+      expect((screen.getByRole('button', { name: t.calendar.syncNow }) as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    test('shows "Reconnect Google" button when status is reconnect; clicking opens side panel to Calendar without starting OAuth', async () => {
+      await updateCalendarState({
+        connected: true,
+        accountEmail: 'student@gmail.com',
+        status: 'reconnect',
+      });
+      const sendMessage = mockCalendarMessages({ hasCanvasTab: true });
+      const open = mockSidePanel();
+      const closeSpy = vi.spyOn(window, 'close').mockImplementation(() => {});
+
+      render(<App />);
+      await waitFor(() => expect(browser.windows.getCurrent).toHaveBeenCalled());
+
+      const reconnectBtn = await screen.findByRole('button', { name: t.calendar.reconnectButton });
+      fireEvent.click(reconnectBtn);
+
+      expect(open).toHaveBeenCalledWith({ windowId: 42 });
+      await waitFor(() => expect(closeSpy).toHaveBeenCalledTimes(1));
+      const stored = await browser.storage.session.get('sidepanelRequestedTab');
+      expect(stored.sidepanelRequestedTab).toMatchObject({ tab: 'calendar' });
+      expect(sendMessage).not.toHaveBeenCalledWith({ type: 'oc/calendar-connect' });
+    });
+
+    test('shows Workspace blocked message when status is workspace-blocked and Reconnect Google opens side panel', async () => {
+      await updateCalendarState({
+        connected: false,
+        status: 'workspace-blocked',
+        lastError: t.calendar.auth.workspaceBlocked,
+      });
+      const sendMessage = mockCalendarMessages();
+      const open = mockSidePanel();
+      const closeSpy = vi.spyOn(window, 'close').mockImplementation(() => {});
+
+      render(<App />);
+      await waitFor(() => expect(browser.windows.getCurrent).toHaveBeenCalled());
+
+      expect(await screen.findByText(t.calendar.auth.workspaceBlocked)).toBeTruthy();
+      const reconnectBtn = screen.getByRole('button', { name: t.calendar.reconnectButton });
+      fireEvent.click(reconnectBtn);
+
+      expect(open).toHaveBeenCalledWith({ windowId: 42 });
+      await waitFor(() => expect(closeSpy).toHaveBeenCalledTimes(1));
+      expect(sendMessage).not.toHaveBeenCalledWith({ type: 'oc/calendar-connect' });
+    });
+
+    test('shows error message and Sync now button when status is error', async () => {
+      await updateCalendarState({
+        connected: true,
+        accountEmail: 'student@gmail.com',
+        status: 'error',
+        lastError: t.calendar.syncFailed,
+      });
+      mockCalendarMessages({ hasCanvasTab: true });
+
+      render(<App />);
+
+      expect(await screen.findByText(t.calendar.syncFailed)).toBeTruthy();
+      expect((screen.getByRole('button', { name: t.calendar.syncNow }) as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    test('hides Sync now and shows no alert when Google Calendar is disconnected; connect button opens side panel to Calendar', async () => {
+      const sendMessage = mockCalendarMessages();
+      const open = mockSidePanel();
+      const closeSpy = vi.spyOn(window, 'close').mockImplementation(() => {});
+
+      render(<App />);
+      await waitFor(() => expect(browser.windows.getCurrent).toHaveBeenCalled());
+
+      const connectBtn = await screen.findByRole('button', { name: t.calendar.connectButton });
+      expect(screen.queryByRole('button', { name: t.calendar.syncNow })).toBeNull();
+      expect(screen.queryByRole('alert')).toBeNull();
+
+      fireEvent.click(connectBtn);
+
+      expect(open).toHaveBeenCalledWith({ windowId: 42 });
+      await waitFor(() => expect(closeSpy).toHaveBeenCalledTimes(1));
+      const stored = await browser.storage.session.get('sidepanelRequestedTab');
+      expect(stored.sidepanelRequestedTab).toMatchObject({ tab: 'calendar' });
+      expect(sendMessage).not.toHaveBeenCalledWith({ type: 'oc/calendar-connect' });
     });
   });
 });

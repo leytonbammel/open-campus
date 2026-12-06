@@ -83,8 +83,19 @@ export async function canvasFetch<T>(path: string): Promise<{ data: T; next: str
   }
 }
 
-/** Fetches a paginated list, following `next` links for at most `maxPages` pages. */
-export async function canvasGetAll<T>(path: string, maxPages = 10): Promise<T[]> {
+export interface PaginatedResult<T> {
+  items: T[];
+  complete: boolean;
+}
+
+/**
+ * Fetches a paginated list, following `next` links for at most `maxPages` pages,
+ * and reports whether pagination finished with no remaining `next` link.
+ */
+export async function canvasGetAllComplete<T>(
+  path: string,
+  maxPages = 10,
+): Promise<PaginatedResult<T>> {
   const items: T[] = [];
   let next: string | null = path;
   for (let page = 0; next && page < maxPages; page++) {
@@ -93,5 +104,10 @@ export async function canvasGetAll<T>(path: string, maxPages = 10): Promise<T[]>
     items.push(...(result.data as T[]));
     next = result.next;
   }
-  return items;
+  return { items, complete: next === null };
+}
+
+/** Fetches a paginated list, following `next` links for at most `maxPages` pages. */
+export async function canvasGetAll<T>(path: string, maxPages = 10): Promise<T[]> {
+  return (await canvasGetAllComplete<T>(path, maxPages)).items;
 }

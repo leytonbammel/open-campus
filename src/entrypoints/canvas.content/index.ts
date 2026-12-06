@@ -1,4 +1,5 @@
 import '../../content/styles/index.css';
+import { startCalendarSync } from '../../content/calendar-sync';
 import { startCards } from '../../content/cards/start-cards';
 import { startRichContent } from '../../content/rich-content';
 import { startThemeRuntime } from '../../content/theme-runtime';
@@ -22,6 +23,9 @@ export default defineContentScript({
 
     void startThemeRuntime(document, window);
     void pruneCache().catch(() => undefined);
+    // Registered now so Sync now works while the page loads; the snapshot work itself waits for
+    // the load event and a Canvas page (see startCalendarSync).
+    startCalendarSync(document, window);
 
     const initRichContent = () => {
       if (isCanvasDocument(document)) {

@@ -1,6 +1,19 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { browser } from 'wxt/browser';
+import {
+  fallbackCalendarErrorForReason,
+  formatPopupSyncStatus,
+  getEffectiveCalendarStatus,
+} from '@/lib/calendar/status';
+import type { CalendarActionResult, OcMessage } from '@/lib/messages';
+import { requestSidepanelTab, type SidepanelTab } from '@/lib/sidepanel-nav';
 import { addSite, listCustomSites, originPattern } from '@/lib/sites';
+import {
+  DEFAULT_CALENDAR_STATE,
+  getCalendarState,
+  watchCalendar,
+  type CalendarState,
+} from '@/lib/storage/calendar-store';
 import {
   DEFAULT_SETTINGS,
   getSettings,
@@ -42,8 +55,13 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [siteOffer, setSiteOffer] = useState<SiteOffer | null>(null);
   const [siteNotice, setSiteNotice] = useState<string | null>(null);
+  const [calendarState, setCalendarState] = useState<CalendarState>(DEFAULT_CALENDAR_STATE);
+  const [hasCanvasTab, setHasCanvasTab] = useState<boolean>(true);
+  const [calendarSyncing, setCalendarSyncing] = useState<boolean>(false);
+  const [calendarError, setCalendarError] = useState<string | null>(null);
   const settingsRef = useRef<Settings>(DEFAULT_SETTINGS);
   const hasLiveOrLocalUpdateRef = useRef(false);
+  const hasCalendarLiveUpdateRef = useRef(false);
   const writeSeqRef = useRef(0);
   const mountedRef = useRef(true);
   const windowIdRef = useRef<number | undefined>(undefined);
@@ -76,6 +94,15 @@ export default function App() {
       setSettings(nextSettings);
     });
 
+    const unsubscribeCalendar = watchCalendar((_nextSettings, nextState) => {
+      if (cancelled) return;
+      hasCalendarLiveUpdateRef.current = true;
+      setCalendarState(nextState);
+      if (nextState.lastError !== null || nextState.status === 'idle') {
+        setCalendarError(null);
+      }
+    });
+
     getSettings()
       .then((initialSettings) => {
         if (cancelled || hasLiveOrLocalUpdateRef.current) return;
@@ -85,6 +112,13 @@ export default function App() {
       .catch(() => {
         if (!cancelled) setError(t.popup.loadError);
       });
+
+    getCalendarState()
+      .then((initialState) => {
+        if (cancelled || hasCalendarLiveUpdateRef.current) return;
+        setCalendarState(initialState);
+      })
+      .catch(() => {});
 
     listThemes()
       .then((availableThemes) => {
@@ -117,8 +151,27 @@ export default function App() {
       cancelled = true;
       mountedRef.current = false;
       unsubscribe();
+      unsubscribeCalendar();
     };
   }, []);
+
+  useEffect(() => {
+    if (!calendarState.connected) return;
+    let cancelled = false;
+    const msg: OcMessage = { type: 'oc/calendar-has-canvas-tab' };
+    void browser.runtime
+      .sendMessage(msg)
+      .then((reply: unknown) => {
+        const res = reply as { hasCanvasTab?: unknown } | null;
+        if (!cancelled && mountedRef.current && typeof res?.hasCanvasTab === 'boolean') {
+          setHasCanvasTab(res.hasCanvasTab);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [calendarState.connected]);
 
   const activeSlot = resolveSlot(settings.darkMode, settings.darkSchedule, new Date(), prefersDark);
   const activeThemeId = settings.themingEnabled
@@ -173,12 +226,15 @@ export default function App() {
     void updateSettings({ darkMode: mode }).catch(() => handleWriteError(seq));
   }
 
-  function handleOpenAllSettings() {
+  function handleOpenSidePanel(tab?: SidepanelTab) {
     setError(null);
     const windowId = windowIdRef.current;
     if (windowId === undefined) {
       setError(t.popup.openSettingsError);
       return;
+    }
+    if (tab) {
+      void requestSidepanelTab(tab).catch(() => {});
     }
     void browser.sidePanel
       .open({ windowId })
@@ -188,6 +244,32 @@ export default function App() {
       .catch(() => {
         setError(t.popup.openSettingsError);
       });
+  }
+
+  async function handleSyncNow() {
+    if (calendarSyncing) return;
+    setCalendarSyncing(true);
+    setCalendarError(null);
+    try {
+      const msg: OcMessage = { type: 'oc/calendar-sync-now' };
+      const reply = (await browser.runtime.sendMessage(msg)) as CalendarActionResult | null;
+      const latestState = await getCalendarState().catch(() => null);
+      if (!mountedRef.current) return;
+      if (latestState) setCalendarState(latestState);
+      if (reply && !reply.ok) {
+        if (reply.reason === 'no-canvas-tab') {
+          setHasCanvasTab(false);
+        } else if (!latestState?.lastError) {
+          setCalendarError(fallbackCalendarErrorForReason(reply.reason, false));
+        }
+      } else if (reply?.ok) {
+        setHasCanvasTab(true);
+      }
+    } catch {
+      if (mountedRef.current) setCalendarError(t.calendar.syncFailed);
+    } finally {
+      if (mountedRef.current) setCalendarSyncing(false);
+    }
   }
 
   function handleUseOnSite() {
@@ -216,6 +298,18 @@ export default function App() {
         addingSiteRef.current = false;
       });
   }
+
+  const effectiveCalendarStatus = getEffectiveCalendarStatus(calendarState);
+  const isCalendarSyncing = effectiveCalendarStatus === 'syncing' || calendarSyncing;
+  const needsCalendarReconnect =
+    effectiveCalendarStatus === 'reconnect' || effectiveCalendarStatus === 'workspace-blocked';
+  const isCalendarDisconnected = !calendarState.connected && !needsCalendarReconnect;
+  const hasCalendarError = effectiveCalendarStatus === 'error' || calendarError !== null;
+  const calendarStatusText = formatPopupSyncStatus(calendarState, {
+    isSyncing: isCalendarSyncing,
+    hasCanvasTab,
+    localError: calendarError,
+  });
 
   return (
     <main className="w-80 bg-white p-4 text-slate-900 dark:bg-slate-900 dark:text-slate-100">
@@ -336,10 +430,64 @@ export default function App() {
         </select>
       </div>
 
-      <footer className="mt-4 border-t border-slate-200 pt-3 dark:border-slate-700">
+      <div className="mt-4 flex items-center justify-between gap-2 border-t border-slate-200 pt-3 dark:border-slate-700">
+        {isCalendarDisconnected ? (
+          <>
+            <span className="text-xs text-slate-600 dark:text-slate-400">{t.calendar.heading}</span>
+            <button
+              type="button"
+              onClick={() => handleOpenSidePanel('calendar')}
+              className="shrink-0 cursor-pointer rounded-md border border-slate-300 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-800 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-1 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700 dark:focus-visible:ring-offset-slate-900"
+            >
+              {t.calendar.connectButton}
+            </button>
+          </>
+        ) : needsCalendarReconnect ? (
+          <>
+            <p
+              className={`min-w-0 flex-1 text-xs ${
+                effectiveCalendarStatus === 'workspace-blocked'
+                  ? 'text-red-700 dark:text-red-300'
+                  : 'text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              {effectiveCalendarStatus === 'workspace-blocked' ? calendarStatusText : t.calendar.heading}
+            </p>
+            <button
+              type="button"
+              onClick={() => handleOpenSidePanel('calendar')}
+              className="shrink-0 cursor-pointer rounded-md bg-sky-600 px-2.5 py-1 text-xs font-medium text-white transition-colors hover:bg-sky-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-1 dark:bg-sky-500 dark:hover:bg-sky-400 dark:focus-visible:ring-offset-slate-900"
+            >
+              {t.calendar.reconnectButton}
+            </button>
+          </>
+        ) : (
+          <>
+            <p
+              className={`min-w-0 flex-1 text-xs ${
+                hasCalendarError
+                  ? 'text-red-700 dark:text-red-300'
+                  : 'truncate text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              {calendarStatusText}
+            </p>
+            <button
+              type="button"
+              disabled={isCalendarSyncing}
+              onClick={() => void handleSyncNow()}
+              className="shrink-0 cursor-pointer rounded-md border border-slate-300 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-800 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700 dark:focus-visible:ring-offset-slate-900"
+            >
+              {t.calendar.syncNow}
+            </button>
+          </>
+        )}
+      </div>
+
+      <footer className="mt-3 border-t border-slate-200 pt-3 dark:border-slate-700">
         <button
           type="button"
-          onClick={handleOpenAllSettings}
+          onClick={() => handleOpenSidePanel()}
           className="w-full cursor-pointer rounded-md border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-800 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-1 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700 dark:focus-visible:ring-offset-slate-900"
         >
           {t.popup.allSettings}

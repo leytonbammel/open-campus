@@ -2,12 +2,24 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { browser } from 'wxt/browser';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import background from '../../src/entrypoints/background';
-import { PREVIEW_PORT_NAME } from '../../src/lib/messages';
+import { PREVIEW_PORT_NAME, type CanvasSnapshot } from '../../src/lib/messages';
 import { updateCardSettings, updateSettings } from '../../src/lib/storage/settings';
 import { refreshThemeCache } from '../../src/lib/storage/theme-cache-store';
 import { saveTheme } from '../../src/lib/storage/themes-store';
 import { DEFAULT_DARK_ID, DEFAULT_LIGHT_ID, PRESETS } from '../../src/lib/themes/presets';
 import { resolveTheme, type ThemeCache } from '../../src/lib/themes/theme-cache';
+
+const orchestrator = vi.hoisted(() => ({
+  connectCalendar: vi.fn(),
+  disconnectCalendar: vi.fn(),
+  syncSnapshot: vi.fn(),
+  hasOpenCanvasTab: vi.fn(),
+  requestSyncFromOpenCanvasTabs: vi.fn(),
+}));
+vi.mock('../../src/lib/calendar/sync-orchestrator', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/lib/calendar/sync-orchestrator')>()),
+  ...orchestrator,
+}));
 
 const USER_A = 'user:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 
@@ -234,5 +246,143 @@ describe('background', () => {
     background.main();
     await expect(browser.runtime.sendMessage({ type: 'oc/preview-end' })).resolves.toBeUndefined();
     expect(getAll).not.toHaveBeenCalled();
+  });
+});
+
+describe('calendar message routing', () => {
+  const CANVAS = 'https://school.instructure.com';
+  const SNAPSHOT: CanvasSnapshot = {
+    origin: CANVAS,
+    userId: '42',
+    fetchedAt: 1,
+    windowStartIso: '2026-12-07T06:00:00.000Z',
+    windowEndIso: '2027-01-04T06:00:00.000Z',
+    complete: true,
+    courses: [],
+    items: [],
+  };
+  const CONTENT_SENDER = { tab: { id: 7, url: `${CANVAS}/courses/1` }, url: `${CANVAS}/courses/1` };
+
+  /** Delivers `message` to the background's listeners as `sender`; resolves with the reply, if any. */
+  async function deliver(message: unknown, sender: object): Promise<unknown> {
+    let respond: (value: unknown) => void = () => {};
+    const reply = new Promise((resolve) => {
+      respond = resolve;
+    });
+    const results = await fakeBrowser.runtime.onMessage.trigger(message, sender, respond);
+    return results.some((r: unknown) => r === true) ? reply : undefined;
+  }
+
+  beforeEach(() => {
+    for (const fn of Object.values(orchestrator)) fn.mockReset();
+    orchestrator.connectCalendar.mockResolvedValue({ ok: true, email: 'student@gmail.com' });
+    orchestrator.disconnectCalendar.mockResolvedValue({ ok: true });
+    orchestrator.syncSnapshot.mockResolvedValue({ ok: true, eventCount: 3 });
+    orchestrator.hasOpenCanvasTab.mockResolvedValue(true);
+    orchestrator.requestSyncFromOpenCanvasTabs.mockResolvedValue({ ok: true, eventCount: 5 });
+  });
+
+  test('rejects oc/calendar-connect, oc/calendar-disconnect, oc/calendar-sync-now and oc/calendar-settings-changed from content scripts (sender.tab set)', async () => {
+    background.main();
+    for (const message of [
+      { type: 'oc/calendar-connect' },
+      { type: 'oc/calendar-disconnect', deleteCalendar: true },
+      { type: 'oc/calendar-sync-now' },
+      { type: 'oc/calendar-settings-changed' },
+      { type: 'oc/calendar-has-canvas-tab' },
+    ]) {
+      await expect(deliver(message, CONTENT_SENDER)).resolves.toBeUndefined();
+    }
+    expect(orchestrator.connectCalendar).not.toHaveBeenCalled();
+    expect(orchestrator.disconnectCalendar).not.toHaveBeenCalled();
+    expect(orchestrator.requestSyncFromOpenCanvasTabs).not.toHaveBeenCalled();
+    expect(orchestrator.hasOpenCanvasTab).not.toHaveBeenCalled();
+  });
+
+  test('rejects oc/calendar-snapshot when sender.tab URL origin does not match snapshot.origin', async () => {
+    background.main();
+    const message = { type: 'oc/calendar-snapshot', snapshot: SNAPSHOT, trigger: 'auto' };
+    await expect(
+      deliver(message, { tab: { id: 7, url: 'https://evil.instructure.com/x' }, url: `${CANVAS}/x` }),
+    ).resolves.toBeUndefined();
+    // Not from a tab at all (an extension page), or a tab without a readable URL.
+    await expect(deliver(message, { url: `${CANVAS}/x` })).resolves.toBeUndefined();
+    await expect(deliver(message, { tab: { id: 7 } })).resolves.toBeUndefined();
+    // Malformed snapshot or a trigger other than auto.
+    await expect(
+      deliver({ ...message, snapshot: { ...SNAPSHOT, items: 'nope' } }, CONTENT_SENDER),
+    ).resolves.toBeUndefined();
+    await expect(deliver({ ...message, trigger: 'manual' }, CONTENT_SENDER)).resolves.toBeUndefined();
+    expect(orchestrator.syncSnapshot).not.toHaveBeenCalled();
+  });
+
+  test('routes valid calendar messages to sync-orchestrator and returns replies', async () => {
+    background.main();
+    const panel = { url: 'chrome-extension://abc/sidepanel.html' };
+
+    await expect(deliver({ type: 'oc/calendar-connect' }, panel)).resolves.toEqual({
+      ok: true,
+      email: 'student@gmail.com',
+    });
+    expect(orchestrator.connectCalendar).toHaveBeenCalledTimes(1);
+    orchestrator.requestSyncFromOpenCanvasTabs.mockClear();
+
+    await expect(deliver({ type: 'oc/calendar-disconnect', deleteCalendar: true }, panel)).resolves.toEqual({
+      ok: true,
+    });
+    await deliver({ type: 'oc/calendar-disconnect', deleteCalendar: 'yes' }, panel);
+    expect(orchestrator.disconnectCalendar.mock.calls).toEqual([[true], [false]]);
+
+    await expect(deliver({ type: 'oc/calendar-sync-now' }, panel)).resolves.toEqual({ ok: true, eventCount: 5 });
+    await deliver({ type: 'oc/calendar-settings-changed' }, panel);
+    expect(orchestrator.requestSyncFromOpenCanvasTabs.mock.calls).toEqual([
+      [true, 'manual'],
+      [true, 'settings'],
+    ]);
+
+    await expect(deliver({ type: 'oc/calendar-has-canvas-tab' }, panel)).resolves.toEqual({ hasCanvasTab: true });
+
+    const snapshotMessage = { type: 'oc/calendar-snapshot', snapshot: SNAPSHOT, trigger: 'auto' };
+    await expect(deliver(snapshotMessage, CONTENT_SENDER)).resolves.toEqual({ ok: true, eventCount: 3 });
+    expect(orchestrator.syncSnapshot).toHaveBeenCalledWith(SNAPSHOT, 'auto');
+  });
+
+  test('after a successful connect, starts a sync through open Canvas tabs without holding up the reply', async () => {
+    background.main();
+    const panel = { url: 'chrome-extension://abc/sidepanel.html' };
+    let finishSync: (value: unknown) => void = () => {};
+    orchestrator.requestSyncFromOpenCanvasTabs.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishSync = resolve;
+      }),
+    );
+    // The connect has finished (and released its lock) before the sync is asked for.
+    let connectDone = false;
+    orchestrator.connectCalendar.mockImplementationOnce(async () => {
+      expect(orchestrator.requestSyncFromOpenCanvasTabs).not.toHaveBeenCalled();
+      connectDone = true;
+      return { ok: true, email: 'student@gmail.com' };
+    });
+
+    await expect(deliver({ type: 'oc/calendar-connect' }, panel)).resolves.toEqual({
+      ok: true,
+      email: 'student@gmail.com',
+    });
+    expect(connectDone).toBe(true);
+    expect(orchestrator.requestSyncFromOpenCanvasTabs.mock.calls).toEqual([[true, 'manual']]);
+    finishSync({ ok: true, eventCount: 1 });
+
+    // No sync after a failed connect.
+    orchestrator.connectCalendar.mockResolvedValueOnce({ ok: false, reason: 'cancelled' });
+    await expect(deliver({ type: 'oc/calendar-connect' }, panel)).resolves.toEqual({ ok: false, reason: 'cancelled' });
+    expect(orchestrator.requestSyncFromOpenCanvasTabs).toHaveBeenCalledTimes(1);
+  });
+
+  test('replies with an error result when an orchestrator call throws', async () => {
+    background.main();
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    orchestrator.connectCalendar.mockRejectedValueOnce(new Error('boom'));
+    await expect(deliver({ type: 'oc/calendar-connect' }, {})).resolves.toEqual({ ok: false, reason: 'error' });
+    expect(consoleError).toHaveBeenCalledWith('open-canvas: calendar request failed', expect.any(Error));
   });
 });

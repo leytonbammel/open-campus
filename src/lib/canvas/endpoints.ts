@@ -1,16 +1,40 @@
-import { canvasGetAll } from './api';
+import { canvasGetAll, canvasGetAllComplete, type PaginatedResult } from './api';
 import { cached } from './cache';
-import type { CourseScore, DashboardCard, UpcomingItem } from './types';
+import type {
+  ActiveCourse,
+  CourseScore,
+  DashboardCard,
+  PlannableType,
+  UpcomingItem,
+} from './types';
 
-export type { CourseScore, DashboardCard, UpcomingItem } from './types';
+export type { PaginatedResult } from './api';
+export type {
+  ActiveCourse,
+  CourseScore,
+  DashboardCard,
+  PlannableType,
+  UpcomingItem,
+} from './types';
 
 const CARDS_TTL_MS = 10 * 60 * 1000;
+const ACTIVE_COURSES_TTL_MS = 10 * 60 * 1000;
 const SCORES_TTL_MS = 5 * 60 * 1000;
 const ITEMS_TTL_MS = 5 * 60 * 1000;
 
 const DASHBOARD_CARDS_PATH = '/api/v1/dashboard/dashboard_cards';
+const ACTIVE_COURSES_PATH = '/api/v1/courses?enrollment_state=active&per_page=100';
 const COURSE_SCORES_PATH =
   '/api/v1/courses?enrollment_state=active&include[]=total_scores&per_page=100';
+
+const KNOWN_PLANNABLE_TYPES: ReadonlySet<PlannableType> = new Set([
+  'assignment',
+  'quiz',
+  'discussion_topic',
+  'calendar_event',
+  'announcement',
+  'planner_note',
+]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -20,6 +44,24 @@ function toId(value: unknown): string | null {
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
   if (typeof value === 'string' && value.trim().length > 0) return value;
   return null;
+}
+
+function toNonEmptyString(value: unknown): string | null {
+  return typeof value === 'string' && value.trim().length > 0 ? value : null;
+}
+
+function toPlannableType(value: unknown): PlannableType {
+  if (typeof value === 'string' && KNOWN_PLANNABLE_TYPES.has(value as PlannableType)) {
+    return value as PlannableType;
+  }
+  return 'other';
+}
+
+function mapLocation(plannable: Record<string, unknown>): string | null {
+  const name = toNonEmptyString(plannable.location_name);
+  const address = toNonEmptyString(plannable.location_address);
+  if (name && address && name !== address) return `${name}, ${address}`;
+  return name ?? address;
 }
 
 function formatLocalDay(date: Date): string {
@@ -79,33 +121,58 @@ function mapCourseScore(raw: unknown): CourseScore | null {
   return { courseId, score, grade };
 }
 
+function mapActiveCourse(raw: unknown): ActiveCourse | null {
+  if (!isRecord(raw)) return null;
+  const courseId = toId(raw.id);
+  if (!courseId) return null;
+
+  const courseCode = typeof raw.course_code === 'string' ? raw.course_code : '';
+  const name = toNonEmptyString(raw.name) ?? toNonEmptyString(raw.course_code) ?? courseId;
+
+  return {
+    courseId,
+    name,
+    courseCode,
+  };
+}
+
 function mapUpcomingItem(raw: unknown): UpcomingItem | null {
   if (!isRecord(raw) || !isRecord(raw.plannable)) return null;
   const id = toId(raw.plannable_id) ?? toId(raw.plannable.id);
-  const title =
-    typeof raw.plannable.title === 'string' && raw.plannable.title.trim().length > 0
-      ? raw.plannable.title
-      : null;
+  const title = toNonEmptyString(raw.plannable.title);
   if (!id || !title) return null;
 
+  const plannableType = toPlannableType(raw.plannable_type);
   const submissions = isRecord(raw.submissions) ? raw.submissions : null;
   const override = isRecord(raw.planner_override) ? raw.planner_override : null;
-  const isNonWork =
-    raw.plannable_type === 'announcement' || raw.plannable_type === 'calendar_event';
+  const isNonWork = plannableType === 'announcement' || plannableType === 'calendar_event';
+  const isGraded =
+    plannableType === 'assignment' ||
+    plannableType === 'quiz' ||
+    (plannableType === 'discussion_topic' &&
+      (raw.plannable.assignment_id != null || submissions !== null));
+  const rawCompleted =
+    override?.marked_complete === true ||
+    submissions?.submitted === true ||
+    submissions?.graded === true;
 
   return {
+    id,
+    plannableType,
     courseId: toId(raw.course_id),
     title,
     dueAt:
       typeof raw.plannable_date === 'string' && raw.plannable_date.length > 0
         ? raw.plannable_date
         : null,
+    startAt: toNonEmptyString(raw.plannable.start_at),
+    endAt: toNonEmptyString(raw.plannable.end_at),
+    allDay: raw.plannable.all_day === true,
+    location: mapLocation(raw.plannable),
+    isGraded,
+    completed: isGraded && rawCompleted,
     url: resolveSameOriginUrl(raw.html_url),
-    done:
-      isNonWork ||
-      override?.marked_complete === true ||
-      submissions?.submitted === true ||
-      submissions?.graded === true,
+    done: isNonWork || rawCompleted,
     missing: submissions?.missing === true,
   };
 }
@@ -132,4 +199,52 @@ export function getUpcomingItems(from: Date): Promise<UpcomingItem[]> {
     const raw = await canvasGetAll<unknown>(path);
     return raw.map(mapUpcomingItem).filter((item): item is UpcomingItem => item !== null);
   });
+}
+
+export function getCalendarPlannerItems(
+  from: Date,
+  to: Date,
+  options?: { bypassCache?: boolean },
+): Promise<PaginatedResult<UpcomingItem>> {
+  const cacheName = `planner:${formatLocalDay(from)}:${formatLocalDay(to)}`;
+  const path = `/api/v1/planner/items?start_date=${from.toISOString()}&end_date=${to.toISOString()}&per_page=100`;
+  const load = async (): Promise<PaginatedResult<UpcomingItem>> => {
+    const result = await canvasGetAllComplete<unknown>(path);
+    const items: UpcomingItem[] = [];
+    let droppedMalformed = 0;
+    for (const raw of result.items) {
+      const mapped = mapUpcomingItem(raw);
+      if (mapped === null) droppedMalformed++;
+      else items.push(mapped);
+    }
+    return {
+      items,
+      complete: result.complete && droppedMalformed === 0,
+    };
+  };
+  return options?.bypassCache
+    ? cached(cacheName, ITEMS_TTL_MS, load, Date.now, { bypassCache: true })
+    : cached(cacheName, ITEMS_TTL_MS, load);
+}
+
+export function getActiveCourses(
+  options?: { bypassCache?: boolean },
+): Promise<PaginatedResult<ActiveCourse>> {
+  const load = async (): Promise<PaginatedResult<ActiveCourse>> => {
+    const result = await canvasGetAllComplete<unknown>(ACTIVE_COURSES_PATH);
+    const items: ActiveCourse[] = [];
+    let droppedMalformed = 0;
+    for (const raw of result.items) {
+      const mapped = mapActiveCourse(raw);
+      if (mapped === null) droppedMalformed++;
+      else items.push(mapped);
+    }
+    return {
+      items,
+      complete: result.complete && droppedMalformed === 0,
+    };
+  };
+  return options?.bypassCache
+    ? cached('active_courses', ACTIVE_COURSES_TTL_MS, load, Date.now, { bypassCache: true })
+    : cached('active_courses', ACTIVE_COURSES_TTL_MS, load);
 }

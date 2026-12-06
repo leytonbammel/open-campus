@@ -25,6 +25,7 @@ export async function cached<T>(
   ttlMs: number,
   load: () => Promise<T>,
   now: () => number = Date.now,
+  options?: { bypassCache?: boolean },
 ): Promise<T> {
   let userId: string;
   try {
@@ -34,14 +35,16 @@ export async function cached<T>(
   }
 
   const key = `${PREFIX}${location.origin}|${userId}|${name}`;
-  let entry: unknown;
-  try {
-    entry = (await browser.storage.local.get(key))[key];
-  } catch {
-    return load();
+  if (!options?.bypassCache) {
+    let entry: unknown;
+    try {
+      entry = (await browser.storage.local.get(key))[key];
+    } catch {
+      return load();
+    }
+    const time = now();
+    if (isEntry(entry) && entry.at <= time && time - entry.at < ttlMs) return entry.data as T;
   }
-  const time = now();
-  if (isEntry(entry) && entry.at <= time && time - entry.at < ttlMs) return entry.data as T;
 
   const data = await load();
   try {
