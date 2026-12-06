@@ -32,6 +32,7 @@ const NOW = 1_800_000_000_000;
 const now = () => NOW;
 const TOKEN_KEY = 'googleAuthToken';
 const REVOKE_URL = 'https://oauth2.googleapis.com/revoke';
+const USERINFO_URL = 'https://www.googleapis.com/oauth2/v3/userinfo';
 const HINT =
   "If you're using a school account, your school may block this app — try a personal Google account.";
 
@@ -60,6 +61,9 @@ function tokenResponder(token: string, expiresIn = '3599'): Responder {
 }
 
 let launch: ReturnType<typeof mockLaunch>;
+/** What /oauth2/v3/userinfo answers (the account a silently renewed token belongs to). */
+let userinfo: { status: number; body: Record<string, unknown> };
+let userinfoFetch: ReturnType<typeof vi.fn>;
 
 function mockLaunch(responder: Responder) {
   return vi
@@ -95,6 +99,12 @@ beforeEach(() => {
   config.clientId = CLIENT_ID;
   vi.spyOn(fakeBrowser.identity, 'getRedirectURL').mockReturnValue(REDIRECT_URI);
   launch = mockLaunch(tokenResponder(TOKEN));
+  userinfo = { status: 200, body: { email: EMAIL } };
+  userinfoFetch = vi.fn(async (input: RequestInfo | URL) => {
+    if (String(input) !== USERINFO_URL) throw new TypeError('unexpected fetch');
+    return new Response(JSON.stringify(userinfo.body), { status: userinfo.status });
+  });
+  vi.stubGlobal('fetch', userinfoFetch);
 });
 
 afterEach(() => {
@@ -283,6 +293,7 @@ describe('getValidAccessToken', () => {
 
   test("getValidAccessToken('a@x') with a cached token for b@x (or an unbound one) does not return it", async () => {
     launch.mockImplementation(async (details: FlowDetails) => tokenResponder(RENEWED)(new URL(details.url), details));
+    userinfo.body = { email: 'a@x.com' };
     await fakeBrowser.storage.session.set({
       [TOKEN_KEY]: { accessToken: TOKEN, expiresAt: NOW + 3_600_000, account: 'b@x.com' },
     });
@@ -342,6 +353,33 @@ describe('getValidAccessToken', () => {
     expect(launch).toHaveBeenCalledTimes(3);
     ({ url } = lastFlow());
     expect(url.searchParams.has('login_hint')).toBe(false);
+  });
+
+  test('a silently renewed token is checked against the account: another account, no email or a failed lookup discards it as reconnect-required', async () => {
+    launch.mockImplementation(async (details: FlowDetails) => tokenResponder(RENEWED)(new URL(details.url), details));
+    const cases: Array<{ name: string; reply: typeof userinfo }> = [
+      { name: 'another account', reply: { status: 200, body: { email: 'sibling@gmail.com' } } },
+      { name: 'no email', reply: { status: 200, body: { sub: '123' } } },
+      { name: 'empty email', reply: { status: 200, body: { email: '' } } },
+      { name: 'lookup rejected', reply: { status: 401, body: { error: 'invalid_token' } } },
+    ];
+    for (const c of cases) {
+      await fakeBrowser.storage.session.set({ [TOKEN_KEY]: { accessToken: TOKEN, expiresAt: NOW + 30_000 } });
+      userinfo = c.reply;
+      const err = await expectAuthError(getValidAccessToken(EMAIL, now), 'reconnect-required');
+      expect(err.message, c.name).toBe(t.calendar.auth.reconnectRequired);
+      expect(await sessionToken(), c.name).toBeUndefined();
+    }
+    // The lookup used the renewed token.
+    for (const [, init] of userinfoFetch.mock.calls as Array<[string, RequestInit]>) {
+      expect(new Headers(init.headers).get('Authorization')).toBe(`Bearer ${RENEWED}`);
+    }
+    expect(userinfoFetch).toHaveBeenCalledTimes(cases.length);
+
+    // The same account (case and spacing aside) is accepted and stored.
+    userinfo = { status: 200, body: { email: ' Student@Gmail.com' } };
+    expect(await getValidAccessToken(EMAIL, now)).toBe(RENEWED);
+    expect(await sessionToken()).toEqual({ accessToken: RENEWED, expiresAt: NOW + 3599 * 1000, account: EMAIL });
   });
 
   test('treats a malformed stored session value as missing and renews', async () => {

@@ -1,6 +1,7 @@
 import { browser, type Browser } from 'wxt/browser';
 import { t } from '../strings';
 import { GOOGLE_CLIENT_ID, GOOGLE_SCOPES, isGoogleConfigured } from './config';
+import { fetchAccountEmail } from './google-api';
 
 // Google sign-in for the background service worker: the OAuth implicit flow through
 // launchWebAuthFlow, the access token in storage.session, silent renewal and revocation.
@@ -134,8 +135,16 @@ async function authorize(
   if (!responseUrl) throw authError('cancelled');
 
   const token = parseRedirect(responseUrl, state, now);
-  // A silent renewal is for the hinted account. An interactive sign-in's account is unknown until
-  // the caller reads it and calls bindSessionTokenAccount.
+  // A silent renewal is for the hinted account, but `login_hint` is only a hint: Google could
+  // answer for another signed-in account. Its token is checked and, unless it is the hinted
+  // account's, never stored or used. An interactive sign-in's account is unknown until the caller
+  // reads it and calls bindSessionTokenAccount.
+  if (!interactive && loginHint) {
+    const email = await fetchAccountEmail(token.accessToken);
+    if (email === null || normalizeAccount(email) !== normalizeAccount(loginHint)) {
+      throw authError('reconnect-required');
+    }
+  }
   const stored: StoredToken = loginHint ? { ...token, account: normalizeAccount(loginHint) } : token;
   await browser.storage.session.set({ [TOKEN_KEY]: stored });
   return token;
@@ -182,9 +191,10 @@ export async function connectGoogle(now: () => number = Date.now): Promise<Sessi
 /**
  * The stored token while it has more than a minute left, otherwise a silently renewed one.
  * With a `loginHint`, a stored token is used only if it is bound to that account (an unbound or
- * other account's token is renewed for the hinted account instead), so a token from a different
+ * other account's token is renewed for the hinted account instead), and a renewed token is used
+ * only once /oauth2/v3/userinfo confirms it is that account's, so a token from a different
  * sign-in never reaches that account's calendar. Never opens a sign-in window: if silent renewal
- * fails, the token is cleared and this throws 'reconnect-required'.
+ * or that check fails, the token is cleared and this throws 'reconnect-required'.
  */
 export async function getValidAccessToken(
   loginHint: string | null = null,
