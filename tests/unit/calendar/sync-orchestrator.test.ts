@@ -113,7 +113,7 @@ class FakeGoogle {
   private nextCalendar = 1;
 
   addCalendar(id: string): void {
-    this.calendars.set(id, { id, summary: 'Canvas', description: 'Created by open-canvas', timeZone: LOCAL_TZ });
+    this.calendars.set(id, { id, summary: 'Canvas', description: 'Created by OpenCampus', timeZone: LOCAL_TZ });
     this.events.set(id, new Map());
   }
 
@@ -306,7 +306,7 @@ describe('connectCalendar', () => {
     // No stored id: create the calendar in the local time zone and remember it.
     await expect(connectCalendar()).resolves.toEqual({ ok: true, email: EMAIL });
     expect(auth.connectGoogle).toHaveBeenCalledTimes(1);
-    expect(fake.created).toEqual([{ summary: 'Canvas', description: 'Created by open-canvas', timeZone: LOCAL_TZ }]);
+    expect(fake.created).toEqual([{ summary: 'Canvas', description: 'Created by OpenCampus', timeZone: LOCAL_TZ }]);
     const createdId = await getSyncedCalendarId(EMAIL);
     expect(createdId).toMatch(/^new-cal-1@/);
     expect(fake.log).toEqual(['email:', 'createCalendar:Canvas']);
@@ -326,7 +326,7 @@ describe('connectCalendar', () => {
   test('connectCalendar recreates a stored calendar that is gone and tells the user', async () => {
     await setSyncedCalendarId(EMAIL, 'deleted-cal@group.calendar.google.com');
     await expect(connectCalendar()).resolves.toEqual({ ok: true, email: EMAIL });
-    expect(fake.created).toEqual([{ summary: 'Canvas', description: 'Created by open-canvas', timeZone: LOCAL_TZ }]);
+    expect(fake.created).toEqual([{ summary: 'Canvas', description: 'Created by OpenCampus', timeZone: LOCAL_TZ }]);
     expect(await getSyncedCalendarId(EMAIL)).toMatch(/^new-cal-1@/);
     expect(await getCalendarState()).toMatchObject({ connected: true, notice: 'calendar-recreated' });
   });
@@ -592,7 +592,7 @@ describe('syncSnapshot', () => {
     await expect(syncSnapshot(snapshot([a]), 'manual', now)).resolves.toEqual({ ok: true, eventCount: 1 });
     const newId = await getSyncedCalendarId(EMAIL);
     expect(newId).toMatch(/^new-cal-1@/);
-    expect(fake.created).toEqual([{ summary: 'Canvas', description: 'Created by open-canvas', timeZone: LOCAL_TZ }]);
+    expect(fake.created).toEqual([{ summary: 'Canvas', description: 'Created by OpenCampus', timeZone: LOCAL_TZ }]);
     expect(fake.event(await idOf(a), newId!)).toMatchObject({ summary: bodyOf(a).summary });
     expect(await getCalendarState()).toMatchObject({ status: 'idle', notice: 'calendar-recreated' });
   });
@@ -1077,7 +1077,7 @@ describe('Canvas tabs', () => {
   function mockTabs(tabs: FakeTab[], customSites: string[] = []) {
     vi.spyOn(browser.runtime, 'getManifest').mockReturnValue({
       manifest_version: 3,
-      name: 'open-canvas',
+      name: 'OpenCampus',
       version: '0.1.0',
       host_permissions: ['https://*.instructure.com/*'],
     } as ReturnType<typeof browser.runtime.getManifest>);

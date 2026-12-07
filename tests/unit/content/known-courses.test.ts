@@ -5,6 +5,7 @@ import { browser } from 'wxt/browser';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import {
   knownCoursesKey,
+  mergeKnownCoursesFromActive,
   recordKnownCourses,
   resetKnownCoursesState,
 } from '../../../src/content/cards/known-courses';
@@ -148,6 +149,25 @@ describe('recordKnownCourses', () => {
     await recordKnownCourses('');
 
     expect(getCards).not.toHaveBeenCalled();
+  });
+});
+
+describe('mergeKnownCoursesFromActive', () => {
+  test('merges missing active courses without overwriting card shortNames', async () => {
+    await browser.storage.local.set({
+      [knownCoursesKey(ORIGIN)]: [{ id: '101', name: 'Bio Short' }],
+    });
+
+    await mergeKnownCoursesFromActive(ORIGIN, [
+      { courseId: '101', name: 'Biology 101 Full Name', courseCode: 'BIO 101' },
+      { courseId: '102', name: 'Calculus II', courseCode: 'MATH 202' },
+    ]);
+
+    const stored = await browser.storage.local.get(knownCoursesKey(ORIGIN));
+    expect(stored[knownCoursesKey(ORIGIN)]).toEqual([
+      { id: '101', name: 'Bio Short' },
+      { id: '102', name: 'Calculus II' },
+    ]);
   });
 });
 

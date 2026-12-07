@@ -1,4 +1,4 @@
-# open-canvas — Project 3: To-do list and due/missing on cards — Design
+# OpenCampus — Project 3: To-do list and due/missing on cards — Design
 
 Date: 2026-12-05
 Status: approved 2026-12-05
@@ -198,7 +198,7 @@ Project 1 already built the grade badge and per-card upcoming list, and Project 
 
 - **Manifest:** no new permissions or host permissions.
 - **Privacy & README updates:**
-  - Document that open-canvas now makes one type of write to the user's own Canvas instance (marking a planner item done or undone via `/api/v1/planner/overrides`), and only when the user clicks a checkbox in the to-do list.
+  - Document that OpenCampus now makes one type of write to the user's own Canvas instance (marking a planner item done or undone via `/api/v1/planner/overrides`), and only when the user clicks a checkbox in the to-do list.
   - Update `README.md` (features, privacy section, and manual release checks), `PRIVACY.md`, and the **About** section copy in `src/lib/strings.ts`.
 
 ### Testing

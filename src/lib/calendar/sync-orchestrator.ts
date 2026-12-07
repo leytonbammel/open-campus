@@ -88,7 +88,7 @@ function describeFailure(err: unknown, fallbackMessage: string): Failure {
 /** A log line for a failure: the reason plus Google's status, never a message that could carry data. */
 function logFailure(what: string, reason: CalendarErrorReason, err: unknown): void {
   const detail = err instanceof GoogleApiError ? `, HTTP ${err.status}${err.reason ? ` ${err.reason}` : ''}` : '';
-  console.warn(`open-canvas: ${what} failed (${reason}${detail})`);
+  console.warn(`open-campus: ${what} failed (${reason}${detail})`);
 }
 
 function statusFor(reason: CalendarErrorReason): CalendarSyncStatus {
@@ -500,7 +500,7 @@ async function runSync(
   // complete, whatever the content script said.
   const snapshotComplete =
     snapshot.complete === true && snapshot.courses.length > 0 && snapshot.items.length > 0;
-  if (!snapshotComplete) console.info('open-canvas: calendar snapshot incomplete; deletes skipped');
+  if (!snapshotComplete) console.info('open-campus: calendar snapshot incomplete; deletes skipped');
 
   const progress: SyncProgress = { recreated: false };
   try {

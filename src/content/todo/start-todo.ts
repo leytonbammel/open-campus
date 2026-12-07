@@ -1,18 +1,54 @@
 import {
+  DEFAULT_CARD_SETTINGS,
+  getCardSettings,
+  watchSettings,
+  type CardSettings,
+} from '../../lib/storage/settings';
+import {
   DEFAULT_TODO_SETTINGS,
   getTodoSettings,
+  updateTodoSettings,
   watchTodoSettings,
+  type ProgressTimeframe,
   type TodoSettings,
 } from '../../lib/storage/todo-settings';
 import { resolveWidgetFont } from '../../lib/themes/fonts';
+import { isHexColor } from '../../lib/themes/schema';
+import type { ResolvedTheme } from '../../lib/themes/theme-cache';
 import { TODO_FONT_LINK_ID, syncWidgetFontLink } from '../font-loader';
+import { currentResolved, onResolvedChange } from '../theme-runtime';
 import { ensureTodoHost, removeTodoHost } from './todo-dom';
 import { renderTodoPanel } from './todo-panel';
 import { getTodoStore, type TodoStoreState } from './todo-store';
 
+function buildCourseColorMap(
+  state: TodoStoreState,
+  cs: CardSettings,
+  theme: ResolvedTheme | null,
+): Map<string, string> {
+  const colors = new Map<string, string>();
+  const palette = cs.useThemePalette && theme ? theme.cardPalette : [];
+  let idx = 0;
+  for (const courseId of state.courses.keys()) {
+    const custom = cs.perCardColors[courseId];
+    if (isHexColor(custom)) {
+      colors.set(courseId, custom);
+    } else if (palette.length > 0) {
+      const candidate = palette[idx % palette.length];
+      if (isHexColor(candidate)) {
+        colors.set(courseId, candidate);
+      }
+    }
+    idx += 1;
+  }
+  return colors;
+}
+
 export function startTodo(doc: Document): () => void {
   let stopped = false;
   let currentSettings: TodoSettings = DEFAULT_TODO_SETTINGS;
+  let cardSettings: CardSettings = DEFAULT_CARD_SETTINGS;
+  let theme: ResolvedTheme | null = currentResolved();
   let rafId: number | null = null;
   let stopStore: (() => void) | null = null;
 
@@ -41,6 +77,21 @@ export function startTodo(doc: Document): () => void {
     onRefresh: () => {
       void store.refresh({ bypassCache: true });
     },
+    onTimeframeChange: (timeframe: ProgressTimeframe) => {
+      if (currentSettings.progressTimeframe === timeframe) return;
+      currentSettings = { ...currentSettings, progressTimeframe: timeframe };
+      scheduleApply();
+      void updateTodoSettings({ progressTimeframe: timeframe }).catch((err: unknown) => {
+        console.error('open-campus: failed to save progress timeframe', err);
+      });
+    },
+    onCustomWindowChange: (patch: { lookbackDays?: number; upcomingDays?: number }) => {
+      currentSettings = { ...currentSettings, ...patch };
+      scheduleApply();
+      void updateTodoSettings(patch).catch((err: unknown) => {
+        console.error('open-campus: failed to save custom time window', err);
+      });
+    },
   };
 
   const apply = (): void => {
@@ -57,10 +108,21 @@ export function startTodo(doc: Document): () => void {
       return;
     }
     syncWidgetFontLink(doc, TODO_FONT_LINK_ID, resolveWidgetFont(currentSettings.font).googleFontHref);
-    renderTodoPanel(host, storeState, callbacks, new Date(), undefined, {
-      font: currentSettings.font,
-      fontSize: currentSettings.fontSize,
-    });
+    renderTodoPanel(
+      host,
+      storeState,
+      callbacks,
+      new Date(),
+      undefined,
+      {
+        font: currentSettings.font,
+        fontSize: currentSettings.fontSize,
+      },
+      {
+        settings: currentSettings,
+        courseColors: buildCourseColorMap(storeState, cardSettings, theme),
+      },
+    );
   };
 
   const scheduleApply = (): void => {
@@ -105,13 +167,33 @@ export function startTodo(doc: Document): () => void {
     syncSubscription(next);
   });
 
+  const stopCardSettings = watchSettings((_s, nextCs) => {
+    if (stopped) return;
+    cardSettings = nextCs;
+    scheduleApply();
+  });
+
+  const stopTheme = onResolvedChange((nextTheme) => {
+    if (stopped) return;
+    theme = nextTheme;
+    scheduleApply();
+  });
+
+  void getCardSettings()
+    .then((cs) => {
+      if (stopped) return;
+      cardSettings = cs;
+      scheduleApply();
+    })
+    .catch(() => {});
+
   void getTodoSettings()
     .then((initial) => {
       if (stopped) return;
       syncSubscription(initial);
     })
     .catch((err: unknown) => {
-      console.error('open-canvas: failed to read to-do settings', err);
+      console.error('open-campus: failed to read to-do settings', err);
     });
 
   return () => {
@@ -123,6 +205,8 @@ export function startTodo(doc: Document): () => void {
     }
     observer.disconnect();
     stopSettings();
+    stopCardSettings();
+    stopTheme();
     if (stopStore) {
       stopStore();
       stopStore = null;

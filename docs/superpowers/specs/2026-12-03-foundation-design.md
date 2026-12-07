@@ -1,11 +1,11 @@
-# open-canvas — Project 1: Foundation — Design
+# OpenCampus — Project 1: Foundation — Design
 
 Date: 2026-12-03
 Status: approved 2026-12-03
 
 ## Intent
 
-open-canvas is a free, open-source Chrome extension that improves Canvas LMS for students. It is built for its author (a student using Canvas daily) and for anyone else who finds it. It replicates the useful parts of BetterCampus (formerly BetterCanvas) — including features BetterCampus sells — with no accounts, no servers, and no paywall.
+OpenCampus is a free, open-source Chrome extension that improves Canvas LMS for students. It is built for its author (a student using Canvas daily) and for anyone else who finds it. It replicates the useful parts of BetterCampus (formerly BetterCanvas) — including features BetterCampus sells — with no accounts, no servers, and no paywall.
 
 The author's two priorities across the whole effort are **unlimited theme swaps** and **Google Calendar sync**. This document covers only Project 1, the foundation every later project builds on, and it is shaped around making themes excellent.
 

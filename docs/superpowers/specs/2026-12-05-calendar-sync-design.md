@@ -1,4 +1,4 @@
-# open-canvas — Project 2: Google Calendar sync — Design
+# OpenCampus — Project 2: Google Calendar sync — Design
 
 Date: 2026-12-05
 Status: approved 2026-12-05
@@ -81,7 +81,7 @@ The extension will go public on the Chrome Web Store soon, so the Google side ha
 
 ### The "Canvas" calendar
 
-- On connect, the extension first looks for a calendar it created earlier: the stored id (kept in `chrome.storage.sync`, so a second computer finds it), and failing that, the account's calendar list, matched on a fixed marker in the calendar's description (e.g. "Created by open-canvas"). Only if neither finds one does it create a secondary calendar named "Canvas" (the name may follow the store-listing rename; see Open items) in the user's time zone. This keeps reinstalls and second computers from creating a second calendar. *(Designer's call.)*
+- On connect, the extension first looks for a calendar it created earlier: the stored id (kept in `chrome.storage.sync`, so a second computer finds it), and failing that, the account's calendar list, matched on a fixed marker in the calendar's description (e.g. "Created by OpenCampus"). Only if neither finds one does it create a secondary calendar named "Canvas" (the name may follow the store-listing rename; see Open items) in the user's time zone. This keeps reinstalls and second computers from creating a second calendar. *(Designer's call.)*
 - If that calendar has been deleted in Google, the next sync recreates it after telling the user ("Your Canvas calendar was removed; recreated it"). *(Designer's call: treat deleting the calendar as a reset, not as disconnecting. The user can disconnect explicitly.)*
 - One calendar holds events from every Canvas site and account the user syncs. Each event records its source in private extended properties (Canvas origin, Canvas user id, item type, item id), and reconciling only ever touches events whose origin and user match the snapshot.
 

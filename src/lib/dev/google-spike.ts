@@ -40,7 +40,7 @@ const TOKENINFO_URL = 'https://oauth2.googleapis.com/tokeninfo';
 const GOOGLE_ORIGINS = ['https://www.googleapis.com/*', 'https://oauth2.googleapis.com/*'];
 // Deliberately does not contain CALENDAR_DESCRIPTION_MARKER, so a leaked spike
 // calendar is never adopted as the real "Canvas" calendar.
-const SPIKE_MARKER = 'open-canvas-spike-marker';
+const SPIKE_MARKER = 'open-campus-spike-marker';
 const REDACTED = '[redacted]';
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_LIST_PAGES = 10;
@@ -343,7 +343,7 @@ export async function runGoogleSpike(deps: Partial<SpikeDeps> = {}): Promise<Spi
   const timeMax = new Date(Date.now() + 7 * DAY_MS).toISOString();
   const insertBody = {
     id: eventId,
-    summary: 'open-canvas spike event',
+    summary: 'OpenCampus spike event',
     description: `Spike event\n${FAKE_CANVAS_URL}`,
     start: { dateTime: start.toISOString(), timeZone },
     end: { dateTime: end.toISOString(), timeZone },
@@ -366,7 +366,7 @@ export async function runGoogleSpike(deps: Partial<SpikeDeps> = {}): Promise<Spi
   };
   const updateBody = {
     ...insertBody,
-    summary: '✓ open-canvas spike event',
+    summary: '✓ OpenCampus spike event',
     description: `Spike event (updated)\n${FAKE_CANVAS_URL}`,
     reminders: { useDefault: false, overrides: [] as { method: string; minutes: number }[] },
   };
@@ -386,7 +386,7 @@ export async function runGoogleSpike(deps: Partial<SpikeDeps> = {}): Promise<Spi
     await runStep('create-calendar', async () => {
       const description = `${SPIKE_MARKER} (spike run ${startedAt})`;
       const res = await api('POST', `${CALENDAR_API}/calendars`, {
-        summary: 'open-canvas spike',
+        summary: 'OpenCampus spike',
         description,
         timeZone,
       });

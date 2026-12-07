@@ -12,6 +12,7 @@ import About from './sections/About';
 import CalendarSection from './sections/Calendar';
 import CardsSection from './sections/Cards';
 import DarkModeSection from './sections/DarkMode';
+import GradesSection from './sections/Grades';
 import Sites from './sections/Sites';
 import ThemeEditor, { createNewThemeDraft } from './sections/ThemeEditor';
 import Themes from './sections/Themes';
@@ -163,6 +164,8 @@ export default function App() {
         return <CardsSection />;
       case 'todo':
         return <TodoSection />;
+      case 'grades':
+        return <GradesSection />;
       case 'calendar':
         return <CalendarSection />;
       case 'sites':

@@ -215,7 +215,7 @@ describe('events', () => {
 
 describe('calendars', () => {
   test('getCalendar returns the calendar on 200, null on 404 and 410, and throws GoogleUnauthorizedError on 401', async () => {
-    const calendar = { id: CAL_ID, summary: 'Canvas', description: 'Created by open-canvas', timeZone: 'America/Chicago', etag: '"x"' };
+    const calendar = { id: CAL_ID, summary: 'Canvas', description: 'Created by OpenCampus', timeZone: 'America/Chicago', etag: '"x"' };
     replyWith(
       { status: 200, body: calendar },
       googleError(404, 'notFound'),
@@ -226,7 +226,7 @@ describe('calendars', () => {
     await expect(getCalendar(TOKEN, CAL_ID, noSleep)).resolves.toEqual({
       id: CAL_ID,
       summary: 'Canvas',
-      description: 'Created by open-canvas',
+      description: 'Created by OpenCampus',
       timeZone: 'America/Chicago',
     });
     await expect(getCalendar(TOKEN, CAL_ID, noSleep)).resolves.toBeNull();
@@ -242,18 +242,18 @@ describe('calendars', () => {
   test('createCalendar POSTs summary, description and timeZone and returns the created calendar', async () => {
     replyWith({
       status: 200,
-      body: { id: CAL_ID, summary: 'Canvas', description: 'Created by open-canvas', timeZone: 'America/Chicago' },
+      body: { id: CAL_ID, summary: 'Canvas', description: 'Created by OpenCampus', timeZone: 'America/Chicago' },
     });
 
     await expect(
-      createCalendar(TOKEN, 'Canvas', 'Created by open-canvas', 'America/Chicago', noSleep),
-    ).resolves.toEqual({ id: CAL_ID, summary: 'Canvas', description: 'Created by open-canvas', timeZone: 'America/Chicago' });
+      createCalendar(TOKEN, 'Canvas', 'Created by OpenCampus', 'America/Chicago', noSleep),
+    ).resolves.toEqual({ id: CAL_ID, summary: 'Canvas', description: 'Created by OpenCampus', timeZone: 'America/Chicago' });
     const { url, init } = call(0);
     expect(url.toString()).toBe(`${BASE}/calendars`);
     expect(init.method).toBe('POST');
     expect(JSON.parse(init.body as string)).toEqual({
       summary: 'Canvas',
-      description: 'Created by open-canvas',
+      description: 'Created by OpenCampus',
       timeZone: 'America/Chicago',
     });
   });
@@ -261,7 +261,7 @@ describe('calendars', () => {
   test('createCalendar never retries a 5xx (POST /calendars is not idempotent) but still retries rate limits', async () => {
     replyWith(googleError(503, 'backendError'));
     const sleep = vi.fn(async (_ms: number) => {});
-    const err = await createCalendar(TOKEN, 'Canvas', 'Created by open-canvas', 'UTC', { sleep, random: () => 0 }).catch(
+    const err = await createCalendar(TOKEN, 'Canvas', 'Created by OpenCampus', 'UTC', { sleep, random: () => 0 }).catch(
       (e: unknown) => e,
     );
     expect(err).toBeInstanceOf(GoogleApiError);
@@ -276,7 +276,7 @@ describe('calendars', () => {
       { status: 200, body: { id: CAL_ID, summary: 'Canvas' } },
     );
     await expect(
-      createCalendar(TOKEN, 'Canvas', 'Created by open-canvas', 'UTC', { sleep, random: () => 0 }),
+      createCalendar(TOKEN, 'Canvas', 'Created by OpenCampus', 'UTC', { sleep, random: () => 0 }),
     ).resolves.toMatchObject({ id: CAL_ID });
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
@@ -284,7 +284,7 @@ describe('calendars', () => {
   test('never calls calendarList (403 under calendar.app.created)', async () => {
     replyWith(googleError(404, 'notFound'), { status: 200, body: { id: CAL_ID, summary: 'Canvas' } });
     await getCalendar(TOKEN, CAL_ID, noSleep);
-    await createCalendar(TOKEN, 'Canvas', 'Created by open-canvas', 'UTC', noSleep);
+    await createCalendar(TOKEN, 'Canvas', 'Created by OpenCampus', 'UTC', noSleep);
     for (const [url] of fetchMock.mock.calls as [string][]) expect(url).not.toContain('calendarList');
   });
 });

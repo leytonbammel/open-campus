@@ -3,6 +3,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import { CARD_EXTRAS_CSS } from '../../src/content/cards/card-extras';
+import { GRADE_CALC_CSS } from '../../src/content/grades/grade-panel';
 import { createRichContentCore } from '../../src/content/rich-content';
 import { TODO_PANEL_CSS } from '../../src/content/todo/todo-panel';
 import type { PageType } from '../../src/lib/canvas/detect';
@@ -345,6 +346,7 @@ for (const presetSlug of ['midnight', 'plum', 'paper'] as const) {
 }
 
 const DASHBOARD_SNAPSHOT = join(PAGES_DIR, 'canvas-dashboard.html');
+const GRADES_SNAPSHOT = join(PAGES_DIR, 'canvas-grades.html');
 
 for (const preset of PRESETS) {
   const presetSlug = preset.id.replace(/^preset:/, '');
@@ -435,6 +437,49 @@ for (const preset of PRESETS) {
             <h2 class="heading">To do</h2>
             <button type="button" class="btn">Refresh</button>
           </div>
+          <div class="window-bar">
+            <div class="window-row">
+              <label class="window-label" for="vis-win">Time window</label>
+              <select id="vis-win" class="window-select">
+                <option value="day">Day</option>
+                <option value="week">Week</option>
+                <option value="month">Month</option>
+                <option value="semester">Semester</option>
+                <option value="custom" selected>Custom</option>
+              </select>
+            </div>
+            <div class="custom-window-row">
+              <div class="custom-window-field">
+                <label class="custom-window-label" for="vis-past">Past (d)</label>
+                <input id="vis-past" type="number" class="window-num-input" value="7" />
+              </div>
+              <div class="custom-window-field">
+                <label class="custom-window-label" for="vis-next">Next (d)</label>
+                <input id="vis-next" type="number" class="window-num-input" value="14" />
+              </div>
+            </div>
+          </div>
+          <div class="progress-block" role="region" aria-label="Course progress">
+            <div class="progress-header">
+              <div class="progress-title">Course progress</div>
+            </div>
+            <ul class="progress-list">
+              <li class="progress-row">
+                <div class="progress-row-head">
+                  <span class="progress-course">CS 101</span>
+                  <span class="progress-stat">3/4 · 75%</span>
+                </div>
+                <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="75">
+                  <div class="progress-fill" style="width: 75%"></div>
+                </div>
+              </li>
+            </ul>
+          </div>
+          <div class="tablist" role="tablist" aria-label="Sidebar views">
+            <button type="button" class="tab" role="tab" aria-selected="true">To-do</button>
+            <button type="button" class="tab" role="tab" aria-selected="false">Announcements</button>
+            <button type="button" class="tab" role="tab" aria-selected="false">Completed</button>
+          </div>
           <div class="write-error" role="alert">Couldn't mark that done in Canvas. Try again.</div>
           <div class="section">
             <h3 class="section-heading missing">Missing (1)</h3>
@@ -442,7 +487,10 @@ for (const preset of PRESETS) {
               <li class="row">
                 <input type="checkbox" class="checkbox" aria-label="Lab Report" />
                 <div class="row-body">
-                  <span class="course">BIO 101</span>
+                  <div class="row-meta-top">
+                    <span class="course">BIO 101</span>
+                    <span class="unread-badge">New</span>
+                  </div>
                   <a class="title" href="#m1">Lab Report</a>
                   <span class="due missing">missing · Dec 2</span>
                 </div>
@@ -455,8 +503,12 @@ for (const preset of PRESETS) {
               <li class="row">
                 <input type="checkbox" class="checkbox" aria-label="Problem Set 4" />
                 <div class="row-body">
-                  <span class="course">CS 101</span>
+                  <div class="row-meta-top">
+                    <span class="course">CS 101</span>
+                    <span class="score-badge">19/20 · 95%</span>
+                  </div>
                   <a class="title" href="#u1">Problem Set 4</a>
+                  <p class="snippet">Review chapters 4 and 5 before submitting.</p>
                   <span class="due">due tomorrow 11:59 PM</span>
                 </div>
               </li>
@@ -519,6 +571,123 @@ for (const preset of PRESETS) {
     expect(
       lowContrast,
       `To-do panel or card counts below 4.5 contrast on ${presetSlug}`,
+    ).toEqual([]);
+  });
+
+  test(`grades calculator keeps >= 4.5 contrast (${presetSlug})`, async ({ page }) => {
+    test.skip(!existsSync(GRADES_SNAPSHOT), 'no grades snapshot: author capture needed');
+    await page.route('**/*', (route) =>
+      route.request().url().startsWith('file:') ? route.continue() : route.abort(),
+    );
+    await page.goto(pathToFileURL(GRADES_SNAPSHOT).href, { waitUntil: 'domcontentloaded' });
+    await injectTheme(page, preset, 'grades');
+
+    await page.evaluate(
+      ({ calcCss }) => {
+        const rightContent = document.getElementById('student-grades-right-content');
+        if (!rightContent) throw new Error('missing #student-grades-right-content in grades snapshot');
+        const host = document.createElement('oc-grade-calculator');
+        const shadow = host.attachShadow({ mode: 'open' });
+        const style = document.createElement('style');
+        style.textContent = calcCss;
+        const panel = document.createElement('section');
+        panel.className = 'panel';
+        panel.innerHTML = `
+          <div class="header">
+            <h2 class="heading">Grade calculator</h2>
+            <button type="button" class="btn">Refresh</button>
+          </div>
+          <p class="notice">Total grades are hidden by the instructor; estimates use visible assignment scores.</p>
+          <div class="current-row">
+            <span class="current-label">Current</span>
+            <span class="current-value">91.5% (A-)</span>
+          </div>
+          <div class="target-row">
+            <label class="target-label" for="t-in">Target grade (%)</label>
+            <input id="t-in" type="number" class="target-input" value="90" />
+          </div>
+          <div class="presets">
+            <button type="button" class="preset-btn" aria-pressed="false">A 93%</button>
+            <button type="button" class="preset-btn" aria-pressed="true">A- 90%</button>
+            <button type="button" class="preset-btn" aria-pressed="false">B+ 87%</button>
+          </div>
+          <div class="result-box">
+            <p class="result-primary">86.4% average needed on remaining work</p>
+            <p class="result-sub">Min at 0%: 62% · Max at 100%: 95.2%</p>
+          </div>
+          <div class="result-box">
+            <p class="result-primary secured">Target already secured even with 0% on remaining work</p>
+            <p class="result-primary warning">104.2% average needed (requires extra credit)</p>
+          </div>
+          <div class="section">
+            <div class="section-head"><h3 class="section-heading">Category weights</h3></div>
+            <ul class="groups-list">
+              <li class="group-row">
+                <span class="group-name">Exams (60%)</span>
+                <span class="group-meta">88% · 1 left</span>
+              </li>
+            </ul>
+          </div>
+          <div class="section">
+            <div class="section-head">
+              <h3 class="section-heading">Upcoming &amp; ungraded (2)</h3>
+              <button type="button" class="btn">Clear pinned</button>
+            </div>
+            <ul class="items-list">
+              <li class="item-row">
+                <a class="item-title" href="#hw2">Homework 5</a>
+                <span class="item-meta">Homework · due Fri 11:59 PM</span>
+                <div class="item-calc-row">
+                  <span class="needed-text pinned">Pinned: 45/50 (90%)</span>
+                  <div class="pin-controls">
+                    <input type="number" class="pin-input" value="45" aria-label="Hypothetical score for Homework 5" />
+                    <span class="pin-denom">/50</span>
+                    <button type="button" class="btn">Clear</button>
+                  </div>
+                </div>
+              </li>
+              <li class="item-row">
+                <a class="item-title" href="#final">Final Exam</a>
+                <span class="item-meta">Exams · due Dec 15</span>
+                <div class="item-calc-row">
+                  <span class="needed-text">Need 86.4/100 (86.4%)</span>
+                  <div class="pin-controls">
+                    <input type="number" class="pin-input" placeholder="Pin" aria-label="Hypothetical score for Final Exam" />
+                    <span class="pin-denom">/100</span>
+                  </div>
+                </div>
+              </li>
+            </ul>
+          </div>
+        `;
+        shadow.append(style, panel);
+        const finalGrade = rightContent.querySelector(':scope > .final_grade');
+        if (finalGrade) finalGrade.insertAdjacentElement('afterend', host);
+        else rightContent.prepend(host);
+      },
+      { calcCss: GRADE_CALC_CSS },
+    );
+
+    const box = await page.evaluate(() => {
+      const rect = document.querySelector('oc-grade-calculator')?.getBoundingClientRect();
+      return rect ? { width: rect.width, height: rect.height } : null;
+    });
+    expect(box).not.toBeNull();
+    expect(box!.width).toBeGreaterThanOrEqual(200);
+    expect(box!.height).toBeGreaterThan(0);
+
+    await page.screenshot({
+      path: join(OUTPUT_DIR, `grades-calc-${presetSlug}.png`),
+      fullPage: true,
+    });
+
+    const lowContrast = await page.evaluate(findLowContrastText, {
+      minRatio: 4.5,
+      only: 'oc-grade-calculator',
+    });
+    expect(
+      lowContrast,
+      `Grade calculator below 4.5 contrast on ${presetSlug}`,
     ).toEqual([]);
   });
 }

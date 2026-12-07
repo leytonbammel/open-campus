@@ -19,7 +19,7 @@ beforeEach(() => {
   removedListeners = [];
   vi.spyOn(browser.runtime, 'getManifest').mockReturnValue({
     manifest_version: 3,
-    name: 'open-canvas',
+    name: 'OpenCampus',
     version: '0.1.0',
     host_permissions: ['https://*.instructure.com/*'],
   } as ReturnType<typeof browser.runtime.getManifest>);

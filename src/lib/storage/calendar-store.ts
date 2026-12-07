@@ -264,7 +264,7 @@ export function watchCalendar(cb: (settings: CalendarSettings, state: CalendarSt
         if (active) cb(settings, state);
       })
       .catch((err: unknown) => {
-        console.error('open-canvas: calendar watcher failed', err);
+        console.error('open-campus: calendar watcher failed', err);
       });
   };
   browser.storage.onChanged.addListener(listener);

@@ -440,7 +440,7 @@ export async function startThemeRuntime(doc: Document, win: Window): Promise<() 
       armScheduleTimer();
     }
   } catch (err: unknown) {
-    console.error('open-canvas: failed to read theme cache', err);
+    console.error('open-campus: failed to read theme cache', err);
   }
 
   return stop;

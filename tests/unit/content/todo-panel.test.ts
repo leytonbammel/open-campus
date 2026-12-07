@@ -5,7 +5,7 @@ import { startTodo } from '../../../src/content/todo/start-todo';
 import { renderTodoPanel } from '../../../src/content/todo/todo-panel';
 import { resetTodoStoreForTest, type TodoStoreState } from '../../../src/content/todo/todo-store';
 import * as endpoints from '../../../src/lib/canvas/endpoints';
-import { updateTodoSettings } from '../../../src/lib/storage/todo-settings';
+import { DEFAULT_TODO_SETTINGS, updateTodoSettings } from '../../../src/lib/storage/todo-settings';
 import { t } from '../../../src/lib/strings';
 import { fontHref } from '../../../src/lib/themes/fonts';
 import type { TodoItem } from '../../../src/lib/todo/model';
@@ -39,6 +39,11 @@ function makeReadyState(overrides: Partial<TodoStoreState> = {}): TodoStoreState
       ['102', { courseId: '102', name: 'World History', courseCode: '' }],
     ]),
     writeError: null,
+    announcementsStatus: 'ready',
+    announcements: [],
+    assignmentsStatus: 'ready',
+    completed: { graded: [], ungraded: [], combined: [] },
+    progress: [],
     ...overrides,
   };
 }
@@ -65,6 +70,8 @@ beforeEach(() => {
   document.body.innerHTML = '';
   stops = [];
   vi.restoreAllMocks();
+  vi.spyOn(endpoints, 'getCourseAnnouncements').mockResolvedValue({ items: [], complete: true });
+  vi.spyOn(endpoints, 'getCoursesAssignments').mockResolvedValue(new Map());
 });
 
 afterEach(() => {
@@ -228,6 +235,220 @@ describe('renderTodoPanel', () => {
     const shadow = host.shadowRoot!;
     expect(shadow.querySelector('.write-error[role="alert"]')?.textContent).toBe(t.todo.writeError);
     expect(shadow.querySelector('.sr-status')?.textContent).toBe(t.todo.writeError);
+  });
+
+  test('renders time window dropdown, custom inputs, progress bars, and switches between To-do, Announcements, and Completed tabs', () => {
+    const host = document.createElement('oc-todo-panel');
+    document.body.appendChild(host);
+    const onTimeframeChange = vi.fn();
+    const onCustomWindowChange = vi.fn();
+
+    const state = makeReadyState({
+      progress: [
+        { courseId: '101', courseLabel: 'BIO 101', courseName: 'Intro to Biology', completed: 3, total: 4, percent: 75 },
+        { courseId: '102', courseLabel: 'World History', courseName: 'World History', completed: 0, total: 0, percent: 0 },
+      ],
+      announcements: [
+        {
+          id: 'ann-1',
+          courseId: '101',
+          title: 'Lab Canceled',
+          postedAt: new Date(2026, 11, 10, 9, 30).toISOString(),
+          url: 'https://canvas.example.edu/courses/101/discussion_topics/ann-1',
+          snippet: 'No lab today due to weather.',
+          unread: true,
+          authorName: 'Dr. Lin',
+        },
+      ],
+      completed: {
+        graded: [
+          {
+            key: 'assignment:10',
+            courseId: '101',
+            title: 'Midterm Essay',
+            url: 'https://canvas.example.edu/courses/101/assignments/10',
+            status: 'graded',
+            finishedAt: new Date(2026, 11, 9, 15, 0).toISOString(),
+            score: 47,
+            pointsPossible: 50,
+            grade: 'A',
+            excused: false,
+          },
+        ],
+        ungraded: [
+          {
+            key: 'assignment:11',
+            courseId: '102',
+            title: 'Reading Response',
+            url: 'https://canvas.example.edu/courses/102/assignments/11',
+            status: 'ungraded',
+            finishedAt: new Date(2026, 11, 10, 11, 0).toISOString(),
+            score: null,
+            pointsPossible: 10,
+            grade: null,
+            excused: false,
+          },
+        ],
+        combined: [
+          {
+            key: 'assignment:11',
+            courseId: '102',
+            title: 'Reading Response',
+            url: 'https://canvas.example.edu/courses/102/assignments/11',
+            status: 'ungraded',
+            finishedAt: new Date(2026, 11, 10, 11, 0).toISOString(),
+            score: null,
+            pointsPossible: 10,
+            grade: null,
+            excused: false,
+          },
+          {
+            key: 'assignment:10',
+            courseId: '101',
+            title: 'Midterm Essay',
+            url: 'https://canvas.example.edu/courses/101/assignments/10',
+            status: 'graded',
+            finishedAt: new Date(2026, 11, 9, 15, 0).toISOString(),
+            score: 47,
+            pointsPossible: 50,
+            grade: 'A',
+            excused: false,
+          },
+        ],
+      },
+    });
+
+    renderTodoPanel(
+      host,
+      state,
+      { onToggle: vi.fn(), onRefresh: vi.fn(), onTimeframeChange, onCustomWindowChange },
+      NOW,
+      undefined,
+      undefined,
+      { settings: DEFAULT_TODO_SETTINGS, courseColors: new Map([['101', '#3b6e8c']]) },
+    );
+
+    const shadow = host.shadowRoot!;
+    // Time window dropdown defaults to Week and has all 5 options including Custom
+    const windowSelect = shadow.querySelector<HTMLSelectElement>('.window-select')!;
+    expect(windowSelect).not.toBeNull();
+    expect(windowSelect.value).toBe('week');
+    expect(Array.from(windowSelect.options).map((o) => o.value)).toEqual([
+      'day',
+      'week',
+      'month',
+      'semester',
+      'custom',
+    ]);
+    expect(shadow.querySelector('.custom-window-row')).toBeNull();
+
+    // Changing dropdown triggers onTimeframeChange
+    windowSelect.value = 'semester';
+    windowSelect.dispatchEvent(new Event('change'));
+    expect(onTimeframeChange).toHaveBeenCalledWith('semester');
+
+    // Progress bars above tabs
+    expect(shadow.querySelectorAll('[role="progressbar"]')).toHaveLength(2);
+    expect(shadow.textContent).toContain('3/4 · 75%');
+    expect(shadow.textContent).toContain(t.todo.progressNoWork);
+
+    // Selecting custom timeframe reveals Past/Next numeric inputs on the sidebar
+    renderTodoPanel(
+      host,
+      state,
+      { onToggle: vi.fn(), onRefresh: vi.fn(), onTimeframeChange, onCustomWindowChange },
+      NOW,
+      undefined,
+      undefined,
+      {
+        settings: {
+          ...DEFAULT_TODO_SETTINGS,
+          progressTimeframe: 'custom',
+          lookbackDays: 5,
+          upcomingDays: 12,
+        },
+        courseColors: new Map([['101', '#3b6e8c']]),
+      },
+    );
+    const customInputs = shadow.querySelectorAll<HTMLInputElement>('.window-num-input');
+    expect(customInputs).toHaveLength(2);
+    expect(customInputs[0]!.value).toBe('5');
+    expect(customInputs[1]!.value).toBe('12');
+    customInputs[0]!.value = '3';
+    customInputs[0]!.dispatchEvent(new Event('change'));
+    expect(onCustomWindowChange).toHaveBeenCalledWith({ lookbackDays: 3 });
+    customInputs[1]!.value = '20';
+    customInputs[1]!.dispatchEvent(new Event('change'));
+    expect(onCustomWindowChange).toHaveBeenCalledWith({ upcomingDays: 20 });
+
+    // Switch to Announcements tab
+    const tabs = Array.from(shadow.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+    expect(tabs.map((tab) => tab.textContent)).toEqual([
+      t.todo.tabs.todo,
+      t.todo.tabs.announcements,
+      t.todo.tabs.completed,
+    ]);
+    tabs[1]!.click();
+    expect(shadow.textContent).toContain('Lab Canceled');
+    expect(shadow.textContent).toContain('No lab today due to weather.');
+    expect(shadow.textContent).toContain(t.todo.announcementUnreadBadge);
+
+    // Switch to Completed tab: Graded on top with score, Ungraded on bottom
+    const tabsAfterAnn = Array.from(shadow.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+    tabsAfterAnn[2]!.click();
+    const headings = Array.from(shadow.querySelectorAll('.section-heading')).map((h) => h.textContent);
+    expect(headings).toEqual([
+      `${t.todo.completedGradedHeading} (1)`,
+      `${t.todo.completedUngradedHeading} (1)`,
+    ]);
+    expect(shadow.textContent).toContain('47/50 · 94%');
+    expect(shadow.textContent).toContain('Reading Response');
+
+    // Hiding scores & turning off graded-first re-renders combined list without score badge
+    renderTodoPanel(
+      host,
+      state,
+      { onToggle: vi.fn(), onRefresh: vi.fn(), onTimeframeChange },
+      NOW,
+      undefined,
+      undefined,
+      {
+        settings: {
+          ...DEFAULT_TODO_SETTINGS,
+          completedGradedFirst: false,
+          completedShowScores: false,
+        },
+      },
+    );
+    expect(shadow.querySelector('.score-badge')).toBeNull();
+    expect(shadow.querySelector('.section-heading')?.textContent).toBe(
+      `${t.todo.completedAllHeading} (2)`,
+    );
+  });
+
+  test('hides tab bar when both Announcements and Completed tabs are disabled', () => {
+    const host = document.createElement('oc-todo-panel');
+    document.body.appendChild(host);
+
+    renderTodoPanel(
+      host,
+      makeReadyState(),
+      { onToggle: vi.fn(), onRefresh: vi.fn() },
+      NOW,
+      undefined,
+      undefined,
+      {
+        settings: {
+          ...DEFAULT_TODO_SETTINGS,
+          showAnnouncementsTab: false,
+          showCompletedTab: false,
+          showProgressBars: false,
+        },
+      },
+    );
+
+    expect(host.shadowRoot!.querySelector('[role="tablist"]')).toBeNull();
+    expect(host.shadowRoot!.querySelector('.progress-block')).toBeNull();
   });
 });
 

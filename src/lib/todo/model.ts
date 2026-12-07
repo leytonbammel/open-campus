@@ -1,5 +1,6 @@
 import type { PlannableType, UpcomingItem } from '../canvas/types';
-import type { TodoSettings } from '../storage/todo-settings';
+import type { ProgressTimeframe, TodoSettings } from '../storage/todo-settings';
+import { resolveSidebarWindow } from './window';
 
 export type TodoSection = 'missing' | 'upcoming';
 
@@ -30,7 +31,9 @@ export interface CourseTodoCounts {
 export interface BuildTodoModelInput {
   plannerItems: readonly UpcomingItem[];
   canvasMissing: readonly UpcomingItem[];
-  settings: Pick<TodoSettings, 'upcomingDays' | 'lookbackDays' | 'includeCanvasMissing'>;
+  settings: Pick<TodoSettings, 'upcomingDays' | 'lookbackDays' | 'includeCanvasMissing'> & {
+    progressTimeframe?: ProgressTimeframe;
+  };
   now: Date;
   checked?: ReadonlyMap<string, boolean>;
 }
@@ -51,26 +54,11 @@ export function todoItemKey(
 
 export function computeTodoFetchWindow(
   now: Date,
-  settings: Pick<TodoSettings, 'upcomingDays' | 'lookbackDays'>,
+  settings: Pick<TodoSettings, 'upcomingDays' | 'lookbackDays'> & {
+    progressTimeframe?: ProgressTimeframe;
+  },
 ): { from: Date; to: Date } {
-  const from = new Date(
-    now.getFullYear(),
-    now.getMonth(),
-    now.getDate() - settings.lookbackDays,
-    0,
-    0,
-    0,
-    0,
-  );
-  const to = new Date(
-    now.getFullYear(),
-    now.getMonth(),
-    now.getDate() + settings.upcomingDays,
-    23,
-    59,
-    59,
-    999,
-  );
+  const { from, to } = resolveSidebarWindow(now, settings);
   return { from, to };
 }
 

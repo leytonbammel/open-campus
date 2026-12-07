@@ -16,7 +16,7 @@ export function buildManifest({ mode }: Pick<ConfigEnv, 'mode'>): UserManifest {
   }
 
   return {
-    name: 'open-canvas',
+    name: 'OpenCampus',
     description:
       'Themes and dashboard upgrades for Canvas LMS. Free and open source.',
     permissions: ['storage', 'sidePanel', 'scripting', 'activeTab', 'identity'],

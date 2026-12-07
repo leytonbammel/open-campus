@@ -56,7 +56,7 @@ export function startCards(
           scheduleApply();
         })
         .catch((err: unknown) => {
-          console.error('open-canvas: failed to fetch course scores', err);
+          console.error('open-campus: failed to fetch course scores', err);
         });
     }
 
@@ -65,7 +65,7 @@ export function startCards(
       void Promise.resolve()
         .then(() => todoStore.ensureLoaded())
         .catch((err: unknown) => {
-          console.error('open-canvas: failed to fetch to-do items for cards', err);
+          console.error('open-campus: failed to fetch to-do items for cards', err);
         });
     }
   };
@@ -143,7 +143,7 @@ export function startCards(
       scheduleApply();
     })
     .catch((err: unknown) => {
-      console.error('open-canvas: failed to read card settings', err);
+      console.error('open-campus: failed to read card settings', err);
     });
 
   return () => {

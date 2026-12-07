@@ -1,6 +1,7 @@
 import '../../content/styles/index.css';
 import { startCalendarSync } from '../../content/calendar-sync';
 import { startCards } from '../../content/cards/start-cards';
+import { startGradeCalculator } from '../../content/grades/start-grades';
 import { startRichContent } from '../../content/rich-content';
 import { startThemeRuntime } from '../../content/theme-runtime';
 import { startTodo } from '../../content/todo/start-todo';
@@ -39,7 +40,8 @@ export default defineContentScript({
       initRichContent();
     }
 
-    if (classifyPage(url) === 'dashboard') {
+    const pageType = classifyPage(url);
+    if (pageType === 'dashboard') {
       const initDashboard = () => {
         if (isCanvasDocument(document)) {
           startCards(document);
@@ -50,6 +52,17 @@ export default defineContentScript({
         document.addEventListener('DOMContentLoaded', initDashboard, { once: true });
       } else {
         initDashboard();
+      }
+    } else if (pageType === 'grades') {
+      const initGrades = () => {
+        if (isCanvasDocument(document)) {
+          startGradeCalculator(document, url);
+        }
+      };
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initGrades, { once: true });
+      } else {
+        initGrades();
       }
     }
 

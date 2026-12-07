@@ -14,7 +14,7 @@ beforeEach(() => {
   fakeBrowser.reset();
   vi.spyOn(browser.runtime, 'getManifest').mockReturnValue({
     manifest_version: 3,
-    name: 'open-canvas',
+    name: 'OpenCampus',
     version: '0.1.0',
     host_permissions: ['https://*.instructure.com/*'],
   } as ReturnType<typeof browser.runtime.getManifest>);
@@ -36,7 +36,7 @@ afterEach(async () => {
 });
 
 describe('Side panel App', () => {
-  test('sets document.title from strings and renders tablist with 7 sections', async () => {
+  test('sets document.title from strings and renders tablist with 8 sections', async () => {
     document.title = '';
     render(<App />);
 
@@ -53,6 +53,7 @@ describe('Side panel App', () => {
       t.sidepanel.tabs.darkMode,
       t.sidepanel.tabs.cards,
       t.sidepanel.tabs.todo,
+      t.sidepanel.tabs.grades,
       t.sidepanel.tabs.calendar,
       t.sidepanel.tabs.sites,
       t.sidepanel.tabs.about,
@@ -60,7 +61,7 @@ describe('Side panel App', () => {
     expect(tabs[0]!.getAttribute('aria-selected')).toBe('true');
   });
 
-  test('switches tabs to Dark mode, Cards, To-do, Calendar, Sites, and About section', async () => {
+  test('switches tabs to Dark mode, Cards, To-do, Grades, Calendar, Sites, and About section', async () => {
     render(<App />);
 
     fireEvent.click(screen.getByRole('tab', { name: t.sidepanel.tabs.darkMode }));
@@ -71,6 +72,9 @@ describe('Side panel App', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: t.sidepanel.tabs.todo }));
     expect(await screen.findByRole('switch', { name: t.todo.enableLabel })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('tab', { name: t.sidepanel.tabs.grades }));
+    expect(await screen.findByRole('switch', { name: t.grades.enableLabel })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('tab', { name: t.sidepanel.tabs.calendar }));
     expect(await screen.findByRole('heading', { name: t.calendar.heading })).toBeTruthy();

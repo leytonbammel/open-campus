@@ -1,4 +1,4 @@
-# open-canvas Foundation Implementation Plan
+# OpenCampus Foundation Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. Dispatch implementers per the `dispatching-gemini-agents` skill (the author asked for Gemini agents to share the work).
 
@@ -75,7 +75,7 @@ tests/
 ### Task 1: Project scaffold
 
 **Files:**
-- Create: `package.json`, `wxt.config.ts`, `tsconfig.json`, `vitest.config.ts`, `.gitignore`, `LICENSE`, `README.md`, `src/lib/strings.ts`, `src/lib/messages.ts`, `src/entrypoints/background.ts` (empty `defineBackground`), `src/entrypoints/popup/*` and `src/entrypoints/sidepanel/*` (placeholder "open-canvas" heading), `tests/unit/manifest.test.ts`
+- Create: `package.json`, `wxt.config.ts`, `tsconfig.json`, `vitest.config.ts`, `.gitignore`, `LICENSE`, `README.md`, `src/lib/strings.ts`, `src/lib/messages.ts`, `src/entrypoints/background.ts` (empty `defineBackground`), `src/entrypoints/popup/*` and `src/entrypoints/sidepanel/*` (placeholder "OpenCampus" heading), `tests/unit/manifest.test.ts`
 
 **Interfaces:**
 - Produces: scripts `dev`, `build` (`wxt build`), `build:dev` (`wxt build --mode development`), `test` (`vitest run`), `typecheck` (`tsc --noEmit`), `test:visual` (Task 14). `t` export in `strings.ts` (a nested object of strings). `OcMessage` union in `messages.ts`:
@@ -86,7 +86,7 @@ tests/
     | { type: 'oc/fetch-css'; urls: string[] }        // dev only; reply: { texts: (string | null)[] }
     | { type: 'oc/sites-changed' };
   ```
-- `wxt.config.ts` exports a manifest function `({ mode }) => ({...})` applying the Global Constraints permissions, adding `<all_urls>` only when `mode === 'development'`. Name "open-canvas", description "Themes and dashboard upgrades for Canvas LMS. Free and open source." Vitest uses `WxtVitest()` from `wxt/testing` and `environment: 'happy-dom'`.
+- `wxt.config.ts` exports a manifest function `({ mode }) => ({...})` applying the Global Constraints permissions, adding `<all_urls>` only when `mode === 'development'`. Name "OpenCampus", description "Themes and dashboard upgrades for Canvas LMS. Free and open source." Vitest uses `WxtVitest()` from `wxt/testing` and `environment: 'happy-dom'`.
 - `.gitignore`: `node_modules`, `.output`, `.wxt`, `tests/visual/pages/`, `tests/visual/output/`, `test-results`.
 
 - [ ] **Step 1: Init pnpm project and install deps**: `wxt @wxt-dev/module-react react react-dom tailwindcss @tailwindcss/vite`, dev: `typescript vitest happy-dom @testing-library/react @testing-library/dom @playwright/test @types/react @types/react-dom @types/chrome`.
@@ -195,7 +195,7 @@ tests/
 
 The orchestrator stops here and asks the author to do the following. Tasks 4–11 don't need the pages and can continue in the meantime. Tasks 12–17 wait for them.
 
-1. In Chrome, go to `chrome://extensions`, turn on Developer mode, click "Load unpacked" and choose the `build:dev` output folder (reachable from Windows as `\\wsl$\<distro>\home\elby\files\work\extensions\open-canvas\.output\<folder>`).
+1. In Chrome, go to `chrome://extensions`, turn on Developer mode, click "Load unpacked" and choose the `build:dev` output folder (reachable from Windows as `\\wsl$\<distro>\home\elby\files\work\extensions\open-campus\.output\<folder>`).
 2. On your Canvas, click "Save page for testing" once on each page type: dashboard (card view), dashboard with the Courses tray open, a course home, modules, assignments list, one assignment, grades, calendar, inbox, discussions list, announcements, files, and syllabus.
 3. Tell Claude when you're done. Claude copies the files from your Windows Downloads folder into `tests/visual/pages/`, spot-checks that no names or grades survived, and continues.
 
@@ -864,7 +864,7 @@ The contrast check enforces this. Commit `feat: theme discussions, files and use
   - Side panel navigation: Themes, Dark mode, Cards, Sites, About. The last three are placeholder components until Tasks 21–22.
   - The Themes section lists all themes with Apply, Duplicate, Edit (user themes only; opens `ThemeEditor` from Task 20), Delete (user themes only, with a confirm), Export file (downloads `<name>.json`) and Copy code.
   - "Import" accepts a file picker or pasted text. Errors are shown with the `strings.ts` message for each `ImportResult.error`, and nothing is saved on error.
-  - The About section shows the version, the MIT license, a link to the repo, and the privacy statement "open-canvas never sends your data anywhere."
+  - The About section shows the version, the MIT license, a link to the repo, and the privacy statement "OpenCampus never sends your data anywhere."
 
 - [ ] **Step 1: Write failing tests**:
   ```ts
@@ -996,4 +996,4 @@ The contrast check enforces this. Commit `feat: theme discussions, files and use
   - (g) Exporting a theme code and importing it into a fresh profile works.
 
   Fix anything reported before finishing.
-- [ ] **Step 5: Commit** `docs: README for open-canvas foundation`.
+- [ ] **Step 5: Commit** `docs: README for open-campus foundation`.

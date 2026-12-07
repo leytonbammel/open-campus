@@ -191,7 +191,7 @@ export function watchSettings(cb: (s: Settings, c: CardSettings) => void): () =>
         if (active) cb(s, c);
       })
       .catch((err: unknown) => {
-        console.error('open-canvas: settings watcher failed', err);
+        console.error('open-campus: settings watcher failed', err);
       });
   };
   browser.storage.onChanged.addListener(listener);

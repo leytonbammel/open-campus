@@ -4,26 +4,36 @@ import coursesTotalScoresFixture from '../../fixtures/canvas/courses_total_score
 import missingSubmissionsFixture from '../../fixtures/canvas/missing_submissions.json';
 import plannerItemsFixture from '../../fixtures/canvas/planner_items.json';
 
-vi.mock('../../../src/lib/canvas/api', () => ({
-  canvasGetAll: vi.fn(),
-  canvasGetAllComplete: vi.fn(),
-}));
+vi.mock('../../../src/lib/canvas/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../src/lib/canvas/api')>();
+  return {
+    CanvasApiError: actual.CanvasApiError,
+    canvasFetch: vi.fn(),
+    canvasGetAll: vi.fn(),
+    canvasGetAllComplete: vi.fn(),
+  };
+});
 
 vi.mock('../../../src/lib/canvas/cache', () => ({
   cached: vi.fn((_name: string, _ttlMs: number, load: () => Promise<unknown>) => load()),
 }));
 
-import { canvasGetAll, canvasGetAllComplete } from '../../../src/lib/canvas/api';
+import { CanvasApiError, canvasFetch, canvasGetAll, canvasGetAllComplete } from '../../../src/lib/canvas/api';
 import { cached } from '../../../src/lib/canvas/cache';
 import {
   getActiveCourses,
   getCalendarPlannerItems,
+  getCourseAnnouncements,
+  getCourseGradingData,
   getCourseScores,
+  getCoursesAssignments,
   getDashboardCards,
   getMissingSubmissions,
   getUpcomingItems,
+  stripHtmlToSnippet,
 } from '../../../src/lib/canvas/endpoints';
 
+const mockCanvasFetch = vi.mocked(canvasFetch);
 const mockCanvasGetAll = vi.mocked(canvasGetAll);
 const mockCanvasGetAllComplete = vi.mocked(canvasGetAllComplete);
 const mockCached = vi.mocked(cached);
@@ -644,5 +654,273 @@ describe('getMissingSubmissions', () => {
     );
     expect(result.items).toHaveLength(1);
     expect(result.complete).toBe(false);
+  });
+});
+
+describe('stripHtmlToSnippet', () => {
+  test('strips tags, scripts, styles, decodes entities, and truncates cleanly', () => {
+    expect(
+      stripHtmlToSnippet(
+        '<style>body{color:red}</style><p>Exam &amp; Review<br>Room <b>204</b>&nbsp;&#39;A&#39;</p><script>alert(1)</script>',
+      ),
+    ).toBe("Exam & Review Room 204 'A'");
+    expect(stripHtmlToSnippet('a'.repeat(50), 10)).toBe('aaaaaaaaa…');
+    expect(stripHtmlToSnippet(null)).toBe('');
+  });
+});
+
+describe('getCourseAnnouncements', () => {
+  const from = new Date('2026-11-20T06:00:00.000Z');
+  const to = new Date('2026-12-06T05:59:59.999Z');
+
+  test('skips network when courseIds is empty', async () => {
+    expect(await getCourseAnnouncements([], from, to)).toEqual({ items: [], complete: true });
+    expect(mockCanvasGetAllComplete).not.toHaveBeenCalled();
+  });
+
+  test('passes explicit start_date, end_date, and sorted context_codes[]', async () => {
+    mockCanvasGetAllComplete.mockResolvedValueOnce({
+      items: [
+        {
+          id: 901,
+          title: 'Midterm Room Change',
+          context_code: 'course_102',
+          posted_at: '2026-12-05T15:00:00Z',
+          html_url: '/courses/102/discussion_topics/901',
+          message: '<p>Moved to <strong>Hall B</strong>.</p>',
+          read_state: 'unread',
+          author: { display_name: 'Prof. Ada' },
+        },
+        {
+          id: 902,
+          title: 'External link sanitized',
+          context_code: 'course_101',
+          posted_at: '2026-12-04T12:00:00Z',
+          html_url: 'https://evil.example/x',
+          message: '',
+          read_state: 'read',
+        },
+      ],
+      complete: true,
+    });
+
+    const result = await getCourseAnnouncements(['102', '101', '102'], from, to);
+
+    const calledPath = mockCanvasGetAllComplete.mock.calls[0]?.[0] as string;
+    expect(calledPath).toContain(`start_date=${encodeURIComponent(from.toISOString())}`);
+    expect(calledPath).toContain(`end_date=${encodeURIComponent(to.toISOString())}`);
+    expect(calledPath).toContain('&context_codes[]=course_101&context_codes[]=course_102');
+    expect(result).toEqual({
+      complete: true,
+      items: [
+        {
+          id: '901',
+          courseId: '102',
+          title: 'Midterm Room Change',
+          postedAt: '2026-12-05T15:00:00Z',
+          url: `${location.origin}/courses/102/discussion_topics/901`,
+          snippet: 'Moved to Hall B.',
+          unread: true,
+          authorName: 'Prof. Ada',
+        },
+        {
+          id: '902',
+          courseId: '101',
+          title: 'External link sanitized',
+          postedAt: '2026-12-04T12:00:00Z',
+          url: '#',
+          snippet: '',
+          unread: false,
+          authorName: null,
+        },
+      ],
+    });
+  });
+
+  test('falls back to per-course fetches when batched request returns 403', async () => {
+    mockCanvasGetAllComplete
+      .mockRejectedValueOnce(new CanvasApiError(403, 'http-403'))
+      .mockResolvedValueOnce({
+        items: [
+          {
+            id: 910,
+            title: 'Allowed course announcement',
+            context_code: 'course_101',
+            posted_at: '2026-12-05T10:00:00Z',
+            html_url: '/courses/101/discussion_topics/910',
+            message: 'Hello',
+          },
+        ],
+        complete: true,
+      })
+      .mockRejectedValueOnce(new CanvasApiError(403, 'http-403'));
+
+    const result = await getCourseAnnouncements(['101', '102'], from, to);
+
+    expect(mockCanvasGetAllComplete).toHaveBeenCalledTimes(3);
+    expect(result.items.map((a) => a.id)).toEqual(['910']);
+    expect(result.complete).toBe(true);
+  });
+});
+
+describe('getCoursesAssignments', () => {
+  test('maps graded, submitted, excused, and placeholder unsubmitted submissions accurately', async () => {
+    mockCanvasGetAll.mockResolvedValueOnce([
+      {
+        id: 1,
+        course_id: 101,
+        name: 'Unsubmitted placeholder',
+        due_at: '2026-12-10T23:59:00Z',
+        html_url: '/courses/101/assignments/1',
+        points_possible: 50,
+        grading_type: 'points',
+        omit_from_final_grade: false,
+        published: true,
+        submission: {
+          workflow_state: 'unsubmitted',
+          score: null,
+          grade: null,
+          submitted_at: null,
+          graded_at: null,
+          excused: false,
+          missing: false,
+        },
+      },
+      {
+        id: 2,
+        course_id: 101,
+        name: 'Graded Quiz',
+        is_quiz_assignment: true,
+        quiz_id: 77,
+        due_at: '2026-12-04T18:00:00Z',
+        html_url: '/courses/101/quizzes/77',
+        points_possible: 20,
+        grading_type: 'points',
+        published: true,
+        submission: {
+          workflow_state: 'graded',
+          score: 18,
+          grade: '18',
+          submitted_at: '2026-12-04T17:00:00Z',
+          graded_at: '2026-12-05T09:00:00Z',
+          excused: false,
+          missing: false,
+        },
+      },
+      {
+        id: 3,
+        course_id: 101,
+        name: 'Draft Unpublished',
+        published: false,
+      },
+    ]);
+
+    const map = await getCoursesAssignments(['101']);
+    const list = map.get('101') ?? [];
+    expect(list).toHaveLength(2);
+    expect(list[0]?.submission).toEqual({
+      submitted: false,
+      graded: false,
+      excused: false,
+      missing: false,
+      score: null,
+      grade: null,
+      submittedAt: null,
+      gradedAt: null,
+    });
+    expect(list[1]).toMatchObject({
+      id: '2',
+      plannableType: 'quiz',
+      plannableId: '77',
+      pointsPossible: 20,
+      submission: {
+        submitted: true,
+        graded: true,
+        score: 18,
+        gradedAt: '2026-12-05T09:00:00Z',
+      },
+    });
+  });
+
+  test('skips 403 course without failing other courses', async () => {
+    mockCanvasGetAll
+      .mockResolvedValueOnce([
+        { id: 10, name: 'HW 1', html_url: '/courses/101/assignments/10', published: true },
+      ])
+      .mockRejectedValueOnce(new CanvasApiError(403, 'http-403'));
+
+    const map = await getCoursesAssignments(['101', '102']);
+    expect(map.get('101')).toHaveLength(1);
+    expect(map.get('102')).toEqual([]);
+  });
+});
+
+describe('getCourseGradingData', () => {
+  test('fetches course metadata, normalizes grading scheme, and maps assignment groups with rules', async () => {
+    mockCanvasFetch.mockResolvedValueOnce({
+      data: {
+        id: 101,
+        name: 'Intro CS',
+        course_code: 'CS 101',
+        apply_assignment_group_weights: true,
+        hide_final_grades: false,
+        enrollments: [
+          {
+            type: 'student',
+            computed_current_score: 91.5,
+            computed_current_grade: 'A-',
+          },
+        ],
+        grading_scheme: [
+          { name: 'A', value: 0.93 },
+          { name: 'A-', value: 0.9 },
+          { name: 'B+', value: 0.87 },
+        ],
+      },
+      next: null,
+    });
+    mockCanvasGetAll.mockResolvedValueOnce([
+      {
+        id: 500,
+        name: 'Homework',
+        group_weight: 40,
+        rules: { drop_lowest: 1, drop_highest: 0, never_drop: [11] },
+        assignments: [
+          {
+            id: 11,
+            name: 'HW 1',
+            points_possible: 50,
+            grading_type: 'points',
+            omit_from_final_grade: false,
+            html_url: '/courses/101/assignments/11',
+            submission: { workflow_state: 'graded', score: 45, graded_at: '2026-12-01T00:00:00Z' },
+          },
+        ],
+      },
+    ]);
+
+    const data = await getCourseGradingData('101');
+    expect(data).toMatchObject({
+      courseId: '101',
+      courseName: 'Intro CS',
+      courseCode: 'CS 101',
+      applyAssignmentGroupWeights: true,
+      hideFinalGrades: false,
+      currentScore: 91.5,
+      currentGrade: 'A-',
+      gradingScheme: [
+        { name: 'A', value: 93 },
+        { name: 'A-', value: 90 },
+        { name: 'B+', value: 87 },
+      ],
+    });
+    expect(data.groups).toHaveLength(1);
+    expect(data.groups[0]).toMatchObject({
+      id: '500',
+      name: 'Homework',
+      groupWeight: 40,
+      rules: { dropLowest: 1, dropHighest: 0, neverDropIds: ['11'] },
+    });
+    expect(data.groups[0]?.assignments[0]?.submission?.score).toBe(45);
   });
 });

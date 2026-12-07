@@ -1,4 +1,4 @@
-# open-canvas — Project 2: Google Calendar Sync Implementation Plan
+# OpenCampus — Project 2: Google Calendar Sync Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -16,7 +16,7 @@
 - Development builds (`--mode development`) add a fixed manifest `key` (stable extension ID and `https://<id>.chromiumapp.org/` redirect URI) and include the dev-only `google-spike` page. Neither `key` nor `google-spike` may exist in production builds (`pnpm build`).
 - Allowed network destinations gain `https://www.googleapis.com/`, `https://accounts.google.com/`, and `https://oauth2.googleapis.com/` — from the background service worker only, and only after the user connects Google. Still no servers, analytics, or accounts of our own.
 - Narrowest scope list defined in one constant `GOOGLE_SCOPES` starting with `['https://www.googleapis.com/auth/calendar.app.created']` (add `'email'` if the Task 2 spike shows `calendar.app.created` alone cannot reveal the account email, or adjust to the narrowest working scope and record why).
-- Pinned spec values: default reminders `1 week` (`10080` min), `24 hours` (`1440` min), `6 hours` (`360` min), `1 hour` (`60` min); Google limits of at most `5` reminders and at most `4 weeks` (`40320` min) before; sync window default `4` weeks, range `1–8` weeks (from start of local today); all-day event reminder `9:00` the day before (`900` min before `00:00` of `start.date`); done title prefix `"✓ "` with reminders removed (assignments, quizzes, graded discussions only — never Canvas calendar events); deterministic base32hex event IDs (`0-9a-v`, length `5–1024`); calendar name `"Canvas"` and description marker `"Created by open-canvas"`; auto-sync throttle `30` minutes (`30 * 60 * 1000` ms).
+- Pinned spec values: default reminders `1 week` (`10080` min), `24 hours` (`1440` min), `6 hours` (`360` min), `1 hour` (`60` min); Google limits of at most `5` reminders and at most `4 weeks` (`40320` min) before; sync window default `4` weeks, range `1–8` weeks (from start of local today); all-day event reminder `9:00` the day before (`900` min before `00:00` of `start.date`); done title prefix `"✓ "` with reminders removed (assignments, quizzes, graded discussions only — never Canvas calendar events); deterministic base32hex event IDs (`0-9a-v`, length `5–1024`); calendar name `"Canvas"` and description marker `"Created by OpenCampus"`; auto-sync throttle `30` minutes (`30 * 60 * 1000` ms).
 - Storage boundaries: access token in `chrome.storage.session` only (never on disk); `calendarSettings` (`remindersMinutes`, `windowWeeks`, `disabledCourses` keyed by `${origin}|${courseId}`) and `calendarIds` (`Record<email, calendarId>`) in `chrome.storage.sync` (< 8,000 bytes per item); connection state, connected account email, sync timestamps (`syncStartedAt` for 5-min stale recovery), active course lists, and `deletedByExtension` in `chrome.storage.local`.
 - Anti-goals enforced in code: never touch non-"Canvas" calendars or events from other Canvas origins/users; never delete events from a failed, partial, page-capped, or empty Canvas response (no courses or no items); never open an interactive Google login window except on an explicit user click; never run sync on quiz-taking pages or LockDown Browser, and never block Canvas theming or dashboard load.
 - All user-visible strings live in `src/lib/strings.ts`. Verify every task with `pnpm test <file>`, `pnpm test`, and `pnpm typecheck`.
@@ -86,7 +86,7 @@ Route: gemini — no trigger
   // Single constant so adding 'email' (if the spike shows calendar.app.created cannot reveal email) is a one-line change.
   export const GOOGLE_SCOPES: readonly string[] = ['https://www.googleapis.com/auth/calendar.app.created'];
   export const CALENDAR_SUMMARY = 'Canvas';
-  export const CALENDAR_DESCRIPTION_MARKER = 'Created by open-canvas';
+  export const CALENDAR_DESCRIPTION_MARKER = 'Created by OpenCampus';
   export const DEFAULT_REMINDERS_MINUTES: readonly number[] = [10080, 1440, 360, 60];
   export const MAX_REMINDERS = 5;
   export const MAX_REMINDER_MINUTES = 40320;

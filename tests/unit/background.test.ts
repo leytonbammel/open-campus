@@ -38,7 +38,7 @@ const SCHOOL = 'https://canvas.school.edu/*';
 function mockSiteApis(origins: string[] = []) {
   vi.spyOn(browser.runtime, 'getManifest').mockReturnValue({
     manifest_version: 3,
-    name: 'open-canvas',
+    name: 'OpenCampus',
     version: '0.1.0',
     host_permissions: ['https://*.instructure.com/*'],
   } as ReturnType<typeof browser.runtime.getManifest>);
@@ -249,7 +249,7 @@ describe('background', () => {
     await expect(browser.runtime.sendMessage({ type: 'oc/sites-changed' })).resolves.toBeUndefined();
     expect(() => onPermissionsRemoved.forEach((fn) => fn())).not.toThrow();
     await vi.waitFor(() =>
-      expect(consoleError).toHaveBeenCalledWith('open-canvas: failed to sync custom site scripts', expect.any(Error)),
+      expect(consoleError).toHaveBeenCalledWith('open-campus: failed to sync custom site scripts', expect.any(Error)),
     );
   });
 
@@ -395,7 +395,7 @@ describe('calendar message routing', () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
     orchestrator.connectCalendar.mockRejectedValueOnce(new Error('boom'));
     await expect(deliver({ type: 'oc/calendar-connect' }, {})).resolves.toEqual({ ok: false, reason: 'error' });
-    expect(consoleError).toHaveBeenCalledWith('open-canvas: calendar request failed', expect.any(Error));
+    expect(consoleError).toHaveBeenCalledWith('open-campus: calendar request failed', expect.any(Error));
   });
 });
 

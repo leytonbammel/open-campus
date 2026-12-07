@@ -102,7 +102,7 @@ export function mountDevCaptureButton(doc: Document = document): HTMLButtonEleme
       await captureAndDownload(doc);
     } catch (err) {
       failed = true;
-      console.error('[open-canvas] Page capture failed:', err);
+      console.error('[open-campus] Page capture failed:', err);
       button.textContent = DEV_STRINGS.failedLabel;
       setTimeout(() => {
         button.disabled = false;

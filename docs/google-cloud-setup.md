@@ -1,6 +1,6 @@
 # Google Cloud Setup Guide
 
-This guide walks you through creating the Google Cloud project and OAuth client that `open-canvas` needs to sync Canvas deadlines to Google Calendar. It assumes you have never used Google Cloud before.
+This guide walks you through creating the Google Cloud project and OAuth client that `OpenCampus` needs to sync Canvas deadlines to Google Calendar. It assumes you have never used Google Cloud before.
 
 > **Reference values for development**
 >
@@ -16,7 +16,7 @@ The development build includes a fixed public key in `wxt.config.ts` so your unp
 
 1. Open the [Google Cloud Console](https://console.cloud.google.com/) and sign in with the Google account you want to own the project (a personal Gmail account is recommended; school Google Workspace accounts often restrict Cloud Console).
 2. Click the project selector dropdown in the top bar (next to the Google Cloud logo) and click **New Project**.
-3. Enter a project name (for example, `open-canvas`), leave **Location** as **No organization**, and click **Create**.
+3. Enter a project name (for example, `OpenCampus`), leave **Location** as **No organization**, and click **Create**.
 4. Wait a few seconds for the notification, then make sure your new project is selected in the top bar dropdown.
 
 ## 2. Enable the Google Calendar API
@@ -31,7 +31,7 @@ Google uses the OAuth consent screen to show students what your extension is ask
 
 1. In the left navigation menu, go to **Google Auth platform** (or **APIs & Services → OAuth consent screen**). If prompted, click **Get Started**.
 2. Fill in the app information:
-   - **App name:** `open-canvas` (note: before submitting for public Google verification, decide on your final Chrome Web Store product name).
+   - **App name:** `OpenCampus` (note: before submitting for public Google verification, decide on your final Chrome Web Store product name).
    - **User support email:** select your email address.
    - **Audience / User Type:** choose **External** (so any Google account can sign in, not just one organization).
    - **Contact information:** enter your email address.
@@ -52,8 +52,8 @@ Google uses the OAuth consent screen to show students what your extension is ask
 
 1. In the left navigation menu, go to **Google Auth platform → Clients** (or **APIs & Services → Credentials → Create Credentials → OAuth client ID**).
 2. Click **Create Client** / **Create OAuth client ID**.
-3. For **Application type**, select **Web application**. *(Do **not** choose "Chrome Extension" — `open-canvas` uses `chrome.identity.launchWebAuthFlow`, which requires a Web application client.)*
-4. Give it a name (for example, `open-canvas extension`).
+3. For **Application type**, select **Web application**. *(Do **not** choose "Chrome Extension" — `OpenCampus` uses `chrome.identity.launchWebAuthFlow`, which requires a Web application client.)*
+4. Give it a name (for example, `OpenCampus extension`).
 5. Under **Authorized redirect URIs**, click **Add URI** and enter the development redirect URI verbatim:
    ```text
    https://oohcmdmlcoggkohklgnkcheofnnllnfe.chromiumapp.org/
@@ -90,7 +90,7 @@ VITE_GOOGLE_CLIENT_ID=your-client-id-here.apps.googleusercontent.com
 2. Open Chrome and navigate to `chrome://extensions`.
 3. Turn on **Developer mode** (top-right toggle).
 4. Click **Load unpacked** and select the `.output/chrome-mv3-dev` folder in this repository.
-5. Check the card for `open-canvas` and verify that its **ID** is:
+5. Check the card for `OpenCampus` and verify that its **ID** is:
    ```text
    oohcmdmlcoggkohklgnkcheofnnllnfe
    ```

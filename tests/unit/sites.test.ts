@@ -16,7 +16,7 @@ const OTHER = 'https://lms.other.org/*';
 function mockManifest(hostPermissions: string[] = ['https://*.instructure.com/*']) {
   vi.spyOn(browser.runtime, 'getManifest').mockReturnValue({
     manifest_version: 3,
-    name: 'open-canvas',
+    name: 'OpenCampus',
     version: '0.1.0',
     host_permissions: hostPermissions,
   } as ReturnType<typeof browser.runtime.getManifest>);

@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import {
+  ANNOUNCEMENTS_DAYS_MAX,
+  ANNOUNCEMENTS_DAYS_MIN,
+  COMPLETED_DAYS_MAX,
+  COMPLETED_DAYS_MIN,
   DEFAULT_TODO_SETTINGS,
   LOOKBACK_DAYS_MAX,
   LOOKBACK_DAYS_MIN,
@@ -29,6 +33,19 @@ describe('todoSettings', () => {
       includeCanvasMissing: true,
       font: null,
       fontSize: 16,
+      showAnnouncementsTab: true,
+      announcementsDays: 14,
+      showAnnouncementSnippets: true,
+      disabledAnnouncementCourses: [],
+      showCompletedTab: true,
+      completedDays: 14,
+      completedSortDirection: 'desc',
+      completedGradedFirst: true,
+      completedShowScores: true,
+      showProgressBars: true,
+      progressTimeframe: 'week',
+      progressHideIdleCourses: true,
+      disabledProgressCourses: [],
     });
   });
 
@@ -46,35 +63,82 @@ describe('todoSettings', () => {
     expect(await getTodoSettings()).toMatchObject({ font: null });
   });
 
-  test('updateTodoSettings merges patches, clamps upcomingDays (1-28) and lookbackDays (1-60), and rounds floats', async () => {
+  test('updateTodoSettings merges patches, clamps upcomingDays (0-180) and lookbackDays (0-180), and rounds floats', async () => {
     await updateTodoSettings({ enabled: false, upcomingDays: 10.6 });
     expect(await getTodoSettings()).toEqual({
+      ...DEFAULT_TODO_SETTINGS,
       enabled: false,
       upcomingDays: 11,
-      lookbackDays: 14,
-      includeCanvasMissing: true,
-      font: null,
-      fontSize: 16,
     });
 
-    await updateTodoSettings({ upcomingDays: 99, lookbackDays: -5 });
+    await updateTodoSettings({ upcomingDays: 999, lookbackDays: -5 });
     expect(await getTodoSettings()).toEqual({
+      ...DEFAULT_TODO_SETTINGS,
       enabled: false,
       upcomingDays: UPCOMING_DAYS_MAX,
       lookbackDays: LOOKBACK_DAYS_MIN,
-      includeCanvasMissing: true,
-      font: null,
-      fontSize: 16,
     });
 
-    await updateTodoSettings({ upcomingDays: 0, lookbackDays: 200, includeCanvasMissing: false });
+    await updateTodoSettings({ upcomingDays: -2, lookbackDays: 500, includeCanvasMissing: false });
     expect(await getTodoSettings()).toEqual({
+      ...DEFAULT_TODO_SETTINGS,
       enabled: false,
       upcomingDays: UPCOMING_DAYS_MIN,
       lookbackDays: LOOKBACK_DAYS_MAX,
       includeCanvasMissing: false,
-      font: null,
-      fontSize: 16,
+    });
+  });
+
+  test('validates tabs, completed sort, progress timeframe, day windows, and course filter keys', async () => {
+    await updateTodoSettings({
+      showAnnouncementsTab: false,
+      announcementsDays: 200,
+      showAnnouncementSnippets: false,
+      disabledAnnouncementCourses: [
+        'https://school.instructure.com|101',
+        'https://school.instructure.com|101',
+        'http://insecure.example|102',
+        'bad-key',
+        'https://school.instructure.com|',
+      ],
+      showCompletedTab: false,
+      completedDays: -3,
+      completedSortDirection: 'asc',
+      completedGradedFirst: false,
+      completedShowScores: false,
+      showProgressBars: false,
+      progressTimeframe: 'custom',
+      progressHideIdleCourses: false,
+      disabledProgressCourses: ['https://school.instructure.com|202'],
+    });
+
+    expect(await getTodoSettings()).toMatchObject({
+      showAnnouncementsTab: false,
+      announcementsDays: ANNOUNCEMENTS_DAYS_MAX,
+      showAnnouncementSnippets: false,
+      disabledAnnouncementCourses: ['https://school.instructure.com|101'],
+      showCompletedTab: false,
+      completedDays: COMPLETED_DAYS_MIN,
+      completedSortDirection: 'asc',
+      completedGradedFirst: false,
+      completedShowScores: false,
+      showProgressBars: false,
+      progressTimeframe: 'custom',
+      progressHideIdleCourses: false,
+      disabledProgressCourses: ['https://school.instructure.com|202'],
+    });
+
+    await updateTodoSettings({
+      announcementsDays: 0,
+      completedDays: 999,
+      completedSortDirection: 'invalid' as never,
+      progressTimeframe: 'decade' as never,
+    });
+    expect(await getTodoSettings()).toMatchObject({
+      announcementsDays: ANNOUNCEMENTS_DAYS_MIN,
+      completedDays: COMPLETED_DAYS_MAX,
+      completedSortDirection: 'asc',
+      progressTimeframe: 'custom',
     });
   });
 
@@ -85,6 +149,8 @@ describe('todoSettings', () => {
         upcomingDays: Number.NaN,
         lookbackDays: 21,
         includeCanvasMissing: 0,
+        progressTimeframe: 'invalid',
+        disabledProgressCourses: 'not-an-array',
       },
     });
 

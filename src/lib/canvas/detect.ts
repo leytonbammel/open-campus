@@ -15,6 +15,7 @@ export type PageType =
 
 const LOCKDOWN_UA_RE = /LockDown|Respondus/i;
 const QUIZ_TAKE_PATH_RE = /^\/courses\/[^/]+\/quizzes\/[^/]+\/take(?:\/|$)/;
+const GRADES_COURSE_PATH_RE = /^\/courses\/([^/]+)\/grades\/?$/;
 
 // Ordered so `/assignments/syllabus` matches before generic `/assignments/:id`.
 const PAGE_PATTERNS: ReadonlyArray<readonly [RegExp, PageType]> = [
@@ -55,4 +56,16 @@ export function classifyPage(url: URL): PageType {
     }
   }
   return 'other';
+}
+
+/** Extracts the course ID from a course Grades URL (`/courses/:courseId/grades`), or null. */
+export function extractGradesCourseId(url: URL): string | null {
+  const match = GRADES_COURSE_PATH_RE.exec(url.pathname);
+  if (!match?.[1]) return null;
+  try {
+    const decoded = decodeURIComponent(match[1]).trim();
+    return decoded.length > 0 ? decoded : null;
+  } catch {
+    return null;
+  }
 }

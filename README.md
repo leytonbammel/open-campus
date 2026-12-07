@@ -1,4 +1,4 @@
-# open-canvas
+# OpenCampus
 
 Themes and dashboard upgrades for Canvas LMS. Free, open source, and built for Chrome (Manifest V3).
 
@@ -7,8 +7,14 @@ Themes and dashboard upgrades for Canvas LMS. Free, open source, and built for C
 - **Themes:** 8 built-in presets (Paper, Meadow, Dune, Harbor, Midnight, Graphite, Pine, and Plum; Harbor and Graphite use a Google Font, marked **Google Font** in the theme lists), unlimited custom themes, a theme editor with live preview in your open Canvas tab, and import/export via `.json` file or shareable text code (`oc1:...`).
 - **Dark mode:** Pick separate light and dark themes and choose when dark mode is active: Always, Never, Match device, or Schedule. A schedule is a daily window in local time (start and end, which may cross midnight) that repeats every day; a start equal to the end means dark mode never turns on.
 - **Dashboard cards:** Customize course card colors and image URLs (from your theme or per-course), toggle card header gradients, condensed cards, and image color overlays, show current grades (with an optional hover-only mode), show compact due and missing assignment counts, display missing-first and upcoming assignments (with configurable count, font, and font size), and enable a full-width dashboard layout.
-- **Dashboard to-do list:** A master right-sidebar to-do list across all active courses (replacing Canvas's native To Do on the classic dashboard and adding a right-hand column on the widget dashboard) showing missing graded work first, then upcoming graded work in due-date order, with adjustable font and font size. Checking an item off marks it complete in Canvas's planner (and causes Google Calendar sync to add the `✓ ` prefix on its next sync).
-- **Popup and side panel:** Use the toolbar popup for quick theme switching, dark mode toggles, Google Calendar sync status / **Sync now**, and enabling custom school domains; open the side panel (scoped to the Canvas tab where you opened it) for the full theme editor, card customization, to-do list settings, dark mode schedule, Google Calendar sync settings, and site management.
+- **Dashboard sidebar (To-do, Announcements, Completed & Course Progress Bars):** A tabbed right-sidebar on the dashboard (replacing Canvas's native To Do on the classic dashboard and adding a right-hand column on the widget dashboard), all enabled by default and customizable in the side panel:
+  - **Unified time window dropdown:** A dropdown at the top of the sidebar (**Week** by default — past 7 days & next 7 days — plus **Day**, **Month**, **Semester**, and **Custom** with inline Past/Next day inputs) that applies across Course Progress Bars, To-do, Announcements, and Completed.
+  - **Course progress bars:** Per-course completion bars above the lists for all or selected active courses, hiding courses with no work due in the active window by default (customizable in the side panel) and updating live when you check items off.
+  - **To-do tab:** Missing graded work first, then upcoming graded work in due-date order. Checking an item off marks it complete in Canvas's planner (and causes Google Calendar sync to add the `✓ ` prefix on its next sync).
+  - **Announcements tab:** Aggregates recent announcements from all or selected courses with unread indicators and optional plain-text preview snippets.
+  - **Completed tab:** Shows recently finished assignments sorted with **Graded** (including optional earned scores) above **Ungraded** by recency descending by default, with customizable sort order, grouping, and score visibility.
+- **Course grade calculator:** Visible exclusively on course Grades pages (`/courses/.../grades`). Calculates the average percentage and exact points needed on upcoming/ungraded assignments to reach a target class grade (supporting weighted assignment groups, drop rules, quick presets/course grading schemes, and pinning hypothetical scores on individual assignments to solve for the rest). Customizable in the side panel's **Grades** tab and on by default.
+- **Popup and side panel:** Use the toolbar popup for quick theme switching, dark mode toggles, Google Calendar sync status / **Sync now**, and enabling custom school domains; open the side panel (scoped to the Canvas tab where you opened it) for the full theme editor, card customization, to-do / progress / announcements / completed settings, grade calculator settings, dark mode schedule, Google Calendar sync settings, and site management.
 - **Google Calendar sync (optional):** Sync upcoming Canvas assignments, quizzes, graded discussions, and Canvas calendar events into a dedicated **"Canvas"** secondary calendar in Google Calendar with customizable reminders.
 - **Custom school domains:** Works automatically on `*.instructure.com` sites. If your school hosts Canvas on its own domain, open it and click **Use on this site** in the popup to grant access one site at a time.
 - **Covered pages:** Themes the Canvas navigation shared by every page (the global nav sidebar and its slide-out tray) and these pages:
@@ -53,7 +59,7 @@ Google Calendar sync is optional and off until you click **Connect Google Calend
 - **When sync runs:** Automatically when you load a Canvas page if more than 30 minutes have passed since the last sync, or immediately via **Sync now** in the side panel or toolbar popup (requires an open Canvas tab).
 - **Any Google account:** Sign-in uses `chrome.identity.launchWebAuthFlow`, so you can connect any Google account without signing in to Chrome. Note that some school-managed Google Workspace accounts block third-party apps; if yours does, connect a personal Google account instead.
 - **Disconnecting:** Open the side panel → **Calendar** tab → **Disconnect**. You will be asked whether to keep or delete the **"Canvas"** calendar (defaulting to **keep**). Disconnect asks Google to revoke access when a valid access token is available (renewing one silently if needed); if none is available, for example because you are signed out of Google, no revoke request is sent and you should remove access at the link below. Disconnect always deletes the access token from the browser and resets local connection state (`calendarSettings` and, when keeping the calendar, `calendarIds` remain in `chrome.storage.sync`, and the kept calendar's `deletedByExtension` records remain in `chrome.storage.local`). You can confirm or remove access anytime at [https://myaccount.google.com/permissions](https://myaccount.google.com/permissions).
-- **Known limitation (reinstall & uninstall):** Uninstalling open-canvas removes the data stored on this device (`local` and `session`); settings in `chrome.storage.sync` are handled by Chrome Sync and may be restored if you reinstall on a synced browser, and the **"Canvas"** calendar and its events stay in Google Calendar until you delete them. Under the narrow `calendar.app.created` scope, Google does not let the extension list your calendars — open-canvas finds its **"Canvas"** calendar again only through the calendar ID stored in `chrome.storage.sync`. If that record is lost (for example, reinstalling without Chrome Sync enabled, or clearing sync storage), the next connect creates a new **"Canvas"** calendar and the old one remains in Google Calendar for you to delete manually. Reinstalling also removes the `deletedByExtension` records from this device, so events the extension removed before then are treated like events you deleted and are not brought back.
+- **Known limitation (reinstall & uninstall):** Uninstalling OpenCampus removes the data stored on this device (`local` and `session`); settings in `chrome.storage.sync` are handled by Chrome Sync and may be restored if you reinstall on a synced browser, and the **"Canvas"** calendar and its events stay in Google Calendar until you delete them. Under the narrow `calendar.app.created` scope, Google does not let the extension list your calendars — OpenCampus finds its **"Canvas"** calendar again only through the calendar ID stored in `chrome.storage.sync`. If that record is lost (for example, reinstalling without Chrome Sync enabled, or clearing sync storage), the next connect creates a new **"Canvas"** calendar and the old one remains in Google Calendar for you to delete manually. Reinstalling also removes the `deletedByExtension` records from this device, so events the extension removed before then are treated like events you deleted and are not brought back.
 
 For setting up your own Google Cloud OAuth client during development, see [docs/google-cloud-setup.md](docs/google-cloud-setup.md). For Google OAuth verification materials, see [docs/google-verification.md](docs/google-verification.md).
 
@@ -61,22 +67,22 @@ For setting up your own Google Cloud OAuth client during development, see [docs/
 
 See the full [Privacy Policy](PRIVACY.md).
 
-open-canvas has no accounts, no backend servers, no analytics, no telemetry, and no third-party data sharing.
+OpenCampus has no accounts, no backend servers, no analytics, no telemetry, and no third-party data sharing.
 
 The only network requests the production build (`pnpm build`) makes are:
-- **Your own Canvas site:** Same-origin API requests using your existing browser session to read active courses, course grades, upcoming planner items, missing submissions, and Canvas calendar events — and, only when you click a checkbox in the dashboard to-do list, a same-origin planner override write (`POST`/`PUT /api/v1/planner/overrides`) to mark that item complete or incomplete in Canvas.
+- **Your own Canvas site:** Same-origin API requests using your existing browser session to read active courses, course grades, upcoming planner items, missing submissions, course announcements, course assignments/submissions, assignment groups/grading schemes (on course Grades pages), and Canvas calendar events — and, only when you click a checkbox in the dashboard to-do list, a same-origin planner override write (`POST`/`PUT /api/v1/planner/overrides`) to mark that item complete or incomplete in Canvas.
 - **Google (only after you click "Connect Google Calendar", and only from the background service worker):**
   - `https://accounts.google.com/` — OAuth sign-in and silent token renewal.
   - `https://www.googleapis.com/` — Google Calendar API v3 (for the **"Canvas"** calendar only) and OAuth2 userinfo (to read the connected account's email address).
   - `https://oauth2.googleapis.com/` — Token revocation when you disconnect (only when a valid token is available).
-- **Google Fonts:** Requested only when the active theme uses a Google Font (one you picked in the theme editor, or the Harbor/Inter and Graphite/Work Sans presets) or when you explicitly select a Google Font for course card details or the dashboard to-do list. The default presets (Paper and Midnight) and the default "Match theme / Canvas" and System font options load no font.
+- **Google Fonts:** Requested only when the active theme uses a Google Font (one you picked in the theme editor, or the Harbor/Inter and Graphite/Work Sans presets) or when you explicitly select a Google Font for course card details, the dashboard sidebar, or the course grade calculator. The default presets (Paper and Midnight) and the default "Match theme / Canvas" and System font options load no font.
 - **Image URLs you provide:** Loaded when your active theme or a course card uses an image URL you entered or imported.
 
 Development builds (`pnpm build:dev`) also include the page-capture tool, which fetches the stylesheets of the Canvas page you capture so they can be saved with the snapshot.
 
 Google sign-in uses the OAuth implicit flow (`chrome.identity.launchWebAuthFlow`) with **no refresh token**. All data stays in Chrome storage on your browser:
 - `chrome.storage.session` (memory only, never written to disk) stores the short-lived Google OAuth access token (and transient UI state).
-- `chrome.storage.sync` stores your theme, dark mode, card, and to-do settings (`todoSettings`), plus `calendarSettings` (reminders, sync window, disabled courses) and `calendarIds` (per-account **"Canvas"** calendar IDs).
+- `chrome.storage.sync` stores your theme, dark mode, card, sidebar (`todoSettings`), and grade calculator (`gradeCalculatorSettings`) settings, plus `calendarSettings` (reminders, sync window, disabled courses) and `calendarIds` (per-account **"Canvas"** calendar IDs).
 - `chrome.storage.local` stores saved custom themes, theme caches, local course/API caches, and `calendarState` (connection state, connected account email, sync timestamps/counts, course lists, and `deletedByExtension` records).
 
 ### Permissions
@@ -157,10 +163,12 @@ For the **dashboard to-do list and due/missing cards** checks below, verify on a
 - (u) **Uncheck reverts:** Unchecking an item marks it incomplete again in Canvas.
 - (v) **Google Calendar sync picks up check-off:** After checking an item off in the to-do list and clicking **Sync now**, the corresponding event in Google Calendar gets the `✓ ` prefix and drops its reminders.
 - (w) **Card counts match sidebar:** Course cards display per-course upcoming and missing counts by default matching the sidebar (and update immediately when an item is checked off).
-- (x) **Quiz safety:** A quiz "take" page remains completely untouched.
+- (x) **Time window dropdown, Announcements, Completed & Progress Bars:** On the dashboard sidebar, the Time window dropdown defaults to Week and switches cleanly across Day / Week / Month / Semester / Custom (with inline Past/Next inputs), applying to Progress Bars, To-do, Announcements, and Completed together; courses with no work due are hidden from Progress Bars by default (and can be shown via side panel → **To-do**); Announcements supports per-course filtering; and Completed lists Graded above Ungraded sorted by recency descending by default.
+- (y) **Course Grade Calculator:** On a course Grades page (`/courses/.../grades`), the Grade Calculator appears in the right sidebar, computes required scores for weighted and unweighted courses, updates live when pinning hypothetical scores on upcoming assignments, and does not appear on non-Grades pages.
+- (z) **Quiz safety:** A quiz "take" page remains completely untouched.
 
 ## Trademark & License
 
-open-canvas is not affiliated with Instructure. "Canvas" is a trademark of Instructure, Inc.
+OpenCampus is not affiliated with Instructure. "Canvas" is a trademark of Instructure, Inc.
 
 Licensed under the MIT License. See [LICENSE](LICENSE).

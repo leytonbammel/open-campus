@@ -1,6 +1,6 @@
 # Google OAuth Verification Materials
 
-This document holds the materials needed to submit `open-canvas` for Google OAuth verification (and Chrome Web Store publication): copy-pasteable scope justifications, a shot-by-shot demo video script, and a pre-submission checklist.
+This document holds the materials needed to submit `OpenCampus` for Google OAuth verification (and Chrome Web Store publication): copy-pasteable scope justifications, a shot-by-shot demo video script, and a pre-submission checklist.
 
 See also [Google Cloud Setup Guide](google-cloud-setup.md) and [Privacy Policy](../PRIVACY.md).
 
@@ -10,7 +10,7 @@ See also [Google Cloud Setup Guide](google-cloud-setup.md) and [Privacy Policy](
 
 ### `https://www.googleapis.com/auth/calendar.app.created`
 
-> open-canvas is a Chrome extension for students using Canvas LMS. When a student explicitly clicks "Connect Google Calendar" in the extension's side panel, the extension creates a single dedicated secondary calendar named "Canvas" in the user's Google Calendar and syncs their upcoming Canvas assignments, quizzes, graded discussions, and Canvas calendar events into that calendar with customizable popup reminders and links back to Canvas. When a due date changes in Canvas, the event is updated; when an item is submitted or marked complete, the event title is prefixed with "✓ " and its reminders are cleared; when an item is removed in Canvas, its future event is removed.
+> OpenCampus is a Chrome extension for students using Canvas LMS. When a student explicitly clicks "Connect Google Calendar" in the extension's side panel, the extension creates a single dedicated secondary calendar named "Canvas" in the user's Google Calendar and syncs their upcoming Canvas assignments, quizzes, graded discussions, and Canvas calendar events into that calendar with customizable popup reminders and links back to Canvas. When a due date changes in Canvas, the event is updated; when an item is submitted or marked complete, the event title is prefixed with "✓ " and its reminders are cleared; when an item is removed in Canvas, its future event is removed.
 >
 > We request `https://www.googleapis.com/auth/calendar.app.created` because it is the narrowest scope that supports this feature: it lets the extension create its own secondary calendar and manage events only inside calendars it created, without ever reading, listing, or modifying the user's primary calendar or any other calendars. All sync traffic goes directly from the user's browser to Google's APIs — there is no developer backend server. Sync is strictly one-way (Canvas → Google Calendar) and strictly opt-in.
 
@@ -36,7 +36,7 @@ Google's verification review requires a YouTube video (Unlisted is fine, English
    ```bash
    OC_STRICT_HOSTS=1 pnpm build:dev
    ```
-2. Load `.output/chrome-mv3-dev` unpacked in `chrome://extensions` (disable any other `open-canvas` build).
+2. Load `.output/chrome-mv3-dev` unpacked in `chrome://extensions` (disable any other `OpenCampus` build).
 3. Have a Canvas tab open (with at least one upcoming assignment/event) and a Google Calendar tab ready in the same browser window.
 4. Make sure no sensitive personal information (unrelated emails, grades you don't want shown) is visible on screen.
 
@@ -44,7 +44,7 @@ Google's verification review requires a YouTube video (Unlisted is fine, English
 
 1. **Opening & disconnected state (10–15s)**
    - Show Canvas open in Chrome.
-   - Open the `open-canvas` side panel and click the **Calendar** tab.
+   - Open the `OpenCampus` side panel and click the **Calendar** tab.
    - Show the disconnected state explaining that only the **"Canvas"** calendar is created and updated, and click **Connect Google Calendar**.
 2. **OAuth consent screen with Client ID visible (15–20s)**
    - When the Google sign-in window opens, **pause clearly with the address bar visible** so the reviewer can read the `client_id` and `scope` query parameters in the URL (`https://accounts.google.com/o/oauth2/v2/auth?...`).
@@ -72,7 +72,7 @@ Google's verification review requires a YouTube video (Unlisted is fine, English
 
 Complete every item before submitting to Google OAuth verification and the Chrome Web Store:
 
-- [ ] **Decide product name & trademark (open item):** The working name `open-canvas` contains `"Canvas"`, which is a trademark of Instructure, Inc. Google's OAuth brand verification and the Chrome Web Store may flag or reject trademarked names. Choose the final public app/store name (and update the secondary calendar name if needed) before submitting.
+- [ ] **Check trademark use (open item):** The product name `OpenCampus` no longer contains `"Canvas"` (a trademark of Instructure, Inc.), but the secondary calendar is still named `"Canvas"` and the listing describes the extension as working with Canvas LMS. Google's OAuth brand verification and the Chrome Web Store may flag trademarked names, so confirm the calendar name and listing text are acceptable (rename the calendar if needed) before submitting.
 - [ ] **Host `PRIVACY.md` at a public HTTPS URL:** Publish `PRIVACY.md` (for example, via GitHub Pages) at a stable public URL, and enter that Privacy Policy URL (and Homepage URL) in the Google OAuth consent screen and the Chrome Web Store listing.
 - [ ] **Verify the homepage / privacy-policy domain:** Add the domain that hosts the homepage and privacy policy as an **authorized domain** on the OAuth consent screen (**Google Auth platform → Branding**), and verify ownership of it in [Google Search Console](https://search.google.com/search-console). Brand verification requires this.
 - [ ] **Verify OAuth consent screen & scopes:** In Google Cloud Console (**Google Auth platform → Data Access**), confirm both `https://www.googleapis.com/auth/calendar.app.created` and `https://www.googleapis.com/auth/userinfo.email` are listed.

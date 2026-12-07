@@ -2,6 +2,7 @@ import { FONTS, fontHref } from '../lib/themes/fonts';
 
 export const CARDS_FONT_LINK_ID = 'oc-cards-font';
 export const TODO_FONT_LINK_ID = 'oc-todo-font';
+export const GRADES_FONT_LINK_ID = 'oc-grades-font';
 
 const ALLOWED_WIDGET_FONT_HREFS: ReadonlySet<string> = new Set(
   FONTS.map((f) => fontHref(f.name)),

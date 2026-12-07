@@ -5,7 +5,7 @@ import config, { buildManifest } from '../../wxt.config';
 describe('buildManifest', () => {
   it('applies exact production permissions and metadata', () => {
     const prod = buildManifest({ mode: 'production' } as any);
-    expect(prod.name).toBe('open-canvas');
+    expect(prod.name).toBe('OpenCampus');
     expect(prod.description).toBe(
       'Themes and dashboard upgrades for Canvas LMS. Free and open source.',
     );

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import {
   classifyPage,
+  extractGradesCourseId,
   isCanvasDocument,
   isLockdownBrowser,
   isQuizTakingUrl,
@@ -67,5 +68,18 @@ describe('isCanvasDocument', () => {
     expect(isCanvasDocument(document)).toBe(true);
     document.body.innerHTML = '<div id="app"></div>';
     expect(isCanvasDocument(document)).toBe(false);
+  });
+});
+
+describe('extractGradesCourseId', () => {
+  test('extracts course ID only on course Grades URLs', () => {
+    expect(extractGradesCourseId(new URL('https://x.instructure.com/courses/42/grades'))).toBe('42');
+    expect(extractGradesCourseId(new URL('https://x.instructure.com/courses/42/grades/'))).toBe('42');
+    expect(extractGradesCourseId(new URL('https://x.instructure.com/courses/42/grades?foo=1'))).toBe(
+      '42',
+    );
+    expect(extractGradesCourseId(new URL('https://x.instructure.com/courses/42/assignments'))).toBeNull();
+    expect(extractGradesCourseId(new URL('https://x.instructure.com/grades'))).toBeNull();
+    expect(extractGradesCourseId(new URL('https://x.instructure.com/'))).toBeNull();
   });
 });

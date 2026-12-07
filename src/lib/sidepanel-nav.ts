@@ -5,6 +5,7 @@ export type SidepanelTab =
   | 'darkMode'
   | 'cards'
   | 'todo'
+  | 'grades'
   | 'calendar'
   | 'sites'
   | 'about';
@@ -14,6 +15,7 @@ export const SIDEPANEL_TABS: readonly SidepanelTab[] = [
   'darkMode',
   'cards',
   'todo',
+  'grades',
   'calendar',
   'sites',
   'about',

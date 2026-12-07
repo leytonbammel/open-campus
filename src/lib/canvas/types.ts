@@ -48,3 +48,80 @@ export interface ActiveCourse {
   name: string;
   courseCode: string;
 }
+
+export interface CourseAnnouncement {
+  id: string;
+  courseId: string;
+  title: string;
+  postedAt: string;
+  url: string;
+  snippet: string;
+  unread: boolean;
+  authorName: string | null;
+}
+
+export type GradingType =
+  | 'points'
+  | 'percent'
+  | 'letter_grade'
+  | 'gpa_scale'
+  | 'pass_fail'
+  | 'not_graded';
+
+export interface CourseAssignmentSubmission {
+  submitted: boolean;
+  graded: boolean;
+  excused: boolean;
+  missing: boolean;
+  score: number | null;
+  grade: string | null;
+  submittedAt: string | null;
+  gradedAt: string | null;
+}
+
+export interface CourseAssignment {
+  id: string;
+  plannableType: 'assignment' | 'quiz' | 'discussion_topic';
+  plannableId: string;
+  courseId: string;
+  assignmentGroupId: string | null;
+  title: string;
+  dueAt: string | null;
+  url: string;
+  pointsPossible: number | null;
+  gradingType: GradingType;
+  omitFromFinalGrade: boolean;
+  submission: CourseAssignmentSubmission | null;
+}
+
+export interface AssignmentGroupRules {
+  dropLowest: number;
+  dropHighest: number;
+  neverDropIds: string[];
+}
+
+export interface CourseAssignmentGroup {
+  id: string;
+  name: string;
+  groupWeight: number;
+  rules: AssignmentGroupRules;
+  assignments: CourseAssignment[];
+}
+
+export interface GradingSchemeEntry {
+  name: string;
+  /** Minimum percentage (0..100) required for this grade label. */
+  value: number;
+}
+
+export interface CourseGradingData {
+  courseId: string;
+  courseName: string;
+  courseCode: string;
+  applyAssignmentGroupWeights: boolean;
+  hideFinalGrades: boolean;
+  currentScore: number | null;
+  currentGrade: string | null;
+  gradingScheme: GradingSchemeEntry[];
+  groups: CourseAssignmentGroup[];
+}

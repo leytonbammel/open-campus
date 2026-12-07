@@ -46,3 +46,57 @@ export async function recordKnownCourses(
     // Best-effort cache for the side panel; ignore storage failures.
   }
 }
+
+/**
+ * Merges active courses into `knownCourses:<origin>` without overwriting user-friendly
+ * `shortName` labels already captured from dashboard cards.
+ */
+export async function mergeKnownCoursesFromActive(
+  origin: string,
+  activeCourses: readonly { courseId: string; name: string; courseCode: string }[],
+): Promise<void> {
+  if (!origin || !origin.startsWith('https://') || activeCourses.length === 0) return;
+
+  const key = knownCoursesKey(origin);
+  let existingRaw: unknown;
+  try {
+    existingRaw = (await browser.storage.local.get(key))[key];
+  } catch {
+    return;
+  }
+
+  const merged: KnownCourse[] = [];
+  const seen = new Set<string>();
+  if (Array.isArray(existingRaw)) {
+    for (const item of existingRaw) {
+      if (typeof item !== 'object' || item === null) continue;
+      const rec = item as Record<string, unknown>;
+      const id = typeof rec.id === 'string' && rec.id.length > 0 ? rec.id : null;
+      const name = typeof rec.name === 'string' && rec.name.trim().length > 0 ? rec.name.trim() : null;
+      if (!id || !name || seen.has(id)) continue;
+      seen.add(id);
+      merged.push({ id, name });
+    }
+  }
+
+  let added = false;
+  for (const course of activeCourses) {
+    const id = course.courseId.trim();
+    const label = course.name.trim() || course.courseCode.trim();
+    if (!id || !label || seen.has(id)) continue;
+    seen.add(id);
+    merged.push({ id, name: label });
+    added = true;
+  }
+
+  if (!added) return;
+  const serialized = JSON.stringify(merged);
+  if (lastWrittenByOrigin.get(origin) === serialized) return;
+
+  try {
+    await browser.storage.local.set({ [key]: merged });
+    lastWrittenByOrigin.set(origin, serialized);
+  } catch {
+    // Best-effort cache for the side panel; ignore storage failures.
+  }
+}

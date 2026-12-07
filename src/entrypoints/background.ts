@@ -19,19 +19,19 @@ const THEME_CACHE_SOURCES: Record<string, readonly string[]> = {
 
 function refreshThemeCacheInBackground(): void {
   refreshThemeCache().catch((err: unknown) => {
-    console.error('open-canvas: failed to refresh theme cache', err);
+    console.error('open-campus: failed to refresh theme cache', err);
   });
 }
 
 function syncSiteScriptsInBackground(): Promise<void> {
   return syncSiteScripts().catch((err: unknown) => {
-    console.error('open-canvas: failed to sync custom site scripts', err);
+    console.error('open-campus: failed to sync custom site scripts', err);
   });
 }
 
 function disableGlobalSidePanel(): void {
   browser.sidePanel?.setOptions?.({ enabled: false }).catch((err: unknown) => {
-    console.error('open-canvas: failed to disable global side panel', err);
+    console.error('open-campus: failed to disable global side panel', err);
   });
 }
 
@@ -82,7 +82,7 @@ function routeCalendarMessage(message: unknown, sender: Browser.runtime.MessageS
         // reply doesn't wait for the sync.
         if (result.ok) {
           requestSyncFromOpenCanvasTabs(true, 'manual').catch((err: unknown) => {
-            console.error('open-canvas: calendar sync after connect failed', err);
+            console.error('open-campus: calendar sync after connect failed', err);
           });
         }
         return result;
@@ -136,7 +136,7 @@ export default defineBackground(() => {
     const reply = routeCalendarMessage(message, sender);
     if (reply === null) return undefined;
     void reply.then(sendResponse, (err: unknown) => {
-      console.error('open-canvas: calendar request failed', err);
+      console.error('open-campus: calendar request failed', err);
       const failure: CalendarActionResult = { ok: false, reason: 'error' };
       sendResponse(failure);
     });

@@ -60,7 +60,7 @@ function fakeGoogle(override?: Override, opts: { revokeCascades?: boolean } = {}
   const calls: Call[] = [];
   const revoked = new Set<string>();
   const calendars = new Map<string, Record<string, unknown>>([
-    [OTHER_CAL, { id: OTHER_CAL, summary: 'Canvas', description: 'Created by open-canvas', timeZone: 'UTC' }],
+    [OTHER_CAL, { id: OTHER_CAL, summary: 'Canvas', description: 'Created by OpenCampus', timeZone: 'UTC' }],
   ]);
   const events = new Map<string, Record<string, unknown>>();
 
@@ -246,10 +246,10 @@ describe('runGoogleSpike', () => {
     expect(create.auth).toBe(`Bearer ${TOKEN}`);
     expect(create.body).toMatchObject({
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      description: expect.stringContaining('open-canvas-spike-marker'),
+      description: expect.stringContaining('open-campus-spike-marker'),
     });
     // A leaked spike calendar must never match the real calendar's marker.
-    expect((create.body as { description: string }).description).not.toContain('Created by open-canvas');
+    expect((create.body as { description: string }).description).not.toContain('Created by OpenCampus');
     expect(step(report, 'get-calendar').detail).toMatchObject({ hasMarker: true });
     expect(step(report, 'create-calendar').detail).toMatchObject({ id: CREATED_CAL });
     expect(step(report, 'list-calendars').detail).toMatchObject({ foundCreatedCalendar: true, calendarCount: 2 });

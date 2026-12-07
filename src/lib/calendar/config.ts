@@ -9,7 +9,7 @@ export const GOOGLE_SCOPES: readonly string[] = [
 ];
 
 export const CALENDAR_SUMMARY = 'Canvas';
-export const CALENDAR_DESCRIPTION_MARKER = 'Created by open-canvas';
+export const CALENDAR_DESCRIPTION_MARKER = 'Created by OpenCampus';
 export const DEFAULT_REMINDERS_MINUTES: readonly number[] = [
   10080, 1440, 360, 60,
 ];
