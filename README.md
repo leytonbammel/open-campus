@@ -14,8 +14,9 @@ Themes and dashboard upgrades for Canvas LMS. Free, open source, and built for C
   - **Announcements tab:** Aggregates recent announcements from all or selected courses with unread indicators and optional plain-text preview snippets.
   - **Completed tab:** Shows recently finished assignments sorted with **Graded** (including optional earned scores) above **Ungraded** by recency descending by default, with customizable sort order, grouping, and score visibility.
 - **Course grade calculator:** Visible exclusively on course Grades pages (`/courses/.../grades`). Calculates the average percentage and exact points needed on upcoming/ungraded assignments to reach a target class grade (supporting weighted assignment groups, drop rules, quick presets/course grading schemes, and pinning hypothetical scores on individual assignments to solve for the rest). Customizable in the side panel's **Grades** tab and on by default.
-- **Popup and side panel:** Use the toolbar popup for quick theme switching, dark mode toggles, Google Calendar sync status / **Sync now**, and enabling custom school domains; open the side panel (scoped to the Canvas tab where you opened it) for the full theme editor, card customization, to-do / progress / announcements / completed settings, grade calculator settings, dark mode schedule, Google Calendar sync settings, and site management.
+- **Popup and side panel:** Use the toolbar popup for quick theme switching, dark mode toggles, Google Calendar sync status / **Sync now**, AI access status, and enabling custom school domains; open the side panel (scoped to the Canvas tab where you opened it) for the full theme editor, card customization, to-do / progress / announcements / completed settings, grade calculator settings, dark mode schedule, Google Calendar sync settings, AI access settings, and site management.
 - **Google Calendar sync (optional):** Sync upcoming Canvas assignments, quizzes, graded discussions, and Canvas calendar events into a dedicated **"Canvas"** secondary calendar in Google Calendar with customizable reminders.
+- **AI access via MCP (optional):** Connect external AI assistants (such as Claude or ChatGPT) to read your allowlisted Canvas courses — syllabi, assignments, modules, files (including local PDF/PPTX/DOCX text extraction), announcements, discussions, grades, and upcoming items — through a read-only remote MCP server bridged to your live browser session.
 - **Custom school domains:** Works automatically on `*.instructure.com` sites. If your school hosts Canvas on its own domain, open it and click **Use on this site** in the popup to grant access one site at a time.
 - **Covered pages:** Themes the Canvas navigation shared by every page (the global nav sidebar and its slide-out tray) and these pages:
   - Dashboard (and Dashboard with global nav tray open)
@@ -61,16 +62,30 @@ Google Calendar sync is optional and off until you click **Connect Google Calend
 - **Disconnecting:** Open the side panel → **Calendar** tab → **Disconnect**. You will be asked whether to keep or delete the **"Canvas"** calendar (defaulting to **keep**). Disconnect asks Google to revoke access when a valid access token is available (renewing one silently if needed); if none is available, for example because you are signed out of Google, no revoke request is sent and you should remove access at the link below. Disconnect always deletes the access token from the browser and resets local connection state (`calendarSettings` and, when keeping the calendar, `calendarIds` remain in `chrome.storage.sync`, and the kept calendar's `deletedByExtension` records remain in `chrome.storage.local`). You can confirm or remove access anytime at [https://myaccount.google.com/permissions](https://myaccount.google.com/permissions).
 - **Known limitation (reinstall & uninstall):** Uninstalling OpenCampus removes the data stored on this device (`local` and `session`); settings in `chrome.storage.sync` are handled by Chrome Sync and may be restored if you reinstall on a synced browser, and the **"Canvas"** calendar and its events stay in Google Calendar until you delete them. Under the narrow `calendar.app.created` scope, Google does not let the extension list your calendars — OpenCampus finds its **"Canvas"** calendar again only through the calendar ID stored in `chrome.storage.sync`. If that record is lost (for example, reinstalling without Chrome Sync enabled, or clearing sync storage), the next connect creates a new **"Canvas"** calendar and the old one remains in Google Calendar for you to delete manually. Reinstalling also removes the `deletedByExtension` records from this device, so events the extension removed before then are treated like events you deleted and are not brought back.
 
-For setting up your own Google Cloud OAuth client during development, see [docs/google-cloud-setup.md](docs/google-cloud-setup.md). For Google OAuth verification materials, see [docs/google-verification.md](docs/google-verification.md).
+For setting up your own Google Cloud OAuth client during development, see [docs/google-cloud-setup.md](docs/google-cloud-setup.md). For Google OAuth verification materials, see [docs/google-verification.md](docs/google-verification.md). For Chrome Web Store permission and privacy disclosures, see [docs/chrome-web-store-disclosures.md](docs/chrome-web-store-disclosures.md).
+
+## AI access (MCP, optional)
+
+AI access is optional and **off by default**. When turned on in the side panel's **AI access** tab, OpenCampus exposes a read-only Model Context Protocol (MCP) server for your Canvas courses so you can use them in remote MCP clients (such as Claude or ChatGPT) without needing Canvas API tokens or local bridge installs:
+
+- **How pairing works:**
+  1. Turn on **AI access** in the side panel → **AI access** tab. OpenCampus registers an anonymous connector URL (`<relay>/u/<user_id>/mcp`) and connects to the stateless OpenCampus relay over an authenticated outbound WebSocket.
+  2. Paste your Connector URL into your AI client as a remote MCP server.
+  3. Your AI client opens an OAuth 2.1 authorization page showing a 6-character pairing code (`XXX-XXX`). Confirm the same code in the side panel's **AI access** tab and click **Approve**.
+- **Read-only by design (11 tools):** `list_courses`, `get_course_syllabus`, `list_assignments`, `get_assignment`, `list_modules`, `list_course_files`, `read_file`, `list_announcements`, `list_discussions`, `get_grades`, and `get_upcoming`. The extension strictly enforces GET-only access and never imports or executes any Canvas write paths.
+- **Per-course allowlist & local file extraction:** Choose exactly which active courses AI clients may read in the **AI access** tab (requests for unchecked courses are refused locally). `read_file` downloads course files (PDF, PPTX, DOCX, HTML, plain text, capped at 20 MiB) directly in Chrome and extracts text locally inside Chrome's hidden offscreen document — raw binary files never transit the relay.
+- **Visibility & instant revocation:** The toolbar icon shows an **`AI`** badge while an AI session is active (and **`!`** while a pairing request awaits approval), and the popup shows a status bar linking to the **AI access** tab. Toggle **AI access** off to disconnect immediately, or click **Disconnect all sessions** to revoke all OAuth 2.1 grants and tokens on the relay.
+- **Local relay development:** The open-source Cloudflare Workers + Durable Objects relay lives in [`relay/`](relay/). Run `pnpm --dir relay dev` (listens on `http://localhost:8787`, which is the default `VITE_MCP_RELAY_URL` in development builds). For production builds, set `VITE_MCP_RELAY_URL` to your deployed relay URL.
 
 ## Privacy
 
 See the full [Privacy Policy](PRIVACY.md).
 
-OpenCampus has no accounts, no backend servers, no analytics, no telemetry, and no third-party data sharing.
+OpenCampus has no accounts, no analytics, no telemetry, no ads, and no sale of user data. Core features and Google Calendar sync communicate only with your Canvas site and (if connected) Google directly from your browser. Optional **AI access (MCP)** routes read-only tool calls through a stateless OpenCampus relay on Cloudflare Workers that stores only an anonymous `user_id`, a salted SHA-256 secret hash, and OAuth grant metadata — never Canvas content, grades, file contents, or tool logs.
 
 The only network requests the production build (`pnpm build`) makes are:
-- **Your own Canvas site:** Same-origin API requests using your existing browser session to read active courses, course grades, upcoming planner items, missing submissions, course announcements, course assignments/submissions, assignment groups/grading schemes (on course Grades pages), and Canvas calendar events — and, only when you click a checkbox in the dashboard to-do list, a same-origin planner override write (`POST`/`PUT /api/v1/planner/overrides`) to mark that item complete or incomplete in Canvas.
+- **Your own Canvas site (and Canvas's file storage CDN during `read_file`):** API requests using your existing browser session to read active courses, course grades, upcoming planner items, missing submissions, course announcements, course assignments/submissions, assignment groups/grading schemes (on course Grades pages), Canvas calendar events, and — when AI access is enabled — syllabi, modules, discussions, and course files. Only when you click a checkbox in the dashboard to-do list does OpenCampus send a same-origin planner override write (`POST`/`PUT /api/v1/planner/overrides`) to mark that item complete or incomplete in Canvas.
+- **OpenCampus AI access relay (only when you turn on AI access):** Registers an anonymous `user_id`, opens an authenticated outbound WebSocket, approves/denies pairing requests, relays read-only MCP tool calls/responses to your paired AI client, and revokes sessions when you click **Disconnect all sessions**.
 - **Google (only after you click "Connect Google Calendar", and only from the background service worker):**
   - `https://accounts.google.com/` — OAuth sign-in and silent token renewal.
   - `https://www.googleapis.com/` — Google Calendar API v3 (for the **"Canvas"** calendar only) and OAuth2 userinfo (to read the connected account's email address).
@@ -80,27 +95,31 @@ The only network requests the production build (`pnpm build`) makes are:
 
 Development builds (`pnpm build:dev`) also include the page-capture tool, which fetches the stylesheets of the Canvas page you capture so they can be saved with the snapshot.
 
-Google sign-in uses the OAuth implicit flow (`chrome.identity.launchWebAuthFlow`) with **no refresh token**. All data stays in Chrome storage on your browser:
+Google sign-in uses the OAuth implicit flow (`chrome.identity.launchWebAuthFlow`) with **no refresh token**. Extension data stays in Chrome storage on your browser:
 - `chrome.storage.session` (memory only, never written to disk) stores the short-lived Google OAuth access token (and transient UI state).
 - `chrome.storage.sync` stores your theme, dark mode, card, sidebar (`todoSettings`), and grade calculator (`gradeCalculatorSettings`) settings, plus `calendarSettings` (reminders, sync window, disabled courses) and `calendarIds` (per-account **"Canvas"** calendar IDs).
-- `chrome.storage.local` stores saved custom themes, theme caches, local course/API caches, and `calendarState` (connection state, connected account email, sync timestamps/counts, course lists, and `deletedByExtension` records).
+- `chrome.storage.local` stores saved custom themes, theme caches, local course/API caches, `calendarState` (connection state, connected account email, sync timestamps/counts, course lists, and `deletedByExtension` records), and — if you enable AI access — `mcpCredentials`, `mcpSettings`, and `mcpState` (never synced).
 
 ### Permissions
 
-- `storage`: Saves your settings, custom themes, sync state, and local caches in Chrome storage.
-- `sidePanel`: Opens the full settings, theme editor, and Google Calendar controls in Chrome's side panel.
+- `storage`: Saves your settings, custom themes, sync state, AI access credentials/allowlist, and local caches in Chrome storage.
+- `sidePanel`: Opens the full settings, theme editor, Google Calendar controls, and AI access controls in Chrome's side panel.
 - `scripting`: Registers the content script and theme styles for custom school domains you opt into, so Chrome runs them there.
 - `activeTab`: When you open the popup, it reads the current tab's URL to decide whether to offer "Use on this site" for that origin.
 - `identity`: Runs Google OAuth sign-in (`chrome.identity.launchWebAuthFlow`) only when you choose to connect Google Calendar. No Google host permissions are requested.
-- `offscreen`: Opens a hidden page that watches whether Chrome is in light or dark mode, so the toolbar icon can switch to a version with a white ring in dark mode. It reads nothing else.
-- `https://*.instructure.com/*` (host access): Automatically themes standard Instructure-hosted Canvas sites.
+- `alarms`: Schedules a periodic reconnect check for the optional AI access relay so Chrome can restore the WebSocket connection after a Manifest V3 service worker restart.
+- `offscreen`: Opens a single hidden page that watches Chrome's light/dark mode (so the toolbar icon switches for dark mode) and locally extracts plain text from Canvas files (PDF, PPTX, DOCX, HTML) when a paired AI client calls `read_file`.
+- `https://*.instructure.com/*` (host access): Automatically themes and serves standard Instructure-hosted Canvas sites.
 - `https://*/*` (optional host access): Requested one origin at a time only when you explicitly grant access to a custom school domain.
 
 ## Development
 
-- `pnpm test` — Run unit tests (Vitest).
-- `pnpm typecheck` — Run TypeScript type checking (`tsc --noEmit`).
+- `pnpm test` — Run extension unit tests (Vitest).
+- `pnpm typecheck` — Run extension TypeScript type checking (`tsc --noEmit`).
 - `pnpm test:visual` — Build the production extension and run the Playwright visual test suite against saved Canvas HTML snapshots in `tests/visual/pages/` (`tests/visual/pages/` is git-ignored and never committed because snapshots come from a real account, even though scrubbed).
+- `pnpm --dir relay typecheck` — Typecheck the Cloudflare Workers relay (`relay/`).
+- `pnpm --dir relay test` — Run relay integration and OAuth 2.1 tests inside real `workerd` (`@cloudflare/vitest-plugin`).
+- `pnpm --dir relay dev` — Run the relay locally on `http://localhost:8787`.
 
 ## Capturing pages for style work
 
@@ -167,6 +186,14 @@ For the **dashboard to-do list and due/missing cards** checks below, verify on a
 - (x) **Time window dropdown, Announcements, Completed & Progress Bars:** On the dashboard sidebar, the Time window dropdown defaults to Week and switches cleanly across Day / Week / Month / Semester / Custom (with inline Past/Next inputs), applying to Progress Bars, To-do, Announcements, and Completed together; courses with no work due are hidden from Progress Bars by default (and can be shown via side panel → **To-do**); Announcements supports per-course filtering; and Completed lists Graded above Ungraded sorted by recency descending by default.
 - (y) **Course Grade Calculator:** On a course Grades page (`/courses/.../grades`), the Grade Calculator appears in the right sidebar, computes required scores for weighted and unweighted courses, updates live when pinning hypothetical scores on upcoming assignments, and does not appear on non-Grades pages.
 - (z) **Quiz safety:** A quiz "take" page remains completely untouched.
+
+For the **AI access (MCP)** checks below, run the relay (`pnpm --dir relay dev` or a deployed relay with `VITE_MCP_RELAY_URL` set) and verify on a live Canvas account with `OC_STRICT_HOSTS=1 pnpm build:dev` (or a production build configured with `VITE_MCP_RELAY_URL`):
+
+- (aa) **Pair & read syllabus/PDF:** Turn on **AI access** in side panel → **AI access**, paste the Connector URL into an MCP client, approve the matching 6-character pairing code in the side panel, confirm the `AI` badge appears on the toolbar icon, and ask the AI client to list courses, fetch a course syllabus (`get_course_syllabus`), and extract text from a course PDF/PPTX (`read_file`).
+- (ab) **Course allowlist enforcement:** Uncheck a course in the **AI access** tab and ask the AI client to read that course; confirm the extension refuses the request locally.
+- (ac) **Disable toggle & Disconnect all sessions:** Turn **AI access** off and confirm tool calls immediately report the extension offline; turn it back on, click **Disconnect all sessions**, and confirm the previously paired AI client receives HTTP 401 until re-paired.
+- (ad) **Service-worker kill & reconnect:** With **AI access** enabled, terminate the extension service worker from `chrome://serviceworker-internals` and confirm it reconnects automatically (within 1 minute via the `oc-mcp-reconnect` alarm) and serves subsequent tool calls.
+- (ae) **Relay log inspection:** Inspect the relay logs (`wrangler dev` / Cloudflare tail) and confirm zero Canvas course content, grades, file contents, or tool arguments/results appear in logs.
 
 ## Trademark & License
 

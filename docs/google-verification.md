@@ -2,7 +2,7 @@
 
 This document holds the materials needed to submit `OpenCampus` for Google OAuth verification (and Chrome Web Store publication): copy-pasteable scope justifications, a shot-by-shot demo video script, and a pre-submission checklist.
 
-See also [Google Cloud Setup Guide](google-cloud-setup.md) and [Privacy Policy](../PRIVACY.md).
+See also [Google Cloud Setup Guide](google-cloud-setup.md), [Chrome Web Store Disclosures](chrome-web-store-disclosures.md), and [Privacy Policy](../PRIVACY.md).
 
 ---
 
@@ -12,7 +12,7 @@ See also [Google Cloud Setup Guide](google-cloud-setup.md) and [Privacy Policy](
 
 > OpenCampus is a Chrome extension for students using Canvas LMS. When a student explicitly clicks "Connect Google Calendar" in the extension's side panel, the extension creates a single dedicated secondary calendar named "Canvas" in the user's Google Calendar and syncs their upcoming Canvas assignments, quizzes, graded discussions, and Canvas calendar events into that calendar with customizable popup reminders and links back to Canvas. When a due date changes in Canvas, the event is updated; when an item is submitted or marked complete, the event title is prefixed with "✓ " and its reminders are cleared; when an item is removed in Canvas, its future event is removed.
 >
-> We request `https://www.googleapis.com/auth/calendar.app.created` because it is the narrowest scope that supports this feature: it lets the extension create its own secondary calendar and manage events only inside calendars it created, without ever reading, listing, or modifying the user's primary calendar or any other calendars. All sync traffic goes directly from the user's browser to Google's APIs — there is no developer backend server. Sync is strictly one-way (Canvas → Google Calendar) and strictly opt-in.
+> We request `https://www.googleapis.com/auth/calendar.app.created` because it is the narrowest scope that supports this feature: it lets the extension create its own secondary calendar and manage events only inside calendars it created, without ever reading, listing, or modifying the user's primary calendar or any other calendars. All Google Calendar sync traffic goes directly from the user's browser to Google's APIs — Google account and Calendar data never touch any developer server (including the extension's separate, optional AI access MCP relay). Sync is strictly one-way (Canvas → Google Calendar) and strictly opt-in.
 
 ### `email` (`https://www.googleapis.com/auth/userinfo.email`)
 
@@ -89,4 +89,4 @@ Complete every item before submitting to Google OAuth verification and the Chrom
   - [ ] Move a due date past the sync window → sync removes the event; once the old date has passed (or the clock is set past it) and the new date is in the window → sync brings the event back at the new date
   - [ ] Disconnect (keep/delete prompt defaults to keep, asks Google to revoke the token when one is available, and clears the local token)
 - [ ] **Record and upload the demo video** following Section 2 above, and paste the link and Section 1 scope justifications into Google's verification form.
-- [ ] **Verify production build output:** Run `pnpm test && pnpm typecheck && pnpm build`, and confirm `.output/chrome-mv3/manifest.json` contains **no `key`** field and `.output/chrome-mv3/` contains **no `google-spike.html`**.
+- [ ] **Verify production build output:** Run `pnpm test && pnpm typecheck && pnpm build`, and confirm `.output/chrome-mv3/manifest.json` contains **no `key`** field and `.output/chrome-mv3/` contains **neither `google-spike.html` nor `mcp-spike.html`**.
