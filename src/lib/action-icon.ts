@@ -1,9 +1,12 @@
-import { browser } from 'wxt/browser';
+import { browser, type Browser } from 'wxt/browser';
 
 /**
  * Toolbar icon that follows Chrome's light/dark mode. Chrome has no manifest
  * key for theme-specific action icons (`theme_icons` is Firefox only), so an
  * offscreen document watches `prefers-color-scheme` and reports it here.
+ *
+ * Chrome allows at most one offscreen document per extension, so the same
+ * document also handles local Canvas file text extraction when AI access is used.
  */
 
 const ICON_SIZES = [16, 32, 48, 96, 128] as const;
@@ -23,22 +26,30 @@ export const COLOR_SCHEME_DOCUMENT_PATH = '/offscreen.html';
 let pending: Promise<void> | null = null;
 
 /**
- * Opens the offscreen document that reports the color scheme, unless it is
- * already open. It outlives service-worker restarts, so this only creates it
- * after a browser start or extension reload.
+ * Opens the single extension offscreen document (color scheme watcher + local
+ * file text extraction for AI access), unless it is already open.
  */
 export function ensureColorSchemeWatcher(): Promise<void> {
   pending ??= (async () => {
     const offscreen = browser.offscreen;
     if (!offscreen?.createDocument) return;
     if (await offscreen.hasDocument()) return;
+    const candidateReasons: Array<Browser.offscreen.Reason | undefined> = [
+      offscreen.Reason.MATCH_MEDIA,
+      offscreen.Reason.DOM_PARSER,
+      offscreen.Reason.WORKERS,
+    ];
+    const reasons = candidateReasons.filter((r): r is Browser.offscreen.Reason => Boolean(r));
     await offscreen.createDocument({
       url: COLOR_SCHEME_DOCUMENT_PATH,
-      reasons: [browser.offscreen.Reason.MATCH_MEDIA],
-      justification: 'Match the toolbar icon to light or dark mode.',
+      reasons,
+      justification:
+        'Match the toolbar icon to light or dark mode and extract text from Canvas files locally when AI access is used.',
     });
   })().finally(() => {
     pending = null;
   });
   return pending;
 }
+
+export const ensureOffscreenDocument = ensureColorSchemeWatcher;

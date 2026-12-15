@@ -1,3 +1,4 @@
+import { browser } from 'wxt/browser';
 import '../../content/styles/index.css';
 import { startCalendarSync } from '../../content/calendar-sync';
 import { startCards } from '../../content/cards/start-cards';
@@ -12,6 +13,7 @@ import {
   isLockdownBrowser,
   isQuizTakingUrl,
 } from '../../lib/canvas/detect';
+import type { OcMessage } from '../../lib/messages';
 
 export default defineContentScript({
   matches: ['https://*.instructure.com/*'],
@@ -32,6 +34,11 @@ export default defineContentScript({
     const initRichContent = () => {
       if (isCanvasDocument(document)) {
         startRichContent(document);
+        const seenMsg: OcMessage = {
+          type: 'oc/canvas-origin-seen',
+          origin: window.location.origin,
+        };
+        void browser.runtime.sendMessage(seenMsg).catch(() => undefined);
       }
     };
     if (document.readyState === 'loading') {

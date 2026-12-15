@@ -15,6 +15,15 @@ import {
   type CalendarState,
 } from '@/lib/storage/calendar-store';
 import {
+  DEFAULT_MCP_SETTINGS,
+  DEFAULT_MCP_STATE,
+  getMcpSettings,
+  getMcpState,
+  watchMcp,
+  type McpSettings,
+  type McpState,
+} from '@/lib/storage/mcp-store';
+import {
   DEFAULT_SETTINGS,
   getSettings,
   updateSettings,
@@ -47,6 +56,8 @@ export default function App() {
   const [siteOffer, setSiteOffer] = useState<SiteOffer | null>(null);
   const [siteNotice, setSiteNotice] = useState<string | null>(null);
   const [calendarState, setCalendarState] = useState<CalendarState>(DEFAULT_CALENDAR_STATE);
+  const [mcpSettings, setMcpSettings] = useState<McpSettings>(DEFAULT_MCP_SETTINGS);
+  const [mcpState, setMcpState] = useState<McpState>(DEFAULT_MCP_STATE);
   const [hasCanvasTab, setHasCanvasTab] = useState<boolean>(true);
   const [calendarSyncing, setCalendarSyncing] = useState<boolean>(false);
   const [calendarError, setCalendarError] = useState<string | null>(null);
@@ -71,7 +82,15 @@ export default function App() {
     if (!mq?.addEventListener) return;
     const onChange = (event: MediaQueryListEvent) => setPrefersDark(event.matches);
     mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
+    const hasPendingAiApproval =
+    mcpSettings.enabled &&
+    mcpState.pendingApproval !== null &&
+    mcpState.pendingApproval.expiresAt > Date.now();
+  const showAiIndicator =
+    mcpSettings.enabled &&
+    (hasPendingAiApproval || mcpState.hasActiveSessions || mcpState.status === 'connected');
+
+  return () => mq.removeEventListener('change', onChange);
   }, []);
 
   useEffect(() => {
@@ -95,6 +114,12 @@ export default function App() {
       }
     });
 
+    const unsubscribeMcp = watchMcp((nextSettings, nextState) => {
+      if (cancelled) return;
+      setMcpSettings(nextSettings);
+      setMcpState(nextState);
+    });
+
     getSettings()
       .then((initialSettings) => {
         if (cancelled || hasLiveOrLocalUpdateRef.current) return;
@@ -109,6 +134,14 @@ export default function App() {
       .then((initialState) => {
         if (cancelled || hasCalendarLiveUpdateRef.current) return;
         setCalendarState(initialState);
+      })
+      .catch(() => {});
+
+    Promise.all([getMcpSettings(), getMcpState()])
+      .then(([initialMcpSettings, initialMcpState]) => {
+        if (cancelled) return;
+        setMcpSettings(initialMcpSettings);
+        setMcpState(initialMcpState);
       })
       .catch(() => {});
 
@@ -147,11 +180,20 @@ export default function App() {
         // Safe fallback: active tab unknown; handled if user tries to open side panel.
       });
 
-    return () => {
+    const hasPendingAiApproval =
+    mcpSettings.enabled &&
+    mcpState.pendingApproval !== null &&
+    mcpState.pendingApproval.expiresAt > Date.now();
+  const showAiIndicator =
+    mcpSettings.enabled &&
+    (hasPendingAiApproval || mcpState.hasActiveSessions || mcpState.status === 'connected');
+
+  return () => {
       cancelled = true;
       mountedRef.current = false;
       unsubscribe();
       unsubscribeCalendar();
+      unsubscribeMcp();
     };
   }, []);
 
@@ -168,7 +210,15 @@ export default function App() {
         }
       })
       .catch(() => {});
-    return () => {
+    const hasPendingAiApproval =
+    mcpSettings.enabled &&
+    mcpState.pendingApproval !== null &&
+    mcpState.pendingApproval.expiresAt > Date.now();
+  const showAiIndicator =
+    mcpSettings.enabled &&
+    (hasPendingAiApproval || mcpState.hasActiveSessions || mcpState.status === 'connected');
+
+  return () => {
       cancelled = true;
     };
   }, [calendarState.connected]);
@@ -314,6 +364,14 @@ export default function App() {
     localError: calendarError,
   });
 
+  const hasPendingAiApproval =
+    mcpSettings.enabled &&
+    mcpState.pendingApproval !== null &&
+    mcpState.pendingApproval.expiresAt > Date.now();
+  const showAiIndicator =
+    mcpSettings.enabled &&
+    (hasPendingAiApproval || mcpState.hasActiveSessions || mcpState.status === 'connected');
+
   return (
     <main className="w-80 bg-white p-4 text-slate-900 dark:bg-slate-900 dark:text-slate-100">
       <header className="flex items-center justify-between gap-3 border-b border-slate-200 pb-3 dark:border-slate-700">
@@ -383,7 +441,15 @@ export default function App() {
               theme.colors.links,
               theme.cardPalette[0] ?? theme.colors.bg2,
             ];
-            return (
+            const hasPendingAiApproval =
+    mcpSettings.enabled &&
+    mcpState.pendingApproval !== null &&
+    mcpState.pendingApproval.expiresAt > Date.now();
+  const showAiIndicator =
+    mcpSettings.enabled &&
+    (hasPendingAiApproval || mcpState.hasActiveSessions || mcpState.status === 'connected');
+
+  return (
               <button
                 key={theme.id}
                 type="button"
@@ -486,6 +552,28 @@ export default function App() {
           </>
         )}
       </div>
+
+      {showAiIndicator && (
+        <div
+          role="status"
+          className={`mt-3 flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-xs ${
+            hasPendingAiApproval
+              ? 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200'
+              : 'border-sky-200 bg-sky-50 text-sky-900 dark:border-sky-900/70 dark:bg-sky-950/50 dark:text-sky-200'
+          }`}
+        >
+          <span className="font-medium">
+            {hasPendingAiApproval ? t.popup.aiAccessPending : t.popup.aiAccessActive}
+          </span>
+          <button
+            type="button"
+            onClick={() => handleOpenSidePanel('aiAccess')}
+            className="shrink-0 cursor-pointer rounded-md border border-current/25 bg-white/70 px-2 py-0.5 text-[11px] font-medium hover:bg-white dark:bg-slate-900/50 dark:hover:bg-slate-900"
+          >
+            {t.popup.aiAccessManage}
+          </button>
+        </div>
+      )}
 
       <footer className="mt-3 border-t border-slate-200 pt-3 dark:border-slate-700">
         <button

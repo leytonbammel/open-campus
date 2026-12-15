@@ -7,6 +7,7 @@ export type SidepanelTab =
   | 'todo'
   | 'grades'
   | 'calendar'
+  | 'aiAccess'
   | 'sites'
   | 'about';
 
@@ -17,6 +18,7 @@ export const SIDEPANEL_TABS: readonly SidepanelTab[] = [
   'todo',
   'grades',
   'calendar',
+  'aiAccess',
   'sites',
   'about',
 ];

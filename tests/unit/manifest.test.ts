@@ -11,6 +11,7 @@ describe('buildManifest', () => {
     );
     expect(prod.permissions?.sort()).toEqual([
       'activeTab',
+      'alarms',
       'identity',
       'offscreen',
       'scripting',

@@ -4,6 +4,7 @@ import { browser } from 'wxt/browser';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import App from '../../../src/entrypoints/popup/App';
 import { updateCalendarState } from '../../../src/lib/storage/calendar-store';
+import { updateMcpSettings, updateMcpState } from '../../../src/lib/storage/mcp-store';
 import { getSettings, updateSettings } from '../../../src/lib/storage/settings';
 import { saveTheme } from '../../../src/lib/storage/themes-store';
 import { t } from '../../../src/lib/strings';
@@ -134,7 +135,7 @@ describe('Popup App', () => {
 
     const removeListenerSpy = vi.spyOn(browser.storage.onChanged, 'removeListener');
     unmount();
-    expect(removeListenerSpy).toHaveBeenCalledTimes(2);
+    expect(removeListenerSpy).toHaveBeenCalledTimes(3);
   });
 
   test('All settings button opens tab-scoped sidePanel synchronously on Canvas tab and closes popup', async () => {
@@ -570,6 +571,30 @@ describe('Popup App', () => {
       const stored = await browser.storage.session.get('sidepanelRequestedTab');
       expect(stored.sidepanelRequestedTab).toMatchObject({ tab: 'calendar' });
       expect(sendMessage).not.toHaveBeenCalledWith({ type: 'oc/calendar-connect' });
+    });
+  });
+
+  describe('AI access indicator', () => {
+    test('stays hidden when AI access is disabled and shows active indicator with Manage button when connected', async () => {
+      const { open } = mockSidePanel();
+      const closeSpy = vi.spyOn(window, 'close').mockImplementation(() => {});
+
+      const { unmount } = render(<App />);
+      await waitFor(() => expect(browser.tabs.query).toHaveBeenCalled());
+      expect(screen.queryByText(t.popup.aiAccessActive)).toBeNull();
+      unmount();
+
+      await updateMcpSettings({ enabled: true });
+      await updateMcpState({ status: 'connected', hasActiveSessions: true, activeSessionCount: 1 });
+
+      render(<App />);
+      expect(await screen.findByText(t.popup.aiAccessActive)).toBeTruthy();
+
+      fireEvent.click(screen.getByRole('button', { name: t.popup.aiAccessManage }));
+      expect(open).toHaveBeenCalledWith({ tabId: 42 });
+      await waitFor(() => expect(closeSpy).toHaveBeenCalledTimes(1));
+      const stored = await browser.storage.session.get('sidepanelRequestedTab');
+      expect(stored.sidepanelRequestedTab).toMatchObject({ tab: 'aiAccess' });
     });
   });
 });

@@ -8,8 +8,19 @@ import {
   requestSyncFromOpenCanvasTabs,
   syncSnapshot,
 } from '../lib/calendar/sync-orchestrator';
-import { PREVIEW_PORT_NAME, type CalendarActionResult, type OcMessage } from '../lib/messages';
+import { PREVIEW_PORT_NAME, type CalendarActionResult, type McpActionResult, type OcMessage } from '../lib/messages';
+import {
+  enableMcpAccess,
+  getMcpStatusReply,
+  onMcpAlarm,
+  onMcpLifecycle,
+  refreshMcpCourses,
+  respondToPairingApproval,
+  revokeAllMcpSessions,
+  setMcpAllowlist,
+} from '../lib/mcp/client';
 import { isCanvasOriginUrl, listCustomSites, syncSiteScripts } from '../lib/sites';
+import { recordKnownOrigin } from '../lib/storage/mcp-store';
 import { refreshThemeCache } from '../lib/storage/theme-cache-store';
 
 const THEME_CACHE_SOURCES: Record<string, readonly string[]> = {
@@ -40,6 +51,9 @@ function onLifecycle(): void {
   refreshThemeCacheInBackground();
   void syncSiteScriptsInBackground();
   disableGlobalSidePanel();
+  void onMcpLifecycle().catch((err: unknown) => {
+    console.error('open-campus: failed to initialize MCP lifecycle', err);
+  });
 }
 
 async function fetchStylesheetTexts(urls: string[]): Promise<(string | null)[]> {
@@ -72,6 +86,7 @@ function routeCalendarMessage(message: unknown, sender: Browser.runtime.MessageS
   if (msg?.type === 'oc/calendar-snapshot') {
     // Pushed by the Canvas content script after a page load.
     if (msg.trigger !== 'auto' || !isSnapshotFromItsTab(msg.snapshot, sender)) return null;
+    void recordKnownOrigin(msg.snapshot!.origin).catch(() => {});
     return syncSnapshot(msg.snapshot!, 'auto');
   }
   // Everything else comes from the side panel or popup (user clicks), never a content script.
@@ -101,6 +116,51 @@ function routeCalendarMessage(message: unknown, sender: Browser.runtime.MessageS
   }
 }
 
+/** The reply to an MCP message, or null when the message isn't one or isn't allowed from `sender`. */
+function routeMcpMessage(message: unknown, sender: Browser.runtime.MessageSender): Promise<unknown> | null {
+  const msg = message as Partial<OcMessage> | null;
+  if (msg?.type === 'oc/canvas-origin-seen') {
+    if (!sender.tab?.url || typeof msg.origin !== 'string') return null;
+    let tabOrigin: string;
+    try {
+      tabOrigin = new URL(sender.tab.url).origin;
+    } catch {
+      return null;
+    }
+    if (tabOrigin !== msg.origin) return null;
+    return listCustomSites()
+      .then((customSites) =>
+        isCanvasOriginUrl(tabOrigin, customSites) ? recordKnownOrigin(tabOrigin).then(() => undefined) : undefined,
+      )
+      .catch(() => undefined);
+  }
+  // Everything else comes from the side panel or popup (user clicks), never a content script.
+  if (sender.tab) return null;
+  switch (msg?.type) {
+    case 'oc/mcp-status':
+      return getMcpStatusReply();
+    case 'oc/mcp-set-enabled':
+      return enableMcpAccess(msg.enabled === true);
+    case 'oc/mcp-approve':
+      return respondToPairingApproval(
+        typeof msg.requestId === 'string' ? msg.requestId : '',
+        msg.approve === true,
+      );
+    case 'oc/mcp-revoke-all':
+      return revokeAllMcpSessions();
+    case 'oc/mcp-set-allowlist':
+      return setMcpAllowlist(
+        typeof msg.allowedCourses === 'object' && msg.allowedCourses !== null
+          ? (msg.allowedCourses as Record<string, true>)
+          : {},
+      );
+    case 'oc/mcp-refresh-courses':
+      return refreshMcpCourses();
+    default:
+      return null;
+  }
+}
+
 function startColorSchemeWatcher(): void {
   ensureColorSchemeWatcher().catch((err: unknown) => {
     console.error('open-campus: failed to open color scheme watcher', err);
@@ -111,8 +171,16 @@ export default defineBackground(() => {
   disableGlobalSidePanel();
   // Runs on every service-worker start, which covers browser start, install and reload.
   startColorSchemeWatcher();
+  void onMcpLifecycle().catch((err: unknown) => {
+    console.error('open-campus: failed to start MCP relay client', err);
+  });
   browser.runtime.onInstalled.addListener(onLifecycle);
   browser.runtime.onStartup.addListener(onLifecycle);
+  browser.alarms?.onAlarm?.addListener((alarm) => {
+    void onMcpAlarm(alarm.name).catch((err: unknown) => {
+      console.error('open-campus: MCP reconnect alarm failed', err);
+    });
+  });
 
   // Close a tab-specific side panel if that Canvas tab navigates away from Canvas.
   browser.tabs?.onUpdated?.addListener((tabId, changeInfo, tab) => {
@@ -157,6 +225,17 @@ export default defineBackground(() => {
     void reply.then(sendResponse, (err: unknown) => {
       console.error('open-campus: calendar request failed', err);
       const failure: CalendarActionResult = { ok: false, reason: 'error' };
+      sendResponse(failure);
+    });
+    return true;
+  });
+
+  browser.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
+    const reply = routeMcpMessage(message, sender);
+    if (reply === null) return undefined;
+    void reply.then(sendResponse, (err: unknown) => {
+      console.error('open-campus: MCP request failed', err);
+      const failure: McpActionResult = { ok: false, error: 'Request failed.' };
       sendResponse(failure);
     });
     return true;
