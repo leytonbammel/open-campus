@@ -3,7 +3,14 @@
   "name": "open-campus-relay",
   "main": "src/index.ts",
   "compatibility_date": "2026-10-01",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "kv_namespaces": [
+    {
+      "binding": "OAUTH_KV",
+      // Replace with a real KV namespace ID (`wrangler kv namespace create OAUTH_KV`) before `wrangler deploy`.
+      "id": "00000000000000000000000000000000"
+    }
+  ],
   "durable_objects": {
     "bindings": [
       {
