@@ -283,3 +283,43 @@ describe('canvasGetAllComplete', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('origin-parametric requests', () => {
+  const SCHOOL = 'https://school.instructure.com';
+
+  test('fetches against an explicit https origin with credentials: include and GET method', async () => {
+    const fetchMock = stubFetch([{ body: '[{"id":1}]' }]);
+    const res = await api.canvasFetch('/api/v1/courses', { origin: SCHOOL, credentials: 'include' });
+    expect(res.data).toEqual([{ id: 1 }]);
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe(`${SCHOOL}/api/v1/courses`);
+    expect(init?.method).toBe('GET');
+    expect(init?.credentials).toBe('include');
+  });
+
+  test.each([
+    'http://school.instructure.com',
+    'https://school.instructure.com/extra',
+    'https://user:pass@school.instructure.com',
+    'not-a-url',
+  ])('refuses invalid explicit origin %s without fetching', async (badOrigin) => {
+    const fetchMock = stubFetch([{ body: '[]' }]);
+    await expect(
+      api.canvasFetch('/api/v1/courses', { origin: badOrigin, credentials: 'include' }),
+    ).rejects.toMatchObject({ name: 'CanvasApiError', status: 0, message: 'cross-origin' });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  test('follows pagination on the explicit origin and refuses cross-origin next links', async () => {
+    const fetchMock = stubFetch([
+      { body: '[1]', headers: { Link: `<${SCHOOL}/api/v1/a?page=2>; rel="next"` } },
+      { body: '[2]', headers: { Link: '<https://other.instructure.com/api/v1/a?page=3>; rel="next"' } },
+    ]);
+    await expect(
+      api.canvasGetAll('/api/v1/a', 5, { origin: SCHOOL, credentials: 'include' }),
+    ).rejects.toMatchObject({ message: 'cross-origin' });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[0]![0]).toBe(`${SCHOOL}/api/v1/a`);
+    expect(fetchMock.mock.calls[1]![0]).toBe(`${SCHOOL}/api/v1/a?page=2`);
+  });
+});

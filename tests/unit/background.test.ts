@@ -21,6 +21,21 @@ vi.mock('../../src/lib/calendar/sync-orchestrator', async (importOriginal) => ({
   ...orchestrator,
 }));
 
+const mcpClient = vi.hoisted(() => ({
+  getMcpStatusReply: vi.fn(),
+  enableMcpAccess: vi.fn(),
+  respondToPairingApproval: vi.fn(),
+  revokeAllMcpSessions: vi.fn(),
+  setMcpAllowlist: vi.fn(),
+  refreshMcpCourses: vi.fn(),
+  onMcpLifecycle: vi.fn(),
+  onMcpAlarm: vi.fn(),
+}));
+vi.mock('../../src/lib/mcp/client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/lib/mcp/client')>()),
+  ...mcpClient,
+}));
+
 const USER_A = 'user:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 
 async function storedCache(): Promise<ThemeCache | undefined> {
@@ -31,6 +46,7 @@ let onConnectListeners: Array<(port: unknown) => void> = [];
 let onPermissionsRemoved: Array<() => void> = [];
 let onPermissionsAdded: Array<() => void> = [];
 let onTabsUpdated: Array<(tabId: number, changeInfo: { status?: string; url?: string }, tab: { url?: string }) => void> = [];
+let onAlarms: Array<(alarm: { name: string }) => void> = [];
 let sidePanelSetOptions: ReturnType<typeof vi.fn>;
 
 const SCHOOL = 'https://canvas.school.edu/*';
@@ -56,9 +72,30 @@ beforeEach(() => {
   onPermissionsRemoved = [];
   onPermissionsAdded = [];
   onTabsUpdated = [];
+  onAlarms = [];
+  for (const fn of Object.values(mcpClient)) fn.mockReset();
+  mcpClient.onMcpLifecycle.mockResolvedValue(undefined);
+  mcpClient.onMcpAlarm.mockResolvedValue(undefined);
+  mcpClient.getMcpStatusReply.mockResolvedValue({ settings: {}, state: {}, connectorUrl: null, configured: true });
+  mcpClient.enableMcpAccess.mockResolvedValue({ ok: true });
+  mcpClient.respondToPairingApproval.mockResolvedValue({ ok: true });
+  mcpClient.revokeAllMcpSessions.mockResolvedValue({ ok: true });
+  mcpClient.setMcpAllowlist.mockResolvedValue({ ok: true });
+  mcpClient.refreshMcpCourses.mockResolvedValue({ ok: true });
   sidePanelSetOptions = vi.fn(() => Promise.resolve());
   Object.defineProperty(browser, 'sidePanel', {
     value: { setOptions: sidePanelSetOptions },
+    configurable: true,
+    writable: true,
+  });
+  Object.defineProperty(browser, 'alarms', {
+    value: {
+      onAlarm: {
+        addListener: (fn: (alarm: { name: string }) => void) => {
+          onAlarms.push(fn);
+        },
+      },
+    },
     configurable: true,
     writable: true,
   });
@@ -444,5 +481,134 @@ describe('side panel tab scoping', () => {
     await vi.waitFor(() => {
       expect(sidePanelSetOptions).toHaveBeenCalledWith({ tabId: 12, enabled: false });
     });
+  });
+});
+
+describe('toolbar icon color scheme', () => {
+  const OFFSCREEN_URL = browser.runtime.getURL('/offscreen.html');
+  let setIcon: ReturnType<typeof vi.fn>;
+  let createDocument: ReturnType<typeof vi.fn>;
+  let hasDocument: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    setIcon = vi.fn(() => Promise.resolve());
+    createDocument = vi.fn(() => Promise.resolve());
+    hasDocument = vi.fn(() => Promise.resolve(false));
+    Object.defineProperty(browser, 'action', { value: { setIcon }, configurable: true, writable: true });
+    Object.defineProperty(browser, 'offscreen', {
+      value: {
+        createDocument,
+        hasDocument,
+        Reason: { MATCH_MEDIA: 'MATCH_MEDIA', DOM_PARSER: 'DOM_PARSER', WORKERS: 'WORKERS' },
+      },
+      configurable: true,
+      writable: true,
+    });
+  });
+
+  test('opens the offscreen watcher when the service worker starts', async () => {
+    background.main();
+    await vi.waitFor(() =>
+      expect(createDocument).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: '/offscreen.html',
+          reasons: ['MATCH_MEDIA', 'DOM_PARSER', 'WORKERS'],
+        }),
+      ),
+    );
+  });
+
+  test('does not open a second watcher when one already exists', async () => {
+    hasDocument.mockResolvedValue(true);
+    background.main();
+    await vi.waitFor(() => expect(hasDocument).toHaveBeenCalled());
+    expect(createDocument).not.toHaveBeenCalled();
+  });
+
+  test('switches to the white-ring icons in dark mode and back in light mode', async () => {
+    background.main();
+    await fakeBrowser.runtime.onMessage.trigger({ type: 'oc/color-scheme', dark: true }, { url: OFFSCREEN_URL }, () => {});
+    expect(setIcon).toHaveBeenLastCalledWith({
+      path: expect.objectContaining({ 16: '/icon-dark/16.png', 32: '/icon-dark/32.png', 128: '/icon-dark/128.png' }),
+    });
+    await fakeBrowser.runtime.onMessage.trigger({ type: 'oc/color-scheme', dark: false }, { url: OFFSCREEN_URL }, () => {});
+    expect(setIcon).toHaveBeenLastCalledWith({
+      path: expect.objectContaining({ 16: '/icon/16.png', 32: '/icon/32.png', 128: '/icon/128.png' }),
+    });
+  });
+
+  test('ignores color-scheme messages from anything but the offscreen document', async () => {
+    background.main();
+    const message = { type: 'oc/color-scheme', dark: true };
+    await fakeBrowser.runtime.onMessage.trigger(message, { tab: { id: 1 }, url: OFFSCREEN_URL } as never, () => {});
+    await fakeBrowser.runtime.onMessage.trigger(message, { url: browser.runtime.getURL('/popup.html') }, () => {});
+    expect(setIcon).not.toHaveBeenCalled();
+  });
+});
+
+describe('MCP message routing and alarms', () => {
+  const CANVAS = 'https://school.instructure.com';
+  const CONTENT_SENDER = { tab: { id: 9, url: `${CANVAS}/courses/1` }, url: `${CANVAS}/courses/1` };
+  const PANEL_SENDER = { url: 'chrome-extension://abc/sidepanel.html' };
+
+  async function deliver(message: unknown, sender: object): Promise<unknown> {
+    let respond: (value: unknown) => void = () => {};
+    const reply = new Promise((resolve) => {
+      respond = resolve;
+    });
+    const results = await fakeBrowser.runtime.onMessage.trigger(message, sender, respond);
+    return results.some((r: unknown) => r === true) ? reply : undefined;
+  }
+
+  test('rejects all oc/mcp-* control messages from content scripts (sender.tab set)', async () => {
+    background.main();
+    for (const message of [
+      { type: 'oc/mcp-status' },
+      { type: 'oc/mcp-set-enabled', enabled: true },
+      { type: 'oc/mcp-approve', requestId: 'r1', approve: true },
+      { type: 'oc/mcp-revoke-all' },
+      { type: 'oc/mcp-set-allowlist', allowedCourses: {} },
+      { type: 'oc/mcp-refresh-courses' },
+    ]) {
+      await expect(deliver(message, CONTENT_SENDER)).resolves.toBeUndefined();
+    }
+    expect(mcpClient.enableMcpAccess).not.toHaveBeenCalled();
+    expect(mcpClient.respondToPairingApproval).not.toHaveBeenCalled();
+    expect(mcpClient.revokeAllMcpSessions).not.toHaveBeenCalled();
+  });
+
+  test('routes valid oc/mcp-* messages from extension pages and validates oc/canvas-origin-seen', async () => {
+    background.main();
+
+    await expect(deliver({ type: 'oc/mcp-set-enabled', enabled: true }, PANEL_SENDER)).resolves.toEqual({ ok: true });
+    expect(mcpClient.enableMcpAccess).toHaveBeenCalledWith(true);
+
+    await expect(
+      deliver({ type: 'oc/mcp-approve', requestId: 'req-1', approve: true }, PANEL_SENDER),
+    ).resolves.toEqual({ ok: true });
+    expect(mcpClient.respondToPairingApproval).toHaveBeenCalledWith('req-1', true);
+
+    await expect(deliver({ type: 'oc/mcp-revoke-all' }, PANEL_SENDER)).resolves.toEqual({ ok: true });
+    expect(mcpClient.revokeAllMcpSessions).toHaveBeenCalledTimes(1);
+
+    // Mismatched origin rejected
+    await expect(
+      deliver({ type: 'oc/canvas-origin-seen', origin: 'https://other.instructure.com' }, CONTENT_SENDER),
+    ).resolves.toBeUndefined();
+
+    // Matching permitted Canvas origin recorded
+    await deliver({ type: 'oc/canvas-origin-seen', origin: CANVAS }, CONTENT_SENDER);
+    const stored = (await fakeBrowser.storage.local.get('mcpSettings')).mcpSettings as {
+      knownOrigins?: Array<{ origin: string }>;
+    };
+    expect(stored?.knownOrigins?.[0]?.origin).toBe(CANVAS);
+  });
+
+  test('forwards reconnect alarms to onMcpAlarm', async () => {
+    background.main();
+    for (const listener of onAlarms) {
+      listener({ name: 'oc-mcp-reconnect' });
+    }
+    await vi.waitFor(() => expect(mcpClient.onMcpAlarm).toHaveBeenCalledWith('oc-mcp-reconnect'));
   });
 });

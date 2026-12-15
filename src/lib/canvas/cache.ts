@@ -1,4 +1,5 @@
 import { browser } from 'wxt/browser';
+import type { CanvasRequestOptions } from './api';
 import { getSelfId } from './self';
 
 const PREFIX = 'apiCache:';
@@ -7,6 +8,10 @@ const MAX_AGE_MS = 24 * 60 * 60 * 1000;
 interface CacheEntry {
   at: number;
   data: unknown;
+}
+
+export interface CacheOptions extends CanvasRequestOptions {
+  bypassCache?: boolean;
 }
 
 function isEntry(value: unknown): value is CacheEntry {
@@ -25,16 +30,22 @@ export async function cached<T>(
   ttlMs: number,
   load: () => Promise<T>,
   now: () => number = Date.now,
-  options?: { bypassCache?: boolean },
+  options?: CacheOptions,
 ): Promise<T> {
+  const targetOrigin = options?.origin ?? location.origin;
+  const selfOptions: CanvasRequestOptions | undefined =
+    options?.origin !== undefined || options?.credentials !== undefined
+      ? { origin: options.origin, credentials: options.credentials }
+      : undefined;
+
   let userId: string;
   try {
-    userId = await getSelfId();
+    userId = selfOptions ? await getSelfId(selfOptions) : await getSelfId();
   } catch {
     return load();
   }
 
-  const key = `${PREFIX}${location.origin}|${userId}|${name}`;
+  const key = `${PREFIX}${targetOrigin}|${userId}|${name}`;
   if (!options?.bypassCache) {
     let entry: unknown;
     try {
@@ -68,20 +79,24 @@ export async function pruneCache(now: number = Date.now()): Promise<void> {
 }
 
 /**
- * Deletes cached entries for the current origin and signed-in Canvas user whose cache name
+ * Deletes cached entries for the target origin and signed-in Canvas user whose cache name
  * starts with any prefix in `namePrefixes`. Ignores user lookup or storage errors.
  */
-export async function invalidateCached(namePrefixes: readonly string[]): Promise<void> {
+export async function invalidateCached(
+  namePrefixes: readonly string[],
+  options?: CanvasRequestOptions,
+): Promise<void> {
   if (namePrefixes.length === 0) return;
 
+  const targetOrigin = options?.origin ?? location.origin;
   let userId: string;
   try {
-    userId = await getSelfId();
+    userId = options ? await getSelfId(options) : await getSelfId();
   } catch {
     return;
   }
 
-  const userPrefix = `${PREFIX}${location.origin}|${userId}|`;
+  const userPrefix = `${PREFIX}${targetOrigin}|${userId}|`;
   try {
     const all = await browser.storage.local.get(null);
     const matching = Object.keys(all).filter((key) => {

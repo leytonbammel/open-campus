@@ -7,3 +7,4 @@ node_modules
 tests/visual/pages/
 tests/visual/output/
 test-results
+.wrangler

@@ -1,0 +1,33 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "open-campus-relay",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-10-01",
+	"compatibility_flags": [
+		"nodejs_compat",
+		"global_fetch_strictly_public"
+	],
+	"kv_namespaces": [
+		{
+			"binding": "OAUTH_KV",
+			// Replace with a real KV namespace ID (`wrangler kv namespace create OAUTH_KV`) before `wrangler deploy`.
+			"id": "ef2cf4862c514a75bb557ee50cb46c49"
+		}
+	],
+	"durable_objects": {
+		"bindings": [
+			{
+				"name": "RELAY_SESSION",
+				"class_name": "RelaySession"
+			}
+		]
+	},
+	"migrations": [
+		{
+			"tag": "v1",
+			"new_sqlite_classes": [
+				"RelaySession"
+			]
+		}
+	]
+}

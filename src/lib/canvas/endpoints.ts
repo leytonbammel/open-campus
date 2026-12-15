@@ -3,9 +3,10 @@ import {
   canvasFetch,
   canvasGetAll,
   canvasGetAllComplete,
+  type CanvasRequestOptions,
   type PaginatedResult,
 } from './api';
-import { cached } from './cache';
+import { cached, type CacheOptions } from './cache';
 import type {
   ActiveCourse,
   AssignmentGroupRules,
@@ -22,7 +23,8 @@ import type {
   UpcomingItem,
 } from './types';
 
-export type { PaginatedResult } from './api';
+export type { CanvasRequestOptions, PaginatedResult } from './api';
+export type EndpointOptions = CanvasRequestOptions & { bypassCache?: boolean };
 export type {
   ActiveCourse,
   AssignmentGroupRules,
@@ -93,11 +95,44 @@ function formatLocalDay(date: Date): string {
   return `${year}-${month}-${day}`;
 }
 
-function resolveSameOriginUrl(htmlUrl: unknown): string {
+function toRequestOptions(options?: EndpointOptions): CanvasRequestOptions | undefined {
+  if (!options || (options.origin === undefined && options.credentials === undefined)) {
+    return undefined;
+  }
+  return { origin: options.origin, credentials: options.credentials };
+}
+
+function toCacheOptions(options?: EndpointOptions): CacheOptions | undefined {
+  if (
+    !options ||
+    (options.bypassCache !== true &&
+      options.origin === undefined &&
+      options.credentials === undefined)
+  ) {
+    return undefined;
+  }
+  return {
+    ...(options.bypassCache ? { bypassCache: true } : {}),
+    ...(options.origin !== undefined ? { origin: options.origin } : {}),
+    ...(options.credentials !== undefined ? { credentials: options.credentials } : {}),
+  };
+}
+
+function cachedEndpoint<T>(
+  name: string,
+  ttlMs: number,
+  load: () => Promise<T>,
+  options?: EndpointOptions,
+): Promise<T> {
+  const cacheOpts = toCacheOptions(options);
+  return cacheOpts ? cached(name, ttlMs, load, Date.now, cacheOpts) : cached(name, ttlMs, load);
+}
+
+function resolveSameOriginUrl(htmlUrl: unknown, baseOrigin: string = location.origin): string {
   if (typeof htmlUrl !== 'string' || htmlUrl.trim().length === 0) return '#';
   try {
-    const resolved = new URL(htmlUrl, location.origin);
-    if (resolved.origin === 'null' || resolved.origin !== location.origin) return '#';
+    const resolved = new URL(htmlUrl, baseOrigin);
+    if (resolved.origin === 'null' || resolved.origin !== baseOrigin) return '#';
     return resolved.href;
   } catch {
     return '#';
@@ -158,7 +193,7 @@ function mapActiveCourse(raw: unknown): ActiveCourse | null {
   };
 }
 
-function mapUpcomingItem(raw: unknown): UpcomingItem | null {
+function mapUpcomingItem(raw: unknown, baseOrigin: string = location.origin): UpcomingItem | null {
   if (!isRecord(raw) || !isRecord(raw.plannable)) return null;
   const id = toId(raw.plannable_id) ?? toId(raw.plannable.id);
   const title = toNonEmptyString(raw.plannable.title);
@@ -200,49 +235,80 @@ function mapUpcomingItem(raw: unknown): UpcomingItem | null {
     location: mapLocation(raw.plannable),
     isGraded,
     completed: isGraded && rawCompleted,
-    url: resolveSameOriginUrl(raw.html_url),
+    url: resolveSameOriginUrl(raw.html_url, baseOrigin),
     done: isNonWork || rawCompleted,
     missing: submissions?.missing === true,
   };
 }
 
-export function getDashboardCards(): Promise<DashboardCard[]> {
-  return cached('dashboard_cards', CARDS_TTL_MS, async () => {
-    const raw = await canvasGetAll<unknown>(DASHBOARD_CARDS_PATH);
-    return raw.map(mapDashboardCard).filter((card): card is DashboardCard => card !== null);
-  });
+export function getDashboardCards(options?: EndpointOptions): Promise<DashboardCard[]> {
+  const reqOpts = toRequestOptions(options);
+  return cachedEndpoint(
+    'dashboard_cards',
+    CARDS_TTL_MS,
+    async () => {
+      const raw = reqOpts
+        ? await canvasGetAll<unknown>(DASHBOARD_CARDS_PATH, undefined, reqOpts)
+        : await canvasGetAll<unknown>(DASHBOARD_CARDS_PATH);
+      return raw.map(mapDashboardCard).filter((card): card is DashboardCard => card !== null);
+    },
+    options,
+  );
 }
 
-export async function getCourseScores(): Promise<Map<string, CourseScore>> {
-  const scores = await cached('course_scores', SCORES_TTL_MS, async () => {
-    const raw = await canvasGetAll<unknown>(COURSE_SCORES_PATH);
-    return raw.map(mapCourseScore).filter((score): score is CourseScore => score !== null);
-  });
+export async function getCourseScores(options?: EndpointOptions): Promise<Map<string, CourseScore>> {
+  const reqOpts = toRequestOptions(options);
+  const scores = await cachedEndpoint(
+    'course_scores',
+    SCORES_TTL_MS,
+    async () => {
+      const raw = reqOpts
+        ? await canvasGetAll<unknown>(COURSE_SCORES_PATH, undefined, reqOpts)
+        : await canvasGetAll<unknown>(COURSE_SCORES_PATH);
+      return raw.map(mapCourseScore).filter((score): score is CourseScore => score !== null);
+    },
+    options,
+  );
   return new Map(scores.map((score) => [score.courseId, score]));
 }
 
-export function getUpcomingItems(from: Date): Promise<UpcomingItem[]> {
+export function getUpcomingItems(from: Date, options?: EndpointOptions): Promise<UpcomingItem[]> {
+  const reqOpts = toRequestOptions(options);
+  const baseOrigin = options?.origin ?? location.origin;
   const cacheName = `planner:${formatLocalDay(from)}`;
   const path = `/api/v1/planner/items?start_date=${from.toISOString()}&per_page=100`;
-  return cached(cacheName, ITEMS_TTL_MS, async () => {
-    const raw = await canvasGetAll<unknown>(path);
-    return raw.map(mapUpcomingItem).filter((item): item is UpcomingItem => item !== null);
-  });
+  return cachedEndpoint(
+    cacheName,
+    ITEMS_TTL_MS,
+    async () => {
+      const raw = reqOpts
+        ? await canvasGetAll<unknown>(path, undefined, reqOpts)
+        : await canvasGetAll<unknown>(path);
+      return raw
+        .map((entry) => mapUpcomingItem(entry, baseOrigin))
+        .filter((item): item is UpcomingItem => item !== null);
+    },
+    options,
+  );
 }
 
 export function getCalendarPlannerItems(
   from: Date,
   to: Date,
-  options?: { bypassCache?: boolean },
+  options?: EndpointOptions,
 ): Promise<PaginatedResult<UpcomingItem>> {
+  const reqOpts = toRequestOptions(options);
+  const baseOrigin = options?.origin ?? location.origin;
   const cacheName = `planner:${formatLocalDay(from)}:${formatLocalDay(to)}`;
   const path = `/api/v1/planner/items?start_date=${from.toISOString()}&end_date=${to.toISOString()}&per_page=100`;
   const load = async (): Promise<PaginatedResult<UpcomingItem>> => {
-    const result = await canvasGetAllComplete<unknown>(path);
+    const result = reqOpts
+      ? await canvasGetAllComplete<unknown>(path, undefined, reqOpts)
+      : await canvasGetAllComplete<unknown>(path);
     const items: UpcomingItem[] = [];
     let droppedMalformed = 0;
     for (const raw of result.items) {
-      const mapped = mapUpcomingItem(raw);
+      const mapped = mapUpcomingItem(raw, baseOrigin);
       if (mapped === null) droppedMalformed++;
       else items.push(mapped);
     }
@@ -251,16 +317,17 @@ export function getCalendarPlannerItems(
       complete: result.complete && droppedMalformed === 0,
     };
   };
-  return options?.bypassCache
-    ? cached(cacheName, ITEMS_TTL_MS, load, Date.now, { bypassCache: true })
-    : cached(cacheName, ITEMS_TTL_MS, load);
+  return cachedEndpoint(cacheName, ITEMS_TTL_MS, load, options);
 }
 
 export function getActiveCourses(
-  options?: { bypassCache?: boolean },
+  options?: EndpointOptions,
 ): Promise<PaginatedResult<ActiveCourse>> {
+  const reqOpts = toRequestOptions(options);
   const load = async (): Promise<PaginatedResult<ActiveCourse>> => {
-    const result = await canvasGetAllComplete<unknown>(ACTIVE_COURSES_PATH);
+    const result = reqOpts
+      ? await canvasGetAllComplete<unknown>(ACTIVE_COURSES_PATH, undefined, reqOpts)
+      : await canvasGetAllComplete<unknown>(ACTIVE_COURSES_PATH);
     const items: ActiveCourse[] = [];
     let droppedMalformed = 0;
     for (const raw of result.items) {
@@ -273,12 +340,10 @@ export function getActiveCourses(
       complete: result.complete && droppedMalformed === 0,
     };
   };
-  return options?.bypassCache
-    ? cached('active_courses', ACTIVE_COURSES_TTL_MS, load, Date.now, { bypassCache: true })
-    : cached('active_courses', ACTIVE_COURSES_TTL_MS, load);
+  return cachedEndpoint('active_courses', ACTIVE_COURSES_TTL_MS, load, options);
 }
 
-function mapMissingSubmission(raw: unknown): UpcomingItem | null {
+function mapMissingSubmission(raw: unknown, baseOrigin: string = location.origin): UpcomingItem | null {
   if (!isRecord(raw)) return null;
   const assignmentId = toId(raw.id);
   const title = toNonEmptyString(raw.name);
@@ -319,7 +384,7 @@ function mapMissingSubmission(raw: unknown): UpcomingItem | null {
     location: null,
     isGraded: true,
     completed: markedComplete,
-    url: resolveSameOriginUrl(raw.html_url),
+    url: resolveSameOriginUrl(raw.html_url, baseOrigin),
     done: markedComplete,
     missing: true,
   };
@@ -327,7 +392,7 @@ function mapMissingSubmission(raw: unknown): UpcomingItem | null {
 
 export function getMissingSubmissions(
   courseIds: readonly string[],
-  options?: { bypassCache?: boolean },
+  options?: EndpointOptions,
 ): Promise<PaginatedResult<UpcomingItem>> {
   const sortedIds = Array.from(
     new Set(courseIds.map((id) => id.trim()).filter((id) => id.length > 0)),
@@ -336,6 +401,8 @@ export function getMissingSubmissions(
     return Promise.resolve({ items: [], complete: true });
   }
 
+  const reqOpts = toRequestOptions(options);
+  const baseOrigin = options?.origin ?? location.origin;
   const cacheName = `missing:${sortedIds.join(',')}`;
   const courseParams = sortedIds
     .map((id) => `&course_ids[]=${encodeURIComponent(id)}`)
@@ -343,11 +410,13 @@ export function getMissingSubmissions(
   const path = `/api/v1/users/self/missing_submissions?include[]=planner_overrides&filter[]=submittable&per_page=100${courseParams}`;
 
   const load = async (): Promise<PaginatedResult<UpcomingItem>> => {
-    const result = await canvasGetAllComplete<unknown>(path);
+    const result = reqOpts
+      ? await canvasGetAllComplete<unknown>(path, undefined, reqOpts)
+      : await canvasGetAllComplete<unknown>(path);
     const items: UpcomingItem[] = [];
     let droppedMalformed = 0;
     for (const raw of result.items) {
-      const mapped = mapMissingSubmission(raw);
+      const mapped = mapMissingSubmission(raw, baseOrigin);
       if (mapped === null) droppedMalformed++;
       else items.push(mapped);
     }
@@ -357,9 +426,7 @@ export function getMissingSubmissions(
     };
   };
 
-  return options?.bypassCache
-    ? cached(cacheName, ITEMS_TTL_MS, load, Date.now, { bypassCache: true })
-    : cached(cacheName, ITEMS_TTL_MS, load);
+  return cachedEndpoint(cacheName, ITEMS_TTL_MS, load, options);
 }
 
 const CONCURRENT_COURSE_FETCHES = 4;
@@ -439,7 +506,7 @@ export function stripHtmlToSnippet(html: unknown, maxLength = 160): string {
   return `${slice}…`;
 }
 
-function mapAnnouncement(raw: unknown): CourseAnnouncement | null {
+function mapAnnouncement(raw: unknown, baseOrigin: string = location.origin): CourseAnnouncement | null {
   if (!isRecord(raw)) return null;
   const id = toId(raw.id);
   const title = toNonEmptyString(raw.title);
@@ -466,7 +533,7 @@ function mapAnnouncement(raw: unknown): CourseAnnouncement | null {
     courseId,
     title,
     postedAt,
-    url: resolveSameOriginUrl(raw.html_url),
+    url: resolveSameOriginUrl(raw.html_url, baseOrigin),
     snippet: stripHtmlToSnippet(raw.message),
     unread: raw.read_state === 'unread',
     authorName: toNonEmptyString(author?.display_name),
@@ -477,7 +544,7 @@ export function getCourseAnnouncements(
   courseIds: readonly string[],
   from: Date,
   to: Date,
-  options?: { bypassCache?: boolean },
+  options?: EndpointOptions,
 ): Promise<PaginatedResult<CourseAnnouncement>> {
   const sortedIds = Array.from(
     new Set(courseIds.map((id) => id.trim()).filter((id) => id.length > 0)),
@@ -486,6 +553,8 @@ export function getCourseAnnouncements(
     return Promise.resolve({ items: [], complete: true });
   }
 
+  const reqOpts = toRequestOptions(options);
+  const baseOrigin = options?.origin ?? location.origin;
   const cacheName = `announcements:${sortedIds.join(',')}:${formatLocalDay(from)}:${formatLocalDay(to)}`;
   const buildPath = (ids: readonly string[]) => {
     const contexts = ids.map((id) => `&context_codes[]=course_${encodeURIComponent(id)}`).join('');
@@ -501,7 +570,7 @@ export function getCourseAnnouncements(
     const items: CourseAnnouncement[] = [];
     let dropped = 0;
     for (const raw of rawItems) {
-      const mapped = mapAnnouncement(raw);
+      const mapped = mapAnnouncement(raw, baseOrigin);
       if (mapped === null) dropped++;
       else items.push(mapped);
     }
@@ -510,7 +579,9 @@ export function getCourseAnnouncements(
 
   const load = async (): Promise<PaginatedResult<CourseAnnouncement>> => {
     try {
-      const result = await canvasGetAllComplete<unknown>(buildPath(sortedIds));
+      const result = reqOpts
+        ? await canvasGetAllComplete<unknown>(buildPath(sortedIds), undefined, reqOpts)
+        : await canvasGetAllComplete<unknown>(buildPath(sortedIds));
       const { items, dropped } = mapRawList(result.items);
       return { items, complete: result.complete && dropped === 0 };
     } catch (err: unknown) {
@@ -525,7 +596,9 @@ export function getCourseAnnouncements(
         CONCURRENT_COURSE_FETCHES,
         async (id) => {
           try {
-            const res = await canvasGetAllComplete<unknown>(buildPath([id]));
+            const res = reqOpts
+              ? await canvasGetAllComplete<unknown>(buildPath([id]), undefined, reqOpts)
+              : await canvasGetAllComplete<unknown>(buildPath([id]));
             return { ok: true as const, res };
           } catch (courseErr: unknown) {
             if (isCoursePermissionStatus(courseErr)) {
@@ -560,9 +633,7 @@ export function getCourseAnnouncements(
     }
   };
 
-  return options?.bypassCache
-    ? cached(cacheName, ITEMS_TTL_MS, load, Date.now, { bypassCache: true })
-    : cached(cacheName, ITEMS_TTL_MS, load);
+  return cachedEndpoint(cacheName, ITEMS_TTL_MS, load, options);
 }
 
 function toGradingType(value: unknown): GradingType {
@@ -603,6 +674,7 @@ function mapCourseAssignment(
   raw: unknown,
   fallbackCourseId: string,
   fallbackGroupId: string | null = null,
+  baseOrigin: string = location.origin,
 ): CourseAssignment | null {
   if (!isRecord(raw)) return null;
   if (raw.published === false) return null;
@@ -641,7 +713,7 @@ function mapCourseAssignment(
     assignmentGroupId: toId(raw.assignment_group_id) ?? fallbackGroupId,
     title,
     dueAt: toNonEmptyString(raw.due_at),
-    url: resolveSameOriginUrl(raw.html_url),
+    url: resolveSameOriginUrl(raw.html_url, baseOrigin),
     pointsPossible,
     gradingType: toGradingType(raw.grading_type),
     omitFromFinalGrade: raw.omit_from_final_grade === true,
@@ -651,24 +723,26 @@ function mapCourseAssignment(
 
 function getCourseAssignmentsSingle(
   courseId: string,
-  options?: { bypassCache?: boolean },
+  options?: EndpointOptions,
 ): Promise<CourseAssignment[]> {
+  const reqOpts = toRequestOptions(options);
+  const baseOrigin = options?.origin ?? location.origin;
   const cacheName = `course_assignments:${courseId}`;
   const path = `/api/v1/courses/${encodeURIComponent(courseId)}/assignments?include[]=submission&per_page=100`;
   const load = async (): Promise<CourseAssignment[]> => {
-    const raw = await canvasGetAll<unknown>(path);
+    const raw = reqOpts
+      ? await canvasGetAll<unknown>(path, undefined, reqOpts)
+      : await canvasGetAll<unknown>(path);
     return raw
-      .map((entry) => mapCourseAssignment(entry, courseId))
+      .map((entry) => mapCourseAssignment(entry, courseId, null, baseOrigin))
       .filter((item): item is CourseAssignment => item !== null);
   };
-  return options?.bypassCache
-    ? cached(cacheName, ITEMS_TTL_MS, load, Date.now, { bypassCache: true })
-    : cached(cacheName, ITEMS_TTL_MS, load);
+  return cachedEndpoint(cacheName, ITEMS_TTL_MS, load, options);
 }
 
 export async function getCoursesAssignments(
   courseIds: readonly string[],
-  options?: { bypassCache?: boolean },
+  options?: EndpointOptions,
 ): Promise<Map<string, CourseAssignment[]>> {
   const sortedIds = Array.from(
     new Set(courseIds.map((id) => id.trim()).filter((id) => id.length > 0)),
@@ -727,7 +801,11 @@ function mapAssignmentGroupRules(raw: unknown): AssignmentGroupRules {
   return { dropLowest, dropHighest, neverDropIds };
 }
 
-function mapAssignmentGroup(raw: unknown, courseId: string): CourseAssignmentGroup | null {
+function mapAssignmentGroup(
+  raw: unknown,
+  courseId: string,
+  baseOrigin: string = location.origin,
+): CourseAssignmentGroup | null {
   if (!isRecord(raw)) return null;
   const id = toId(raw.id);
   const name = toNonEmptyString(raw.name);
@@ -739,7 +817,7 @@ function mapAssignmentGroup(raw: unknown, courseId: string): CourseAssignmentGro
       : 0;
   const rawAssignments = Array.isArray(raw.assignments) ? raw.assignments : [];
   const assignments = rawAssignments
-    .map((entry) => mapCourseAssignment(entry, courseId, id))
+    .map((entry) => mapCourseAssignment(entry, courseId, id, baseOrigin))
     .filter((item): item is CourseAssignment => item !== null);
 
   return {
@@ -792,15 +870,19 @@ interface CourseGradeMeta {
 
 export async function getCourseGradingData(
   courseId: string,
-  options?: { bypassCache?: boolean },
+  options?: EndpointOptions,
 ): Promise<CourseGradingData> {
   const cleanId = courseId.trim();
+  const reqOpts = toRequestOptions(options);
+  const baseOrigin = options?.origin ?? location.origin;
   const metaCacheName = `course_grade_meta:${cleanId}`;
   const groupsCacheName = `course_assignment_groups:${cleanId}`;
 
   const loadMeta = async (): Promise<CourseGradeMeta> => {
     const path = `/api/v1/courses/${encodeURIComponent(cleanId)}?include[]=total_scores&include[]=grading_scheme`;
-    const { data } = await canvasFetch<unknown>(path);
+    const { data } = reqOpts
+      ? await canvasFetch<unknown>(path, reqOpts)
+      : await canvasFetch<unknown>(path);
     const rec = isRecord(data) ? data : {};
     const score = mapCourseScore(rec);
     return {
@@ -817,19 +899,17 @@ export async function getCourseGradingData(
 
   const loadGroups = async (): Promise<CourseAssignmentGroup[]> => {
     const path = `/api/v1/courses/${encodeURIComponent(cleanId)}/assignment_groups?include[]=assignments&include[]=submission&per_page=100`;
-    const raw = await canvasGetAll<unknown>(path);
+    const raw = reqOpts
+      ? await canvasGetAll<unknown>(path, undefined, reqOpts)
+      : await canvasGetAll<unknown>(path);
     return raw
-      .map((entry) => mapAssignmentGroup(entry, cleanId))
+      .map((entry) => mapAssignmentGroup(entry, cleanId, baseOrigin))
       .filter((group): group is CourseAssignmentGroup => group !== null);
   };
 
   const [meta, groups] = await Promise.all([
-    options?.bypassCache
-      ? cached(metaCacheName, ITEMS_TTL_MS, loadMeta, Date.now, { bypassCache: true })
-      : cached(metaCacheName, ITEMS_TTL_MS, loadMeta),
-    options?.bypassCache
-      ? cached(groupsCacheName, ITEMS_TTL_MS, loadGroups, Date.now, { bypassCache: true })
-      : cached(groupsCacheName, ITEMS_TTL_MS, loadGroups),
+    cachedEndpoint(metaCacheName, ITEMS_TTL_MS, loadMeta, options),
+    cachedEndpoint(groupsCacheName, ITEMS_TTL_MS, loadGroups, options),
   ]);
 
   return {

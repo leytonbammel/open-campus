@@ -19,7 +19,7 @@ export function buildManifest({ mode }: Pick<ConfigEnv, 'mode'>): UserManifest {
     name: 'OpenCampus',
     description:
       'Themes and dashboard upgrades for Canvas LMS. Free and open source.',
-    permissions: ['storage', 'sidePanel', 'scripting', 'activeTab', 'identity'],
+    permissions: ['storage', 'sidePanel', 'scripting', 'activeTab', 'identity', 'offscreen', 'alarms'],
     host_permissions: hostPermissions,
     optional_host_permissions: ['https://*/*'],
     ...(mode === 'development' ? { key: DEV_MANIFEST_KEY } : {}),
@@ -37,7 +37,7 @@ export default defineConfig({
     'entrypoints:found': (wxt, infos) => {
       if (wxt.config.mode !== 'development') {
         for (let i = infos.length - 1; i >= 0; i--) {
-          if (infos[i]?.name === 'google-spike') {
+          if (infos[i]?.name === 'google-spike' || infos[i]?.name === 'mcp-spike') {
             infos.splice(i, 1);
           }
         }

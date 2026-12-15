@@ -4,6 +4,13 @@ const SLOW_DOWN_MS = 1000;
 const RATE_LIMIT_RETRY_MS = 2000;
 const MAX_ATTEMPTS = 3;
 
+export interface CanvasRequestOptions {
+  /** Target Canvas origin (e.g. 'https://school.instructure.com'). Defaults to `location.origin`. */
+  origin?: string;
+  /** Fetch credentials mode. Defaults to 'same-origin'; pass 'include' from the service worker. */
+  credentials?: RequestCredentials;
+}
+
 /** A failed Canvas API request. Messages never include response bodies: they can hold grades. */
 export class CanvasApiError extends Error {
   constructor(
@@ -15,8 +22,8 @@ export class CanvasApiError extends Error {
   }
 }
 
-// Shared by every request on the page: set when Canvas reports a nearly empty rate-limit bucket.
-let slowDownNext = false;
+// Per-origin rate-limit slowdown flag set when Canvas reports a nearly empty bucket.
+const slowDownByOrigin = new Map<string, boolean>();
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -30,38 +37,63 @@ export function parseLinkNext(link: string | null): string | null {
   return null;
 }
 
-/** Accepts `/api/v1/...` paths or full URLs on the current origin; anything else is refused. */
-function resolveSameOrigin(path: string): string {
-  if (path.startsWith(API_PREFIX)) return location.origin + path;
+function resolveBaseOrigin(origin?: string): string {
+  if (origin === undefined) return location.origin;
+  let parsed: URL;
+  try {
+    parsed = new URL(origin);
+  } catch {
+    throw new CanvasApiError(0, 'cross-origin');
+  }
+  if (
+    parsed.protocol !== 'https:' ||
+    parsed.origin !== origin ||
+    parsed.username !== '' ||
+    parsed.password !== ''
+  ) {
+    throw new CanvasApiError(0, 'cross-origin');
+  }
+  return parsed.origin;
+}
+
+/** Accepts `/api/v1/...` paths or full URLs on `baseOrigin`; anything else is refused. */
+function resolveSameOrigin(path: string, baseOrigin: string): string {
+  if (path.startsWith(API_PREFIX)) return baseOrigin + path;
   let url: URL;
   try {
     url = new URL(path);
   } catch {
     throw new CanvasApiError(0, 'cross-origin');
   }
-  if (url.origin !== location.origin) throw new CanvasApiError(0, 'cross-origin');
+  if (url.origin !== baseOrigin) throw new CanvasApiError(0, 'cross-origin');
   return url.href;
 }
 
-function noteRemaining(response: Response): void {
+function noteRemaining(origin: string, response: Response): void {
   const remaining = Number.parseFloat(response.headers.get('X-Rate-Limit-Remaining') ?? '');
-  slowDownNext = Number.isFinite(remaining) && remaining < LOW_REMAINING;
+  slowDownByOrigin.set(origin, Number.isFinite(remaining) && remaining < LOW_REMAINING);
 }
 
-export async function canvasFetch<T>(path: string): Promise<{ data: T; next: string | null }> {
-  const url = resolveSameOrigin(path);
+export async function canvasFetch<T>(
+  path: string,
+  options?: CanvasRequestOptions,
+): Promise<{ data: T; next: string | null }> {
+  const baseOrigin = resolveBaseOrigin(options?.origin);
+  const url = resolveSameOrigin(path, baseOrigin);
+  const credentials = options?.credentials ?? 'same-origin';
 
   for (let attempt = 1; ; attempt++) {
-    if (slowDownNext) {
-      slowDownNext = false;
+    if (slowDownByOrigin.get(baseOrigin)) {
+      slowDownByOrigin.set(baseOrigin, false);
       await sleep(SLOW_DOWN_MS);
     }
 
     const response = await fetch(url, {
-      credentials: 'same-origin',
+      method: 'GET',
+      credentials,
       headers: { Accept: 'application/json' },
     });
-    noteRemaining(response);
+    noteRemaining(baseOrigin, response);
     const text = await response.text();
 
     if (response.ok) {
@@ -95,11 +127,14 @@ export interface PaginatedResult<T> {
 export async function canvasGetAllComplete<T>(
   path: string,
   maxPages = 10,
+  options?: CanvasRequestOptions,
 ): Promise<PaginatedResult<T>> {
   const items: T[] = [];
   let next: string | null = path;
   for (let page = 0; next && page < maxPages; page++) {
-    const result: { data: unknown; next: string | null } = await canvasFetch<unknown>(next);
+    const result: { data: unknown; next: string | null } = options
+      ? await canvasFetch<unknown>(next, options)
+      : await canvasFetch<unknown>(next);
     if (!Array.isArray(result.data)) throw new CanvasApiError(0, 'not-a-list');
     items.push(...(result.data as T[]));
     next = result.next;
@@ -108,6 +143,10 @@ export async function canvasGetAllComplete<T>(
 }
 
 /** Fetches a paginated list, following `next` links for at most `maxPages` pages. */
-export async function canvasGetAll<T>(path: string, maxPages = 10): Promise<T[]> {
-  return (await canvasGetAllComplete<T>(path, maxPages)).items;
+export async function canvasGetAll<T>(
+  path: string,
+  maxPages = 10,
+  options?: CanvasRequestOptions,
+): Promise<T[]> {
+  return (await canvasGetAllComplete<T>(path, maxPages, options)).items;
 }
