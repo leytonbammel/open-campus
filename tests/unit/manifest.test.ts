@@ -12,6 +12,7 @@ describe('buildManifest', () => {
     expect(prod.permissions?.sort()).toEqual([
       'activeTab',
       'identity',
+      'offscreen',
       'scripting',
       'sidePanel',
       'storage',

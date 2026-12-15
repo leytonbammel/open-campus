@@ -1,4 +1,5 @@
 import { browser, type Browser } from 'wxt/browser';
+import { applyActionIcon, COLOR_SCHEME_DOCUMENT_PATH, ensureColorSchemeWatcher } from '../lib/action-icon';
 import {
   connectCalendar,
   disconnectCalendar,
@@ -100,8 +101,16 @@ function routeCalendarMessage(message: unknown, sender: Browser.runtime.MessageS
   }
 }
 
+function startColorSchemeWatcher(): void {
+  ensureColorSchemeWatcher().catch((err: unknown) => {
+    console.error('open-campus: failed to open color scheme watcher', err);
+  });
+}
+
 export default defineBackground(() => {
   disableGlobalSidePanel();
+  // Runs on every service-worker start, which covers browser start, install and reload.
+  startColorSchemeWatcher();
   browser.runtime.onInstalled.addListener(onLifecycle);
   browser.runtime.onStartup.addListener(onLifecycle);
 
@@ -130,6 +139,16 @@ export default defineBackground(() => {
     // Reply once the registration is current so the sender can reload the tab.
     void syncSiteScriptsInBackground().then(() => sendResponse(undefined));
     return true;
+  });
+
+  browser.runtime.onMessage.addListener((message: unknown, sender) => {
+    const msg = message as Partial<OcMessage> | null;
+    if (msg?.type !== 'oc/color-scheme' || sender.tab) return undefined;
+    if (sender.url !== browser.runtime.getURL(COLOR_SCHEME_DOCUMENT_PATH)) return undefined;
+    applyActionIcon(msg.dark === true).catch((err: unknown) => {
+      console.error('open-campus: failed to update toolbar icon', err);
+    });
+    return undefined;
   });
 
   browser.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {

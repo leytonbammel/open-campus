@@ -446,3 +446,58 @@ describe('side panel tab scoping', () => {
     });
   });
 });
+
+describe('toolbar icon color scheme', () => {
+  const OFFSCREEN_URL = browser.runtime.getURL('/offscreen.html');
+  let setIcon: ReturnType<typeof vi.fn>;
+  let createDocument: ReturnType<typeof vi.fn>;
+  let hasDocument: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    setIcon = vi.fn(() => Promise.resolve());
+    createDocument = vi.fn(() => Promise.resolve());
+    hasDocument = vi.fn(() => Promise.resolve(false));
+    Object.defineProperty(browser, 'action', { value: { setIcon }, configurable: true, writable: true });
+    Object.defineProperty(browser, 'offscreen', {
+      value: { createDocument, hasDocument, Reason: { MATCH_MEDIA: 'MATCH_MEDIA' } },
+      configurable: true,
+      writable: true,
+    });
+  });
+
+  test('opens the offscreen watcher when the service worker starts', async () => {
+    background.main();
+    await vi.waitFor(() =>
+      expect(createDocument).toHaveBeenCalledWith(
+        expect.objectContaining({ url: '/offscreen.html', reasons: ['MATCH_MEDIA'] }),
+      ),
+    );
+  });
+
+  test('does not open a second watcher when one already exists', async () => {
+    hasDocument.mockResolvedValue(true);
+    background.main();
+    await vi.waitFor(() => expect(hasDocument).toHaveBeenCalled());
+    expect(createDocument).not.toHaveBeenCalled();
+  });
+
+  test('switches to the white-ring icons in dark mode and back in light mode', async () => {
+    background.main();
+    await fakeBrowser.runtime.onMessage.trigger({ type: 'oc/color-scheme', dark: true }, { url: OFFSCREEN_URL }, () => {});
+    expect(setIcon).toHaveBeenLastCalledWith({
+      path: expect.objectContaining({ 16: '/icon-dark/16.png', 32: '/icon-dark/32.png', 128: '/icon-dark/128.png' }),
+    });
+    await fakeBrowser.runtime.onMessage.trigger({ type: 'oc/color-scheme', dark: false }, { url: OFFSCREEN_URL }, () => {});
+    expect(setIcon).toHaveBeenLastCalledWith({
+      path: expect.objectContaining({ 16: '/icon/16.png', 32: '/icon/32.png', 128: '/icon/128.png' }),
+    });
+  });
+
+  test('ignores color-scheme messages from anything but the offscreen document', async () => {
+    background.main();
+    const message = { type: 'oc/color-scheme', dark: true };
+    await fakeBrowser.runtime.onMessage.trigger(message, { tab: { id: 1 }, url: OFFSCREEN_URL } as never, () => {});
+    await fakeBrowser.runtime.onMessage.trigger(message, { url: browser.runtime.getURL('/popup.html') }, () => {});
+    expect(setIcon).not.toHaveBeenCalled();
+  });
+});

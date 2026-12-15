@@ -92,6 +92,7 @@ Google sign-in uses the OAuth implicit flow (`chrome.identity.launchWebAuthFlow`
 - `scripting`: Registers the content script and theme styles for custom school domains you opt into, so Chrome runs them there.
 - `activeTab`: When you open the popup, it reads the current tab's URL to decide whether to offer "Use on this site" for that origin.
 - `identity`: Runs Google OAuth sign-in (`chrome.identity.launchWebAuthFlow`) only when you choose to connect Google Calendar. No Google host permissions are requested.
+- `offscreen`: Opens a hidden page that watches whether Chrome is in light or dark mode, so the toolbar icon can switch to a version with a white ring in dark mode. It reads nothing else.
 - `https://*.instructure.com/*` (host access): Automatically themes standard Instructure-hosted Canvas sites.
 - `https://*/*` (optional host access): Requested one origin at a time only when you explicitly grant access to a custom school domain.
 
