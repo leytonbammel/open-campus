@@ -37,7 +37,7 @@ export default defineConfig({
     'entrypoints:found': (wxt, infos) => {
       if (wxt.config.mode !== 'development') {
         for (let i = infos.length - 1; i >= 0; i--) {
-          if (infos[i]?.name === 'google-spike') {
+          if (infos[i]?.name === 'google-spike' || infos[i]?.name === 'mcp-spike') {
             infos.splice(i, 1);
           }
         }

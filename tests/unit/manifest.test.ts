@@ -45,12 +45,12 @@ describe('buildManifest', () => {
       expect(dev.key).toMatch(/^[A-Za-z0-9+/=]{100,}$/);
     });
 
-    it('keeps the google-spike entrypoint in development', () => {
+    it('keeps dev spike entrypoints in development', () => {
       vi.stubEnv('OC_STRICT_HOSTS', '1');
       const hook = (config.hooks as Partial<WxtHooks> | undefined)?.['entrypoints:found'];
-      const infos = [{ name: 'background' }, { name: 'google-spike' }];
+      const infos = [{ name: 'background' }, { name: 'google-spike' }, { name: 'mcp-spike' }];
       hook!({ config: { mode: 'development' } } as any, infos as any);
-      expect(infos.map((i) => i.name)).toEqual(['background', 'google-spike']);
+      expect(infos.map((i) => i.name)).toEqual(['background', 'google-spike', 'mcp-spike']);
     });
 
     it('leaves production unchanged', () => {
@@ -66,29 +66,30 @@ describe('entrypoints:found hook', () => {
   const getHook = () =>
     (config.hooks as Partial<WxtHooks> | undefined)?.['entrypoints:found'];
 
-  it('removes google-spike in place outside development mode', () => {
+  it('removes dev spike entrypoints in place outside development mode', () => {
     const hook = getHook();
     expect(hook).toBeTypeOf('function');
 
     const infos = [
       { name: 'background' },
       { name: 'google-spike' },
+      { name: 'mcp-spike' },
       { name: 'popup' },
     ];
     hook!({ config: { mode: 'production' } } as any, infos as any);
     expect(infos.map((i) => i.name)).toEqual(['background', 'popup']);
   });
 
-  it('keeps google-spike in development mode', () => {
+  it('keeps dev spike entrypoints in development mode', () => {
     const hook = getHook();
     expect(hook).toBeTypeOf('function');
 
-    const infos = [{ name: 'background' }, { name: 'google-spike' }];
+    const infos = [{ name: 'background' }, { name: 'google-spike' }, { name: 'mcp-spike' }];
     hook!({ config: { mode: 'development' } } as any, infos as any);
-    expect(infos.map((i) => i.name)).toEqual(['background', 'google-spike']);
+    expect(infos.map((i) => i.name)).toEqual(['background', 'google-spike', 'mcp-spike']);
   });
 
-  it('is a no-op when google-spike is absent', () => {
+  it('is a no-op when dev spike entrypoints are absent', () => {
     const hook = getHook();
     expect(hook).toBeTypeOf('function');
 

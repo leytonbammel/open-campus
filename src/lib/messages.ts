@@ -44,6 +44,15 @@ export type OcMessage =
   | { type: 'oc/sites-changed' }
   | { type: 'oc/color-scheme'; dark: boolean } // from the offscreen document only
   | { type: 'oc/run-google-spike' } // dev only; reply: SpikeReport
+  | {
+      type: 'oc/run-mcp-spike';
+      canvasOrigin?: string;
+      courseId?: string;
+      fileId?: string;
+      relayUrl?: string;
+    } // dev only; reply: McpSpikeReport
+  | { type: 'oc/mcp-spike-connect'; relayUrl?: string; userId?: string } // dev only; reply: McpSpikeSocketStatus
+  | { type: 'oc/mcp-spike-disconnect' } // dev only; reply: { ok: true; connected: false }
   | { type: 'oc/calendar-snapshot'; snapshot: CanvasSnapshot; trigger: 'auto' }
   | { type: 'oc/calendar-request-snapshot'; bypassCache: boolean } // reply: SnapshotReply
   | { type: 'oc/calendar-connect' } // reply: CalendarActionResult

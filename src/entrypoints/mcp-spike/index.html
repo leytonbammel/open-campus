@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>OpenCampus MCP spike (dev)</title>
+    <style>
+      body { font: 14px/1.45 system-ui, sans-serif; margin: 2rem; max-width: 64rem; }
+      fieldset { border: 1px solid #d4d4d8; border-radius: 6px; padding: 1rem; margin: 1rem 0; }
+      legend { font-weight: 600; padding: 0 0.4rem; }
+      .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 0.75rem; }
+      label { display: flex; flex-direction: column; gap: 0.25rem; font-size: 13px; }
+      input { font: inherit; padding: 0.35rem 0.5rem; border: 1px solid #a1a1aa; border-radius: 4px; }
+      .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 1rem 0; }
+      button { font: inherit; padding: 0.45rem 0.85rem; cursor: pointer; }
+      code { background: #f4f4f5; padding: 0.1rem 0.3rem; border-radius: 3px; }
+      #status, #socket-status { margin: 0.75rem 0; font-weight: 500; }
+      #report { white-space: pre-wrap; word-break: break-word; background: #f4f4f5; padding: 1rem; border-radius: 6px; }
+    </style>
+  </head>
+  <body>
+    <h1>Hosted-relay MCP spike (development build only)</h1>
+    <p>
+      Probes Spikes 1–4 from the background service worker (Canvas cookie fetch, file download redirect
+      hosts, offscreen check, and Cloudflare Worker + Durable Object MCP round trip). Build with
+      <code>OC_STRICT_HOSTS=1 pnpm build:dev</code> so <code>&lt;all_urls&gt;</code> does not mask CORS
+      or host-permission behavior. The report excludes names, grades, filenames, file contents, and tokens.
+    </p>
+
+    <fieldset>
+      <legend>Options</legend>
+      <div class="grid">
+        <label>
+          Canvas origin (optional)
+          <input id="canvas-origin" type="url" placeholder="Auto-detect from open Canvas tab" />
+        </label>
+        <label>
+          Course ID for file probe (optional)
+          <input id="course-id" type="text" placeholder="Auto-scan active courses" />
+        </label>
+        <label>
+          File ID for file probe (optional)
+          <input id="file-id" type="text" placeholder="Auto-pick first unlocked file" />
+        </label>
+        <label>
+          Relay URL
+          <input id="relay-url" type="url" placeholder="http://localhost:8787" />
+        </label>
+      </div>
+    </fieldset>
+
+    <div class="actions">
+      <button id="run" type="button">Run MCP spike probes</button>
+      <button id="copy" type="button" disabled>Copy JSON report</button>
+    </div>
+    <p id="status" role="status"></p>
+    <pre id="report"></pre>
+
+    <fieldset>
+      <legend>External MCP client test (optional)</legend>
+      <p>
+        Keep a live spike WebSocket open in the service worker so an external MCP client (Claude Code,
+        Cursor, MCP Inspector) can call <code>ping_extension</code> at
+        <code id="mcp-endpoint">http://localhost:8787/mcp</code>.
+      </p>
+      <div class="actions">
+        <button id="connect-socket" type="button">Connect live spike socket</button>
+        <button id="disconnect-socket" type="button" disabled>Disconnect live socket</button>
+      </div>
+      <p id="socket-status" role="status"></p>
+    </fieldset>
+
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

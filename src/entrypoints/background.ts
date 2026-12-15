@@ -201,6 +201,48 @@ export default defineBackground(() => {
           });
         return true;
       }
+      if (msg?.type === 'oc/run-mcp-spike' && sender.url?.startsWith(browser.runtime.getURL('/'))) {
+        void import('../lib/dev/mcp-spike')
+          .then(({ runMcpSpike }) =>
+            runMcpSpike({
+              canvasOrigin: typeof msg.canvasOrigin === 'string' ? msg.canvasOrigin : undefined,
+              courseId: typeof msg.courseId === 'string' ? msg.courseId : undefined,
+              fileId: typeof msg.fileId === 'string' ? msg.fileId : undefined,
+              relayUrl: typeof msg.relayUrl === 'string' ? msg.relayUrl : undefined,
+            }),
+          )
+          .then(sendResponse, (err: unknown) => {
+            sendResponse({ error: err instanceof Error ? err.message : String(err) });
+          });
+        return true;
+      }
+      if (msg?.type === 'oc/mcp-spike-connect' && sender.url?.startsWith(browser.runtime.getURL('/'))) {
+        void import('../lib/dev/mcp-spike')
+          .then(({ connectPersistentSpikeSocket }) =>
+            connectPersistentSpikeSocket({
+              relayUrl: typeof msg.relayUrl === 'string' ? msg.relayUrl : undefined,
+              userId: typeof msg.userId === 'string' ? msg.userId : undefined,
+            }),
+          )
+          .then(sendResponse, (err: unknown) => {
+            sendResponse({
+              ok: false,
+              connected: false,
+              userId: '',
+              relayUrl: '',
+              error: err instanceof Error ? err.message : String(err),
+            });
+          });
+        return true;
+      }
+      if (msg?.type === 'oc/mcp-spike-disconnect' && sender.url?.startsWith(browser.runtime.getURL('/'))) {
+        void import('../lib/dev/mcp-spike')
+          .then(({ disconnectPersistentSpikeSocket }) => disconnectPersistentSpikeSocket())
+          .then(sendResponse, (err: unknown) => {
+            sendResponse({ ok: false, connected: false, error: err instanceof Error ? err.message : String(err) });
+          });
+        return true;
+      }
       return undefined;
     });
   }
