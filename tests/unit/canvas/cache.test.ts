@@ -220,4 +220,28 @@ describe('invalidateCached', () => {
       keyFor('1', 'planner:2026-12-01'),
     ]);
   });
+
+  test('caches and invalidates per explicit origin', async () => {
+    const SCHOOL = 'https://school.instructure.com';
+    const fetchMock = vi.fn(async (url: string) => {
+      expect(url).toBe(`${SCHOOL}/api/v1/users/self`);
+      return new Response('{"id":9}');
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    expect(
+      await cached('courses', 60_000, async () => ['CS101'], () => 100, {
+        origin: SCHOOL,
+        credentials: 'include',
+      }),
+    ).toEqual(['CS101']);
+
+    const expectedKey = `apiCache:${SCHOOL}|9|courses`;
+    expect(await fakeBrowser.storage.local.get(expectedKey)).toEqual({
+      [expectedKey]: { at: 100, data: ['CS101'] },
+    });
+
+    await invalidateCached(['courses'], { origin: SCHOOL, credentials: 'include' });
+    expect(await fakeBrowser.storage.local.get(expectedKey)).toEqual({});
+  });
 });

@@ -86,4 +86,19 @@ describe('getSelfId', () => {
       expect(fetchMock).toHaveBeenCalledTimes(1);
     },
   );
+
+  test('caches self id independently per explicit origin', async () => {
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      expect(init?.credentials).toBe('include');
+      if (url.startsWith('https://a.instructure.com/')) return new Response('{"id":11}');
+      if (url.startsWith('https://b.instructure.com/')) return new Response('{"id":22}');
+      throw new Error(`unexpected ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    expect(await self.getSelfId({ origin: 'https://a.instructure.com', credentials: 'include' })).toBe('11');
+    expect(await self.getSelfId({ origin: 'https://b.instructure.com', credentials: 'include' })).toBe('22');
+    expect(await self.getSelfId({ origin: 'https://a.instructure.com', credentials: 'include' })).toBe('11');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
 });

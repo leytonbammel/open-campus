@@ -923,4 +923,40 @@ describe('getCourseGradingData', () => {
     });
     expect(data.groups[0]?.assignments[0]?.submission?.score).toBe(45);
   });
+
+  test('threads explicit origin and credentials through endpoints and resolves html_url against that origin', async () => {
+    const SCHOOL = 'https://school.instructure.com';
+    mockCanvasFetch.mockResolvedValueOnce({
+      data: { id: 101, name: 'Intro CS', course_code: 'CS 101', enrollments: [] },
+      next: null,
+    });
+    mockCanvasGetAll.mockResolvedValueOnce([
+      {
+        id: 500,
+        name: 'Homework',
+        group_weight: 40,
+        assignments: [
+          {
+            id: 11,
+            name: 'HW 1',
+            points_possible: 50,
+            grading_type: 'points',
+            html_url: '/courses/101/assignments/11',
+          },
+        ],
+      },
+    ]);
+
+    const data = await getCourseGradingData('101', { origin: SCHOOL, credentials: 'include' });
+    expect(mockCanvasFetch).toHaveBeenCalledWith(
+      expect.stringContaining('/api/v1/courses/101'),
+      { origin: SCHOOL, credentials: 'include' },
+    );
+    expect(mockCanvasGetAll).toHaveBeenCalledWith(
+      expect.stringContaining('/api/v1/courses/101/assignment_groups'),
+      undefined,
+      { origin: SCHOOL, credentials: 'include' },
+    );
+    expect(data.groups[0]?.assignments[0]?.url).toBe(`${SCHOOL}/courses/101/assignments/11`);
+  });
 });
